@@ -1,0 +1,36 @@
+# Nutri: app de nutrição pessoal
+
+App web (PWA) para uso pessoal. Funciona no navegador do celular, pode ser instalado na tela inicial e abre sem internet.
+
+## O que faz
+
+- **Perfil:** sexo, data de nascimento, altura, nível de atividade, objetivo e alimentos que você não come.
+- **Avaliação:** peso, dobras cutâneas (Jackson-Pollock 3 ou 7) e circunferências. Calcula % de gordura, massa magra e gorda, IMC, cintura/quadril, cintura/altura, metabolismo basal e gasto total do dia, e define a meta de calorias e macros.
+- **Hoje:** cardápio do dia com 5 refeições em medidas caseiras, rodízio de alimentos e trocas equivalentes. Escolha dia normal, de treino ou de descanso, e marque cada refeição como feita, pulada ou feita fora: o app redistribui o que falta entre as próximas.
+- **Evolução:** check-in semanal (peso, adesão, energia, fome, sono) e gráficos de peso, % de gordura, massa magra e cintura.
+- **Backup:** os dados ficam só no aparelho (localStorage). Baixe um arquivo de backup no Perfil para guardar ou passar para outro celular.
+
+## Fórmulas
+
+| O quê | Fórmula |
+| --- | --- |
+| Densidade corporal | Jackson & Pollock (1978, homens) e Jackson, Pollock & Ward (1980, mulheres), 3 ou 7 dobras |
+| % de gordura | Siri (1961): 495 / densidade − 450 |
+| % de gordura sem dobras | Método da Marinha dos EUA (pescoço, cintura, quadril, altura) |
+| Metabolismo basal | Katch-McArdle (370 + 21,6 × massa magra) quando há % de gordura; senão Mifflin-St Jeor |
+| Gasto total | Metabolismo basal × fator de atividade (1,2 a 1,9) |
+| Meta | Perder: 80% do gasto; manter: 100%; ganhar: 110%. Nunca abaixo do basal. Treino: +150 kcal; descanso: −150 kcal |
+| Macros | Proteína 1,6 a 2,0 g/kg, gordura 0,8 a 1,0 g/kg, carboidrato completa as calorias |
+
+Alimentos: valores aproximados da Tabela TACO (Unicamp) e da USDA quando o alimento não está na TACO (`js/foods.js`).
+
+São estimativas para acompanhar a evolução e não substituem uma nutricionista.
+
+## Rodar no computador
+
+```bash
+npm start      # abre em http://localhost:8080
+npm test       # testes dos cálculos e do cardápio (Node 18+)
+```
+
+Não há etapa de build: são arquivos estáticos (`index.html`, `styles.css`, `js/`). Qualquer hospedagem estática serve (GitHub Pages, Netlify, Vercel, Cloudflare Pages). Ao publicar uma nova versão, aumente `CACHE` em `sw.js`.

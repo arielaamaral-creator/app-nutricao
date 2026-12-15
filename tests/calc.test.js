@@ -1,0 +1,118 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { bodyDensity, siri, mifflin, katchMcArdle, navyBodyFat, evaluate, dailyTargets, ageFrom } from '../js/calc.js';
+import { planDay, buildMeal, MEALS, estimateOut, portionLabel } from '../js/menu.js';
+import { FOOD_BY_ID } from '../js/foods.js';
+
+const close = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} não está a ${tol} de ${b}`);
+
+test('idade considera se já fez aniversário', () => {
+  assert.equal(ageFrom('1990-12-20', new Date('2026-12-15T12:00:00')), 35);
+  assert.equal(ageFrom('1990-12-10', new Date('2026-12-15T12:00:00')), 36);
+});
+
+test('Jackson-Pollock 3 dobras + Siri (mulher)', () => {
+  // soma 68 mm, 36 anos -> densidade ≈ 1,0376 -> ≈ 27,1% de gordura
+  const d = bodyDensity('jp3', 'F', 68, 36);
+  close(d, 1.0376, 0.0002);
+  close(siri(d), 27.06, 0.1);
+});
+
+test('Jackson-Pollock 7 dobras (homem)', () => {
+  // soma 100 mm, 30 anos -> densidade = 1,112 - 0,043499 + 0,0055 - 0,0086478
+  close(bodyDensity('jp7', 'M', 100, 30), 1.0653532, 1e-6);
+});
+
+test('Mifflin-St Jeor e Katch-McArdle', () => {
+  assert.equal(mifflin('F', 68, 165, 36), 680 + 1031.25 - 180 - 161);
+  assert.equal(mifflin('M', 80, 180, 30), 800 + 1125 - 150 + 5);
+  close(katchMcArdle(50), 1450, 1e-9);
+});
+
+test('Marinha dos EUA retorna valor plausível', () => {
+  const v = navyBodyFat('F', 165, 32, 76, 100);
+  assert.ok(v > 20 && v < 35, String(v));
+  assert.equal(navyBodyFat('M', 180, 40, 38), null);
+});
+
+const profile = { sexo: 'F', nascimento: '1990-05-10', altura: 165, atividade: 'moderado', objetivo: 'perder' };
+const assessment = { data: '2026-12-15', peso: 68, protocolo: 'jp3', dobras: { triceps: 22, suprailiaca: 18, coxa: 28 }, circ: { cintura: 76, quadril: 100 } };
+
+test('avaliação completa usa Katch-McArdle quando há massa magra', () => {
+  const r = evaluate(profile, assessment);
+  close(r.percGordura, 27.06, 0.1);
+  close(r.massaMagra + r.massaGorda, 68, 1e-9);
+  assert.equal(r.tmb, r.tmbKatch);
+  close(r.get, r.tmb * 1.55, 1e-9);
+});
+
+test('sem dobras nem pescoço cai no Mifflin', () => {
+  const r = evaluate(profile, { data: '2026-12-15', peso: 68, protocolo: 'nenhum', circ: {} });
+  assert.equal(r.percGordura, undefined);
+  assert.equal(r.tmb, r.tmbMifflin);
+});
+
+test('metas: calorias nunca abaixo do basal e macros fecham as calorias', () => {
+  const r = evaluate(profile, assessment);
+  const t = dailyTargets(r, 'perder');
+  assert.ok(t.kcal >= r.tmb - 1);
+  close(t.p * 4 + t.c * 4 + t.f * 9, t.kcal, 1e-6);
+  const treino = dailyTargets(r, 'perder', 'treino');
+  const descanso = dailyTargets(r, 'perder', 'descanso');
+  assert.ok(treino.kcal > t.kcal && descanso.kcal < t.kcal);
+});
+
+test('cardápio do dia fica perto da meta', () => {
+  const r = evaluate(profile, assessment);
+  const t = dailyTargets(r, 'perder');
+  for (const date of ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18']) {
+    const plan = planDay(t, { date, meals: {} });
+    const err = Math.abs(plan.projected.kcal - t.kcal) / t.kcal;
+    assert.ok(err < 0.12, `${date}: ${plan.projected.kcal} vs ${t.kcal}`);
+    close(plan.projected.p, t.p, t.p * 0.15);
+  }
+});
+
+test('refeição pulada redistribui para as pendentes', () => {
+  const r = evaluate(profile, assessment);
+  const t = dailyTargets(r, 'manter');
+  const base = planDay(t, { date: '2026-12-15', meals: {} });
+  const skipped = planDay(t, { date: '2026-12-15', meals: { cafe: { status: 'pulada', eaten: { kcal: 0, p: 0, c: 0, f: 0 } } } });
+  const almocoBase = base.meals.find((m) => m.meal.id === 'almoco').plan.total.kcal;
+  const almocoSkip = skipped.meals.find((m) => m.meal.id === 'almoco').plan.total.kcal;
+  assert.ok(almocoSkip > almocoBase);
+});
+
+test('refeição fora de casa reduz o que sobra', () => {
+  const r = evaluate(profile, assessment);
+  const t = dailyTargets(r, 'manter');
+  const out = planDay(t, { date: '2026-12-15', meals: { almoco: { status: 'fora', outKcal: 1200, eaten: estimateOut(1200, t) } } });
+  close(out.consumed.kcal, 1200, 1e-9);
+  const jantar = out.meals.find((m) => m.meal.id === 'jantar').plan.total.kcal;
+  const jantarBase = planDay(t, { date: '2026-12-15', meals: {} }).meals.find((m) => m.meal.id === 'jantar').plan.total.kcal;
+  assert.ok(jantar < jantarBase);
+});
+
+test('alimento excluído não aparece no cardápio', () => {
+  const r = evaluate(profile, assessment);
+  const t = dailyTargets(r, 'manter');
+  const excluded = ['frango', 'ovo', 'arroz'];
+  for (const date of ['2026-12-15', '2026-12-16', '2026-12-17']) {
+    const plan = planDay(t, { date, meals: {} }, excluded);
+    for (const m of plan.meals) for (const it of m.plan.items) assert.ok(!excluded.includes(it.food.id), it.food.id);
+  }
+});
+
+test('troca escolhida pela usuária é respeitada', () => {
+  const meal = MEALS.find((m) => m.id === 'almoco');
+  const foods = { veg1: FOOD_BY_ID.salada, veg2: FOOD_BY_ID.legumes, leg: FOOD_BY_ID.feijaoPreto, prot: FOOD_BY_ID.tilapia, carb: FOOD_BY_ID.batataDoce, gord: FOOD_BY_ID.azeite };
+  const built = buildMeal(meal, { p: 40, c: 60, f: 15 }, foods);
+  assert.ok(built.items.some((i) => i.food.id === 'tilapia'));
+  assert.ok(built.items.some((i) => i.food.id === 'batataDoce'));
+});
+
+test('rótulo de porção em medida caseira', () => {
+  assert.equal(portionLabel(FOOD_BY_ID.ovo, 100), '2 unidades (100 g)');
+  assert.equal(portionLabel(FOOD_BY_ID.arroz, 100), '100 g (≈ 4 colheres de sopa cheias)');
+  assert.equal(portionLabel(FOOD_BY_ID.leite, 200), '200 ml (≈ 1 copo)');
+});
