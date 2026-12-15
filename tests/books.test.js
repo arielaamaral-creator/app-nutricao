@@ -46,3 +46,23 @@ test('contexto do nutri não lista as receitas dos livros, só avisa que existem
   assert.ok(!ctx.includes('r_l_1'));
   assert.match(ctx, /2 receitas dos e-books/);
 });
+
+test('cardápio automático inclui 1 receita do livro por dia e respeita "sem receita"', async () => {
+  const { planDay } = await import('../js/menu.js');
+  const receitas = [];
+  for (let i = 0; i < 20; i++) {
+    receitas.push({ id: `l_c${i}`, nome: `Café ${i}`, livro: 'A', categoria: 'cafe', ingredientesTexto: [], macros: { kcal: 300 + i * 10, p: 20, c: 30, f: 10 } });
+    receitas.push({ id: `l_p${i}`, nome: `Prato ${i}`, livro: 'A', categoria: 'principal', ingredientesTexto: [], macros: { kcal: 450 + i * 10, p: 35, c: 40, f: 15 } });
+  }
+  setCustomFoods([], recipeFoods({ receitasLivros: receitas }));
+  const t = { kcal: 2000, p: 120, c: 220, f: 65 };
+  const com = (d, prefs = {}, extra = {}) => planDay(t, { date: d, meals: {}, extras: [], ...extra }, [], prefs).meals.filter((m) => m.plan?.receita);
+  for (const d of ['2026-12-15', '2026-12-16', '2026-12-17']) assert.equal(com(d).length, 1, d);
+  assert.equal(com('2026-12-15', { receitasPorDia: 2 }).length, 2);
+  assert.equal(com('2026-12-15', { receitasPorDia: 0 }).length, 0);
+  const meal = com('2026-12-15')[0];
+  assert.ok(meal.plan.auto);
+  assert.equal(com('2026-12-15', {}, { receitas: { [meal.meal.id]: '' } }).length, 0);
+  setCustomFoods([], []);
+  assert.equal(com('2026-12-15').length, 0, 'sem receitas importadas, nada muda');
+});

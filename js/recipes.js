@@ -116,7 +116,7 @@ export function parseBookFile(text) {
 export function bookRecipeFood(r) {
   const m = r.macros;
   return {
-    id: 'r_' + r.id, nome: r.nome, grupo: 'receita', receita: true, livro: r.livro, categoria: r.categoria,
+    id: 'r_' + r.id, nome: r.nome, grupo: 'receita', receita: true, livro: r.livro, pagina: r.pagina, categoria: r.categoria,
     kcal: m.kcal, p: m.p, c: m.c, f: m.f,
     unidade: { nome: 'porção', g: 100 }, porUnidade: true, maxUnidades: 3,
   };

@@ -39,10 +39,11 @@ export function shoppingList(items) {
     const raw = RAW[id];
     const grams = raw ? g * raw.f : g;
     let qtd;
-    if (food.porUnidade) qtd = `${Math.ceil(g / food.unidade.g)} ${food.unidade.nome}${Math.ceil(g / food.unidade.g) > 1 ? 's' : ''}`;
+    if (food.porUnidade) { const n = Math.ceil(g / food.unidade.g); qtd = `${n} ${n > 1 ? (food.unidade.nome === 'porção' ? 'porções' : food.unidade.nome + 's') : food.unidade.nome}`; }
     else if (grams >= 1000) qtd = `${(Math.ceil(grams / 100) / 10).toLocaleString('pt-BR')} kg`;
     else qtd = `${Math.ceil(grams / 10) * 10} g`;
     if (food.unidade.nome.includes('(ml)')) qtd = qtd.replace(' kg', ' L').replace(/ g$/, ' ml');
-    return { id, nome: raw?.nome || food.nome, grupo: food.grupo, qtd };
+    const nome = food.livro ? `${food.nome} (ingredientes no livro ${food.livro}${food.pagina ? `, p. ${food.pagina}` : ''})` : raw?.nome || food.nome;
+    return { id, nome, grupo: food.grupo, qtd };
   }).filter(Boolean).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }

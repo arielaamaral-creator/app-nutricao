@@ -330,7 +330,7 @@ function renderMeal(r, targets) {
       </div>
       <div class="row more">
         <a class="link-btn" href="#adicionar/${meal.id}">Registrar o que comi</a>
-        ${r.plan.receita ? `<button class="link" data-act="recipe-clear" data-meal="${meal.id}">Voltar ao cardápio</button>` : `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : 'Usar uma receita'}</button>`}
+        ${r.plan.receita ? `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : 'Trocar receita'}</button><button class="link" data-act="recipe-clear" data-meal="${meal.id}">Sem receita</button>` : `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : 'Usar uma receita'}</button>`}
       </div>
       ${ui.recipeFor === meal.id ? recipePicker(meal.id) : ''}`;
     }
@@ -902,6 +902,10 @@ function renderBooks() {
   const cats = Object.entries(BOOK_CATEGORIES).filter(([k]) => list.some((r) => r.categoria === k));
   return `<section class="card">
     <h3>📚 Receitas dos seus livros <small class="muted">${list.length}</small></h3>
+    <label>No cardápio automático
+      <select data-act="bk-pordia">${[[0, 'Não incluir receitas'], [1, '1 refeição por dia com receita'], [2, '2 refeições por dia com receita'], [3, '3 refeições por dia com receita']].map(([v, t]) => `<option value="${v}" ${Number(state.prefs?.receitasPorDia ?? 1) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    </label>
+    <p class="hint">O app escolhe receitas que cabem nas calorias da refeição e calcula as porções. No Hoje você pode trocar a receita ou voltar ao cardápio normal.</p>
     <input type="search" placeholder="Buscar por nome ou ingrediente" data-act="bk-q" value="${esc(ui.bkQ || '')}">
     <div class="row">
       <select data-act="bk-livro"><option value="">Todos os livros</option>${livros.map((l) => `<option ${ui.bkLivro === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
@@ -1390,7 +1394,7 @@ document.addEventListener('click', (e) => {
     case 'mood': day.semAnimo = !day.semAnimo; return persist();
     case 'recipe-for': ui.recipeFor = ui.recipeFor === el.dataset.meal ? null : el.dataset.meal; ui.rpQ = ''; return render();
     case 'recipe-pick': day.receitas = { ...(day.receitas || {}), [el.dataset.meal]: el.dataset.food }; ui.recipeFor = null; return persist();
-    case 'recipe-clear': if (day.receitas) delete day.receitas[el.dataset.meal]; return persist();
+    case 'recipe-clear': day.receitas = { ...(day.receitas || {}), [el.dataset.meal]: '' }; return persist();
     case 'scan': return beginScan();
     case 'scan-stop': endScan(); return render();
     case 'add-online': {
@@ -1579,6 +1583,7 @@ document.addEventListener('change', (e) => {
   if (act === 'month') { ui.month = el.value; return render(); }
   if (act === 'map-ref') { ui.mapRef = el.value; return render(); }
   if (act === 'add-meal') { history.replaceState(null, '', '#adicionar/' + el.value); return; }
+  if (act === 'bk-pordia') { state.prefs = { ...(state.prefs || {}), receitasPorDia: Number(el.value) }; save(state); toast(Number(el.value) ? 'Receitas no cardápio' : 'Cardápio sem receitas dos livros'); return; }
   if (act === 'bk-livro' || act === 'bk-cat') { ui[act === 'bk-livro' ? 'bkLivro' : 'bkCat'] = el.value; ui.bkLimit = 30; $('#bk-results').innerHTML = bookResults(); return; }
   if (act === 'book-import' && el.files?.[0]) { el.files[0].text().then(importBooks); return; }
   if (el.dataset.act === 'import' && el.files?.[0]) {

@@ -135,6 +135,36 @@ export function buildRecipeMeal(recipe, target) {
   return { items: [item], total: sumMacros([item]), receita: true };
 }
 
+// ---------- Receitas dos livros no cardápio automático ----------
+// Em quais refeições entra receita do livro: café e lanches usam receitas de café; almoço e jantar, pratos principais.
+const RECIPE_CATS = { cafe: ['cafe'], lancheManha: ['cafe'], lancheTarde: ['cafe'], almoco: ['principal'], jantar: ['principal'] };
+const hash = (n) => { let x = (n * 2654435761) >>> 0; x ^= x >>> 15; return (x * 2246822519) >>> 0; };
+
+/** Ordem estável do dia para tentar colocar receitas: alterna refeição principal e café/lanche. */
+export function autoRecipeOrder(mealsOn, dn) {
+  if (!FOODS.some((f) => f.livro)) return [];
+  const main = mealsOn.filter((m) => RECIPE_CATS[m.id]?.[0] === 'principal');
+  const light = mealsOn.filter((m) => RECIPE_CATS[m.id]?.[0] === 'cafe');
+  return dn % 2 ? [...rot(main, dn), ...rot(light, dn)] : [...rot(light, dn), ...rot(main, dn)];
+}
+const rot = (arr, dn) => arr.map((_, i) => arr[(i + Math.floor(dn / 2)) % arr.length]);
+
+/** Receita do livro que cabe na refeição (1 a 2 porções), sem repetir de um dia para o outro. */
+export function autoRecipe(meal, target, dn, excluded = []) {
+  const cats = RECIPE_CATS[meal.id] || [];
+  const kcalTarget = target.p * 4 + target.c * 4 + target.f * 9;
+  if (!(kcalTarget > 0)) return null;
+  const cands = FOODS.filter((f) => {
+    if (!f.livro || !cats.includes(f.categoria) || excluded.includes(f.id)) return false;
+    const k = f.kcal * f.unidade.g / 100;
+    if (!(k >= kcalTarget * 0.6 && k <= kcalTarget * 1.15)) return false;
+    // Almoço e jantar precisam de proteína de verdade.
+    return cats[0] !== 'principal' || (f.p * f.unidade.g / 100) * 4 / k >= 0.2;
+  }).sort((a, b) => a.id.localeCompare(b.id));
+  if (!cands.length) return null;
+  return cands[hash(dn * 7 + MEALS.indexOf(meal)) % cands.length];
+}
+
 /** Lista de substituições equivalentes para um item. */
 export function substitutes(item, excluded = []) {
   // Vegetais trocam pela mesma quantidade.
@@ -212,6 +242,20 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     f: Math.max(0, targets.f - consumed.f),
   };
 
+  // Receitas dos livros que o próprio app coloca no cardápio.
+  const auto = {};
+  const order = autoRecipeOrder(MEALS_ON, dn);
+  let want = Math.max(0, Math.min(3, Number(prefs.receitasPorDia ?? 1) || 0));
+  for (const meal of order) {
+    if (!want) break;
+    const st = meals[meal.id];
+    if (st && st.status !== 'pendente') { want--; continue; }
+    if (day.receitas?.[meal.id] !== undefined) { want--; continue; }
+    const k = pendingShare > 0 ? meal.share / pendingShare : 0;
+    const r = autoRecipe(meal, { p: remaining.p * k, c: remaining.c * k, f: remaining.f * k }, dn, excluded);
+    if (r) { auto[meal.id] = r; want--; }
+  }
+
   const result = MEALS_ON.map((meal) => {
     const mi = MEALS.indexOf(meal);
     const st = meals[meal.id] || { status: 'pendente' };
@@ -225,8 +269,10 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     }
     const k = pendingShare > 0 ? meal.share / pendingShare : 0;
     const target = { p: remaining.p * k, c: remaining.c * k, f: remaining.f * k };
-    const recipe = FOOD_BY_ID[day.receitas?.[meal.id]];
+    const chosen = day.receitas?.[meal.id];
+    const recipe = chosen === undefined ? auto[meal.id] : FOOD_BY_ID[chosen];
     const built = recipe ? buildRecipeMeal(recipe, target) : buildMeal(meal, target, foodsBySlot);
+    if (recipe && chosen === undefined) built.auto = true;
     return { meal, status: 'pendente', target, plan: built };
   });
 
