@@ -2276,6 +2276,11 @@ function renderSyncSettings() {
     <h2>Conectar ao Claude</h2>
     <p class="hint">Com o seu servidor na Cloudflare (grátis), você conversa com o nutri no próprio app do Claude e ele ajusta o cardápio aqui. O passo a passo está no arquivo <a href="https://github.com/arielaamaral-creator/app-nutricao/blob/main/servidor/README.md" target="_blank" rel="noopener">servidor/README.md</a>.</p>
     ${cfg ? `<p>Conectado a <strong>${esc(cfg.url.replace(/^https?:\/\//, ''))}</strong>.${st ? ` <small>${esc(st)}</small>` : ''}</p>
+      <form data-form="claude-proj" class="stack claude-proj">
+        <label>Link do seu projeto "Nutri de bolso" no Claude <input name="link" type="url" value="${esc(state.prefs?.claudeProjeto || '')}" placeholder="https://claude.ai/project/..." autocomplete="off"></label>
+        <p class="hint">Abra o projeto no claude.ai, copie o endereço da barra (começa com claude.ai/project/) e cole aqui. Aí o botão "Abrir o Claude" vai direto para a conversa com o seu Nutri.</p>
+        <button class="small">Salvar link</button>
+      </form>
       <div class="row"><button class="small" data-act="sync-now">Sincronizar agora</button><button class="small" data-act="sync-qr">📱 Conectar outro aparelho</button><button class="link danger" data-act="sync-off">Desconectar</button></div>
       ${ui.syncQr ? `<div class="sync-qr">
         <p><b>No outro aparelho</b>, abra o app, toque em 👤 → Conexões → <b>📷 Ler QR code</b> e aponte para este código.</p>
@@ -2334,7 +2339,12 @@ function fimScanConexao() { if (stopSyncScan) { stopSyncScan(); stopSyncScan = n
 
 /** Abre o app do Claude no celular (Android: pelo pacote; sem o app, cai no site). */
 function abrirClaude() {
-  const web = 'https://claude.ai/new';
+  const proj = state.prefs?.claudeProjeto || '';
+  const web = proj || 'https://claude.ai/new';
+  if (proj && /Android/i.test(navigator.userAgent) && !window.Capacitor?.isNativePlatform?.()) {
+    location.href = `intent://${proj.replace(/^https:\/\//, '')}#Intent;scheme=https;package=com.anthropic.claude;S.browser_fallback_url=${encodeURIComponent(proj)};end`;
+    return;
+  }
   if (window.Capacitor?.isNativePlatform?.()) { location.href = web; return; } // o Android abre no app do Claude, se ele cuidar dos links do claude.ai
   if (/Android/i.test(navigator.userAgent)) {
     location.href = `intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.anthropic.claude;S.browser_fallback_url=${encodeURIComponent(web)};end`;
@@ -2416,7 +2426,7 @@ function renderChat() {
       <button class="primary" ${ui.chatBusy ? 'disabled' : ''}>Enviar</button>
     </form>` : '<p class="hint">Prefere conversar aqui dentro do app? Dá para colocar uma chave da Anthropic em <a href="#perfil/conexoes">Perfil → Conexões</a>, mas aí cada mensagem tem um custinho.</p>';
   return `<div class="row-between page-head"><h2>Nutri de bolso</h2>${chat.view.length ? '<button class="link" data-act="chat-new">Limpar conversa</button>' : ''}</div>
-    ${syncConfig() ? `<section class="card"><h3>Seu nutri está no Claude</h3><p>Abra o projeto <strong>Nutri de bolso</strong> no app do Claude e converse à vontade. Ele vê seu cardápio e seus últimos dias, e o que vocês combinarem aparece aqui sozinho.</p><a class="button primary small" href="https://claude.ai/projects" data-act="abrir-claude" target="_blank" rel="noopener">Abrir o Claude</a></section>` : key ? '' : bridge}
+    ${syncConfig() ? `<section class="card"><h3>Seu nutri está no Claude</h3><p>${state.prefs?.claudeProjeto ? '' : '<small class="hint">Dica: salve o link do seu projeto em 👤 → Conexões para este botão abrir direto nele.</small><br>'}Abra o projeto <strong>Nutri de bolso</strong> no app do Claude e converse à vontade. Ele vê seu cardápio e seus últimos dias, e o que vocês combinarem aparece aqui sozinho.</p><a class="button primary small" href="https://claude.ai/projects" data-act="abrir-claude" target="_blank" rel="noopener">Abrir o Claude</a></section>` : key ? '' : bridge}
     ${chat.view.length || key ? `<section class="chat ${key ? 'live' : ''}">${key ? '<p class="bubble ai">Oi! Me conta o que não está funcionando: um alimento que você não curte, um horário que não dá, fome em algum momento, a rotina que mudou... Eu ajusto o cardápio com você, sem dieta maluca e cuidando dos nutrientes.</p>' : ''}${bubbles}${ui.chatBusy ? '<p class="bubble ai typing">Pensando…</p>' : ''}</section>` : ''}
     ${chat.view.length > 40 ? '<p class="hint">A conversa está longa. Começar uma nova deixa as respostas mais rápidas e baratas; o que eu anotei continua valendo.</p>' : ''}
     ${key && !syncConfig() ? `<details class="card"><summary>Ou converse no app do Claude, sem custo</summary>${bridge}</details>` : ''}
@@ -3302,6 +3312,13 @@ document.addEventListener('submit', (e) => {
     localStorage.setItem(KEY_STORE, k);
     toast('Chave salva neste aparelho');
     return render();
+  }
+  if (kind === 'claude-proj') {
+    const v = String(new FormData(form).get('link') || '').trim();
+    const m = v.match(/^https:\/\/claude\.ai\/project\/[A-Za-z0-9-]+/);
+    if (v && !m) { toast('Cole o endereço do projeto, que começa com https://claude.ai/project/'); return; }
+    state.prefs ||= {}; state.prefs.claudeProjeto = m ? m[0] : '';
+    toast(m ? 'Pronto: o botão abre o seu Nutri' : 'Link apagado'); persist(); return;
   }
   if (kind === 'sync-link') {
     const cfg = lerConexao(new FormData(form).get('link'));
