@@ -332,6 +332,8 @@ export function portionLabel(food, g) {
  */
 // prefs (combinado com o nutri de bolso): off = refeições que a pessoa não faz;
 // fixos = { 'cafe.prot': 'ovo' } alimento preferido de um componente.
+// Docinho do modo conforto: chocolate ao leite (se ela tirou, vai o 70%).
+const chocDoce = (excluded) => ['chocolateLeite', 'chocolate70'].map((id) => FOOD_BY_ID[id]).find((f) => f && !excluded.includes(f.id)) || null;
 const CONFORTO_CARB = ['macarrao', 'mandioquinha', 'batata', 'polenta', 'batataDoce'];
 
 export function planDay(targets, day, excluded = [], prefs = {}) {
@@ -401,8 +403,8 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     const chosen = day.receitas?.[meal.id];
     const recipe = chosen === undefined ? auto[meal.id] : FOOD_BY_ID[chosen];
     // Fase do ciclo pedindo doce: um docinho de verdade no lanche da tarde, já descontado da meta.
-    const doce = !recipe && prefs.conforto && meal.id === lancheDoce && FOOD_BY_ID.chocolate70 && !excluded.includes('chocolate70')
-      ? { slot: 'doce', tipo: 'fixo', food: FOOD_BY_ID.chocolate70, g: 20, ...macrosOf(FOOD_BY_ID.chocolate70, 20) } : null;
+    const doce = !recipe && prefs.conforto && meal.id === lancheDoce && chocDoce(excluded)
+      ? { slot: 'doce', tipo: 'fixo', food: chocDoce(excluded), g: 20, ...macrosOf(chocDoce(excluded), 20) } : null;
     const tgt = doce ? { p: Math.max(0, target.p - doce.p), c: Math.max(0, target.c - doce.c), f: Math.max(0, target.f - doce.f) } : target;
     const built = recipe ? buildRecipeMeal(recipe, target) : buildMeal(meal, tgt, foodsBySlot);
     if (doce) { built.items.push(doce); built.total = sumMacros([built.total, doce]); built.conforto = true; }

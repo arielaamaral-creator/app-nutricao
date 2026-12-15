@@ -52,7 +52,7 @@ export function adaptacaoCiclo(info, sintomas = []) {
   const dicas = [];
   let treino = '';
   if (info.fase === 'lutea') { kcal += 100; dicas.push('Fase pré-menstrual: o corpo gasta um pouco mais e a fome aumenta. Entraram +100 kcal de folga, de preferência em carboidrato com fibra (aveia, frutas, batata-doce).'); }
-  if (s.has('fome') || s.has('doce')) { kcal += 50; dicas.push('Vontade de doce? Um quadradinho de chocolate 70% ou fruta com pasta de amendoim cabem no dia. Proteína em todas as refeições ajuda a segurar a fome.'); }
+  if (s.has('fome') || s.has('doce')) { kcal += 50; dicas.push('Vontade de doce? O chocolatinho já está no lanche da tarde, e fruta com pasta de amendoim também cabe no dia. Proteína em todas as refeições ajuda a segurar a fome.'); }
   if (info.fase === 'menstrual') dicas.push('Menstruação: capriche no ferro (feijão, carne, folhas escuras) com vitamina C junto (laranja, limão) e beba bastante água.');
   if (s.has('colica')) dicas.push('Para a cólica: água morna, chás (gengibre, camomila) e menos sal e cafeína hoje.');
   if (s.has('inchaco')) dicas.push('Inchaço: mais água e menos sal e ultraprocessados. Não é gordura, passa em poucos dias. Não se assuste com a balança.');
@@ -61,6 +61,6 @@ export function adaptacaoCiclo(info, sintomas = []) {
   else if (info.fase === 'folicular' || info.fase === 'ovulatoria') treino = 'Energia costuma estar em alta nesta fase: bom momento para treinos mais intensos e para subir carga.';
   else if (info.fase === 'lutea') treino = 'Na fase pré-menstrual o rendimento pode cair um pouco. Mantenha o treino, ajustando a intensidade se precisar.';
   const conforto = info.fase === 'lutea' || info.fase === 'menstrual' || s.has('doce') || s.has('fome');
-  if (conforto) dicas.unshift('Cardápio no modo conforto: café e lanches mais docinhos, um chocolate 70% no lanche da tarde e um jantar mais aconchegante, tudo dentro das metas. Sem culpa, é adequação, não restrição.');
+  if (conforto) dicas.unshift('Cardápio no modo conforto: café e lanches mais docinhos, 2 quadradinhos de chocolate ao leite no lanche da tarde e um jantar mais aconchegante, tudo dentro das metas. Sem culpa, é adequação, não restrição.');
   return { kcal: Math.min(150, kcal), conforto, dicas, treino, pesoOscila: info.fase === 'lutea' || info.fase === 'menstrual' || s.has('inchaco') };
 }

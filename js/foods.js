@@ -37,6 +37,7 @@ export const FOODS = [
   { id: 'minas', nome: 'Queijo minas frescal', grupo: 'laticinio', kcal: 264, p: 17.4, c: 3.2, f: 20.2, unidade: { nome: 'fatia', g: 30 } },
   { id: 'leite', nome: 'Leite desnatado', grupo: 'laticinio', kcal: 35, p: 3.4, c: 4.9, f: 0.0, unidade: { nome: 'copo (ml)', g: 200 } },
   { id: 'cacau', nome: 'Cacau em pó (sem açúcar)', grupo: 'outros', kcal: 228, p: 19.6, c: 54.3, f: 13.7, unidade: { nome: 'colher de sopa', g: 6 } },
+  { id: 'chocolateLeite', nome: 'Chocolate ao leite', grupo: 'outros', kcal: 540, p: 7.2, c: 59.6, f: 30.3, unidade: { nome: 'quadradinho', g: 10 } },
   { id: 'chocolate70', nome: 'Chocolate 70% cacau', grupo: 'outros', kcal: 579, p: 7.8, c: 45.9, f: 42.6, unidade: { nome: 'quadradinho', g: 10 } },
   { id: 'oregano', nome: 'Orégano seco', grupo: 'outros', kcal: 265, p: 9.0, c: 68.9, f: 4.3, unidade: { nome: 'colher de chá', g: 1 } },
   { id: 'polpaMaracuja', nome: 'Polpa de maracujá congelada', grupo: 'outros', kcal: 39, p: 0.8, c: 9.6, f: 0.2, unidade: { nome: 'pacote', g: 100 } },
