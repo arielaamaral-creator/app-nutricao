@@ -1,6 +1,6 @@
 // Plano próprio: refeições com várias opções, montado pela usuária (ou copiado do plano da nutricionista).
 import { FOOD_BY_ID } from './foods.js';
-import { macrosOf, sumMacros, dayNumber } from './menu.js';
+import { macrosOf, sumMacros, dayNumber, planDay, autoRecipe, buildRecipeMeal, portionLabel } from './menu.js';
 
 export function emptyPlan() {
   return { ativo: false, refeicoes: [] };
@@ -52,4 +52,61 @@ export function planDayCustom(plan, day) {
   });
   for (const x of day.extras || []) consumed = sumMacros([consumed, x]);
   return { meals, consumed, projected: sumMacros([consumed, pending]) };
+}
+
+// ---------- Plano gerado pelo app (ou pelo nutri do Claude) ----------
+const round5 = (g) => Math.max(5, Math.round(g / 5) * 5);
+const addDays = (date, n) => { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const optName = (itens) => {
+  const foods = itens.map((it) => FOOD_BY_ID[it.foodId]).filter(Boolean);
+  const main = foods.filter((f) => !['vegetal', 'gordura'].includes(f.grupo));
+  return (main.length ? main : foods).slice(0, 3).map((f) => f.nome.replace(/\s*\(.*?\)/, '')).join(', ');
+};
+
+/**
+ * Monta um plano com várias opções por refeição a partir do cardápio automático.
+ * Cada opção usa a rotação de alimentos de um dia diferente; com receitas dos livros importadas,
+ * a última opção de cada refeição é uma receita que cabe nas calorias.
+ */
+export function generatePlan(targets, { excluded = [], prefs = {}, date, opcoes = 3, receitas = true } = {}) {
+  const n = Math.max(1, Math.min(4, Math.round(opcoes) || 3));
+  const dn0 = dayNumber(date);
+  const byMeal = new Map();
+  const plans = [];
+  for (let i = 0; i < n + 3 && plans.length < n + 3; i++) {
+    plans.push(planDay(targets, { date: addDays(date, i), meals: {}, extras: [] }, excluded, { ...prefs, receitasPorDia: 0 }));
+  }
+  for (const p of plans) {
+    for (const r of p.meals) {
+      if (!byMeal.has(r.meal.id)) byMeal.set(r.meal.id, { meal: r.meal, target: r.target, opts: [], seen: new Set() });
+      const e = byMeal.get(r.meal.id);
+      const itens = r.plan.items.map((it) => ({ foodId: it.food.id, g: round5(it.g) }));
+      const sig = itens.map((x) => x.foodId).sort().join('|');
+      if (!e.seen.has(sig)) { e.seen.add(sig); e.opts.push(itens); }
+    }
+  }
+  const refeicoes = [...byMeal.values()].map(({ meal, target, opts }, mi) => {
+    let list = opts.slice(0, n).map((itens) => ({ nome: optName(itens), itens }));
+    if (receitas && n > 1) {
+      const rec = autoRecipe(meal, target, dn0 + mi, excluded);
+      if (rec) {
+        const b = buildRecipeMeal(rec, target);
+        list = [...list.slice(0, n - 1), { nome: rec.nome, itens: [{ foodId: rec.id, g: b.items[0].g }] }];
+      }
+    }
+    return {
+      id: meal.id, nome: meal.nome, hora: meal.hora,
+      opcoes: list.map((o, i) => ({ id: `${meal.id}_${i + 1}`, nome: `Opção ${i + 1}: ${o.nome}`, itens: o.itens })),
+    };
+  });
+  return { ativo: true, gerado: date, refeicoes };
+}
+
+/** Plano inteiro em texto, com o número de cada opção (para o nutri do Claude). */
+export function planText(plan) {
+  return plan.refeicoes.map((m) => `${m.nome} [${m.id}]${m.hora ? ` ${m.hora}` : ''}:\n` + m.opcoes.map((o, i) => {
+    const t = optionTotal(o);
+    const its = o.itens.map((it) => { const f = FOOD_BY_ID[it.foodId]; return f ? `${f.nome} ${portionLabel(f, it.g)}` : null; }).filter(Boolean).join('; ');
+    return `  ${i + 1}) ${its} (~${Math.round(t.kcal)} kcal, P ${Math.round(t.p)} g)`;
+  }).join('\n')).join('\n');
 }

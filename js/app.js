@@ -1,6 +1,6 @@
 import { evaluate, dailyTargets, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
 import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf, MEALS } from './menu.js';
-import { planDayCustom, planAverage, optionTotal, chosenOption } from './plan.js';
+import { planDayCustom, planAverage, optionTotal, chosenOption, generatePlan } from './plan.js';
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
 import { shoppingList } from './shopping.js';
 import { isoWeek, weekStreak, achievements, monthReport, weekSummary, adherenceScore } from './progress.js';
@@ -678,6 +678,7 @@ function renderPlanEditor() {
       <h2>Meu plano</h2>
       <p class="hint">Monte suas refeições com quantas opções quiser (por exemplo, o plano da sua nutricionista). No dia, você escolhe a opção de cada refeição.</p>
       <label class="switch"><input type="checkbox" data-act="plan-active" ${plan.ativo ? 'checked' : ''}> Usar meu plano no lugar do cardápio automático</label>
+      <button class="${plan.refeicoes.length ? '' : 'primary'}" data-act="plan-generate">✨ Montar plano com 3 opções por refeição</button>
       ${plan.refeicoes.length ? `<p class="goal">Média do plano: <strong>${fmt(avg.kcal)} kcal</strong> · P ${fmt(avg.p)} g · C ${fmt(avg.c)} g · G ${fmt(avg.f)} g</p>` : `<button data-act="plan-starter">Começar com café, almoço, lanche e jantar</button>`}
     </section>
     ${plan.refeicoes.map((m) => `<section class="card plan-meal">
@@ -1474,6 +1475,14 @@ document.addEventListener('click', (e) => {
       const text = shoppingList(weekItems(todayStr())).map((x) => `- ${x.nome}: ${x.qtd}`).join('\n');
       navigator.clipboard?.writeText(text).then(() => toast('Lista copiada'), () => toast('Não deu para copiar'));
       return;
+    }
+    case 'plan-generate': {
+      const ev = currentEvaluation();
+      if (!ev) { toast('Preencha o perfil e uma avaliação ou um peso para o app calcular suas metas.'); return; }
+      if (state.plan.refeicoes.some((r) => r.opcoes.some((o) => o.itens.length)) && !confirm('Trocar o seu plano atual por um novo com 3 opções por refeição?')) return;
+      state.plan = generatePlan(targetsFor(ev, 'normal'), { excluded: state.excluded, prefs: state.prefs, date: todayStr(), opcoes: 3 });
+      toast('Plano montado. Você pode trocar qualquer opção.');
+      return persist();
     }
     case 'plan-starter':
       state.plan.refeicoes = [['Café da manhã', '07:00'], ['Almoço', '12:00'], ['Lanche', '16:00'], ['Jantar', '19:30']]

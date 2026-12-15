@@ -21,6 +21,17 @@ export function applyOp(state, op) {
     state.checkins = [...(state.checkins || []), { id: uid(), data: op.data, peso: op.kg, obs: 'Pelo Claude' }];
     return `Peso: ${String(op.kg).replace('.', ',')} kg`;
   }
+  if (op.tipo === 'plano') {
+    state.plan = op.plano;
+    return `Plano novo com ${op.plano.refeicoes.length} refeições e até ${Math.max(...op.plano.refeicoes.map((r) => r.opcoes.length))} opções em cada`;
+  }
+  if (op.tipo === 'opcao') {
+    const m = state.plan?.refeicoes?.find((r) => r.id === op.refeicao);
+    if (!m) return '';
+    const o = { id: m.opcoes[op.numero - 1]?.id || uid(), nome: op.nome, itens: op.itens };
+    if (op.numero >= 1 && op.numero <= m.opcoes.length) m.opcoes[op.numero - 1] = o; else m.opcoes.push(o);
+    return `${m.nome}: ${op.nome}`;
+  }
   if (op.tipo === 'proposta') {
     applyProposal(state, op.proposta);
     return op.proposta.texto;

@@ -5,6 +5,8 @@ import { applyOps } from '../../js/ops.js';
 import { loadFoods, currentEvaluation, targetsFor, menuText, emptyDay, weekOf } from '../../js/snapshot.js';
 import { lerTudo, enfileirar } from './db.js';
 import { searchBookRecipes, BOOK_CATEGORIES } from '../../js/recipes.js';
+import { generatePlan, planText, optionTotal } from '../../js/plan.js';
+import { FOOD_BY_ID } from '../../js/foods.js';
 
 export const INSTRUCOES = `Nutri é o app de nutrição da pessoa. Nesta conversa você é a nutricionista de bolso dela.
 
@@ -17,6 +19,7 @@ Ferramentas:
 - Antes de mudar o cardápio (excluir_alimentos, incluir_alimentos, ajustar_refeicoes, fixar_alimento, ajustar_metas), diga em uma frase o que vai mudar e pergunte se pode. Só mude depois do sim.
 - registrar_agua e registrar_peso quando ela contar quanto bebeu ou quanto pesou.
 - Use anotar para guardar o que vale lembrar nas próximas conversas (rotina, preferências, alergias, o que funcionou), sem pedir licença.
+- Para montar o plano de refeições com opções, use montar_plano (2 a 4 opções por refeição, com_receitas para incluir receitas dos e-books). Depois ajuste opções uma a uma com definir_opcao conforme o que ela gosta e a rotina dela. Explique o plano em linguagem simples e pergunte antes de montar ou trocar.
 - Para ideias de refeição, use buscar_receitas: são as receitas dos e-books dela, com calorias e macros. Diga o nome e a página do livro (o modo de preparo está lá) e que ela pode escolher no app em Hoje → Usar uma receita.
 - Use só ids de alimentos e refeições que aparecem em ver_situacao. As mudanças aparecem no app quando ela abrir.`;
 
@@ -28,6 +31,8 @@ const EXTRAS = [
   { name: 'ver_situacao', description: 'Perfil, avaliação, metas do dia, cardápio de hoje, últimos 7 dias, combinados e anotações, e a lista de alimentos com ids. Chame no começo da conversa.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'ver_cardapio', description: 'Cardápio de um dia (data AAAA-MM-DD; vazio = hoje).', inputSchema: { type: 'object', properties: { data: { type: 'string' } }, required: ['data'], additionalProperties: false } },
   { name: 'buscar_receitas', description: 'Procura nas receitas dos e-books dela por nome ou ingrediente (busca), com categoria opcional: cafe, principal, salada, basico, petisco, sobremesa, bebida, outros (vazio = todas). Devolve id, calorias e macros por porção, ingredientes e livro/página. O modo de preparo fica no livro: indique a página.', inputSchema: { type: 'object', properties: { busca: { type: 'string' }, categoria: { type: 'string' } }, required: ['busca', 'categoria'], additionalProperties: false } },
+  { name: 'montar_plano', description: 'Monta o Meu plano dela com várias opções por refeição (2 a 4), calculadas pelas metas dela; com_receitas=true coloca uma receita dos e-books como última opção quando couber. Substitui o plano atual e passa a usar o plano no app. Pergunte antes.', inputSchema: { type: 'object', properties: { opcoes_por_refeicao: { type: 'integer', minimum: 2, maximum: 4 }, com_receitas: { type: 'boolean' } }, required: ['opcoes_por_refeicao', 'com_receitas'], additionalProperties: false } },
+  { name: 'definir_opcao', description: 'Cria ou troca uma opção de uma refeição do Meu plano. refeicao = id da refeição (entre colchetes no plano de ver_situacao); numero = número da opção a trocar (0 = nova opção); itens = alimentos (ids da lista ou r_l_... das receitas) e gramas (receita: 100 g = 1 porção). Pergunte antes.', inputSchema: { type: 'object', properties: { refeicao: { type: 'string' }, numero: { type: 'integer', minimum: 0 }, nome: { type: 'string' }, itens: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, gramas: { type: 'number' } }, required: ['id', 'gramas'], additionalProperties: false } } }, required: ['refeicao', 'numero', 'nome', 'itens'], additionalProperties: false } },
   num('registrar_agua', 'Soma água bebida hoje, em ml (valor).'),
   num('registrar_peso', 'Registra o peso de hoje em kg (valor).'),
 ];
@@ -53,7 +58,8 @@ export async function executar(nome, args, env) {
     const day = { ...emptyDay(hoje), ...(state.days[hoje] || {}) };
     const recent = Object.keys(state.days).filter((d) => d <= hoje).sort().slice(-7).map((d) => summarizeDay(state.days[d]));
     const ctx = buildContext({ state, ev, targets: targetsFor(state, ev, day), recentDays: recent, today: hoje, semana: weekOf(state, hoje) });
-    return `${ctx}\n\nCardápio de hoje:\n${menuText(state, hoje)}${pendentes.length ? `\n\nMudanças feitas pelo Claude que o app ainda não abriu: ${pendentes.join('; ')}` : ''}`;
+    const planoTodo = state.plan?.refeicoes?.some((r) => r.opcoes.length) ? `\n\nMeu plano (${state.plan.ativo ? 'em uso' : 'desligado'}), com as opções numeradas:\n${planText(state.plan)}` : '';
+    return `${ctx}${planoTodo}\n\nCardápio de hoje:\n${menuText(state, hoje)}${pendentes.length ? `\n\nMudanças feitas pelo Claude que o app ainda não abriu: ${pendentes.join('; ')}` : ''}`;
   }
   if (nome === 'ver_cardapio') {
     const data = /^\d{4}-\d{2}-\d{2}$/.test(args.data || '') ? args.data : hoje;
@@ -66,6 +72,25 @@ export async function executar(nome, args, env) {
     if (!achadas.length) return 'Nenhuma receita encontrada com essa busca.';
     const linhas = achadas.slice(0, 12).map((r) => `- r_${r.id} = ${r.nome} (${r.livro}${r.pagina ? `, p. ${r.pagina}` : ''}): ${Math.round(r.macros.kcal)} kcal, P ${r.macros.p} C ${r.macros.c} G ${r.macros.f} por porção${r.estimado ? ' (estimado)' : ''}${r.porcao ? `; porção ${r.porcao}` : ''}. Ingredientes: ${r.ingredientesTexto.join('; ')}`);
     return `${achadas.length} receita(s)${achadas.length > 12 ? ', mostrando 12' : ''}:\n${linhas.join('\n')}`;
+  }
+  if (nome === 'montar_plano') {
+    const ev = currentEvaluation(state);
+    const t = targetsFor({ ...state, plan: { ativo: false } }, ev, emptyDay(hoje));
+    if (!t) return 'Ainda não dá para montar: falta o perfil e uma avaliação ou um peso no app.';
+    const plano = generatePlan(t, { excluded: state.excluded || [], prefs: state.prefs || {}, date: hoje, opcoes: Number(args.opcoes_por_refeicao) || 3, receitas: !!args.com_receitas });
+    await enfileirar(env, { tipo: 'plano', plano });
+    return `Feito. Plano montado para ${Math.round(t.kcal)} kcal e ${Math.round(t.p)} g de proteína por dia (aparece no app quando ela abrir):\n${planText(plano)}`;
+  }
+  if (nome === 'definir_opcao') {
+    const m = state.plan?.refeicoes?.find((r) => r.id === args.refeicao);
+    if (!m) return `Erro: refeição não encontrada. Ids do plano: ${(state.plan?.refeicoes || []).map((r) => r.id).join(', ') || 'nenhum (monte o plano antes)'}.`;
+    const itens = (args.itens || []).map((i) => ({ foodId: String(i.id), g: Math.round(Number(i.gramas)) }));
+    const ruins = itens.filter((i) => !FOOD_BY_ID[i.foodId] || !(i.g > 0 && i.g <= 2000)).map((i) => i.foodId);
+    if (!itens.length || ruins.length) return `Erro: alimento ou quantidade inválida${ruins.length ? `: ${ruins.join(', ')}` : ''}.`;
+    const nomeOp = String(args.nome || '').trim().slice(0, 80) || 'Opção';
+    await enfileirar(env, { tipo: 'opcao', refeicao: m.id, numero: Number(args.numero) || 0, nome: nomeOp, itens });
+    const t = optionTotal({ itens });
+    return `Feito: ${m.nome}, ${nomeOp} (~${Math.round(t.kcal)} kcal, P ${Math.round(t.p)} g). Aparece no app quando ela abrir.`;
   }
   if (nome === 'registrar_agua') {
     const ml = Math.round(Number(args.valor));

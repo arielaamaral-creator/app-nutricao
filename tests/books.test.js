@@ -66,3 +66,26 @@ test('cardápio automático inclui 1 receita do livro por dia e respeita "sem re
   setCustomFoods([], []);
   assert.equal(com('2026-12-15').length, 0, 'sem receitas importadas, nada muda');
 });
+
+test('plano gerado tem várias opções por refeição, uma com receita, e o nutri pode trocar uma opção', async () => {
+  const { generatePlan, planText } = await import('../js/plan.js');
+  const { applyOp } = await import('../js/ops.js');
+  const receitas = [];
+  for (let i = 0; i < 20; i++) {
+    receitas.push({ id: `l_c${i}`, nome: `Café ${i}`, livro: 'A', categoria: 'cafe', ingredientesTexto: [], macros: { kcal: 300 + i * 10, p: 20, c: 30, f: 10 } });
+    receitas.push({ id: `l_p${i}`, nome: `Prato ${i}`, livro: 'A', categoria: 'principal', ingredientesTexto: [], macros: { kcal: 450 + i * 10, p: 35, c: 40, f: 15 } });
+  }
+  setCustomFoods([], recipeFoods({ receitasLivros: receitas }));
+  const plan = generatePlan({ kcal: 2000, p: 120, c: 220, f: 65 }, { date: '2026-12-15', opcoes: 3 });
+  assert.equal(plan.refeicoes.length, 5);
+  for (const m of plan.refeicoes) assert.ok(m.opcoes.length >= 2, m.nome);
+  const almoco = plan.refeicoes.find((m) => m.id === 'almoco');
+  assert.ok(almoco.opcoes.at(-1).itens[0].foodId.startsWith('r_l_p'));
+  assert.match(planText(plan), /Almoço \[almoco\]/);
+  const state = { plan };
+  applyOp(state, { tipo: 'opcao', refeicao: 'almoco', numero: 1, nome: 'Marmita', itens: [{ foodId: 'arroz', g: 100 }] });
+  assert.equal(state.plan.refeicoes.find((m) => m.id === 'almoco').opcoes[0].nome, 'Marmita');
+  applyOp(state, { tipo: 'opcao', refeicao: 'almoco', numero: 0, nome: 'Nova', itens: [{ foodId: 'ovo', g: 100 }] });
+  assert.equal(state.plan.refeicoes.find((m) => m.id === 'almoco').opcoes.length, 4);
+  setCustomFoods([], []);
+});
