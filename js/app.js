@@ -105,7 +105,10 @@ function renderToday() {
   const lembrete = !isToday || isDemo() ? '' : checkinDue(L, state.checkins)
     ? `<section class="card callout"><strong>Hoje é dia de check-in 📏</strong><p class="hint">Leva 1 minuto: peso, energia, fome e sono. Ajuda o nutri de bolso a ajustar a semana.</p><a class="button primary" href="#evolucao">Fazer check-in</a></section>`
     : (!L && !state.lembretes?.adiado && state.assessments.length ? lembreteCard(true) : '');
-  const head = lembrete + `
+  const livro = isToday && !isDemo() && !(state.receitasLivros || []).length && !state.livroAdiado
+    ? `<section class="card callout"><strong>📖 Seu livro de receitas</strong><p class="hint">Toque abaixo e escolha o arquivo do seu livro de receitas (.json). As receitas entram no acervo e nas sugestões de todas as refeições. Com a sincronização ligada, vão sozinhas para os seus outros aparelhos.</p>
+      <div class="row"><label class="button primary">Importar meu livro de receitas<input type="file" accept="application/json,.json" data-act="book-import" hidden></label><button data-act="livro-depois">Agora não</button></div></section>` : '';
+  const head = livro + lembrete + `
     <div class="daynav">
       <button class="icon" data-act="day-prev" aria-label="Dia anterior">‹</button>
       <div><strong>${isToday ? 'Hoje' : new Date(viewDate + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' })}</strong><small>${dateBR(viewDate)}</small></div>
@@ -2169,6 +2172,7 @@ document.addEventListener('click', (e) => {
     case 'howto-close': return $('#howto-dlg')?.close();
     case 'watch-help': ui.watchHelp = !ui.watchHelp; return render();
     case 'act-open': ui.actOpen = !ui.actOpen; return render();
+    case 'livro-depois': state.livroAdiado = true; return persist();
     case 'lembrete-depois': state.lembretes = { ...(state.lembretes || {}), adiado: true }; return persist();
     case 'lembrete-perm': return askPermission().then(() => { syncReminders(state.lembretes?.checkin, state.checkins); render(); });
     case 'photo-profile-del': delete state.profile.foto; return persist();
