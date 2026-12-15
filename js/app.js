@@ -1,5 +1,5 @@
 import { evaluate, dailyTargets, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
-import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf, MEALS, recipeSuggestions, dayNumber } from './menu.js';
+import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf, MEALS, recipeSuggestions, dayNumber, mealKind } from './menu.js';
 import { planDayCustom, planAverage, optionTotal, chosenOption, generatePlan, recipeOption } from './plan.js';
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
 import { shoppingList } from './shopping.js';
@@ -315,40 +315,6 @@ function diaryMealBody(mealId, r) {
   return `<p class="muted">Comeu outra coisa: cerca de ${fmt(r.eaten.kcal)} kcal.</p>`;
 }
 
-function renderPlanMeal(r) {
-  const { meal, status, option } = r;
-  const badge = getDay(viewDate).meals[meal.id]?.diario ? '<span class="badge ok">No diário</span>' : { pendente: '', feita: '<span class="badge ok">Feita</span>', pulada: '<span class="badge">Pulada</span>', fora: '<span class="badge warn">Trocada</span>' }[status];
-  let body = '';
-  if (status === 'pendente') {
-    const viaRecipe = option?.id === 'receita';
-    if (meal.opcoes.length > 1 || viaRecipe) {
-      body += `<div class="options">${meal.opcoes.map((o, i) => `<button class="${o.id === option?.id ? 'on' : ''}" data-act="plan-choose" data-meal="${meal.id}" data-opt="${o.id}">${esc(o.nome || 'Opção ' + (i + 1))}<small>${fmt(optionTotal(o).kcal)} kcal</small></button>`).join('')}${viaRecipe ? `<button class="on">📚 ${esc(option.nome)}<small>${fmt(r.total.kcal)} kcal</small></button>` : ''}</div>`;
-    }
-    body += r.items.length
-      ? `<ul class="items">${r.items.map((it) => `<li><div class="item-line"><span>${esc(it.food.nome)}</span><span class="portion">${esc(portionLabel(it.food, it.g))}</span></div></li>`).join('')}</ul>
-         <div class="meal-total">${fmt(r.total.kcal)} kcal · P ${fmt(r.total.p)} g · C ${fmt(r.total.c)} g · G ${fmt(r.total.f)} g</div>`
-      : '<p class="muted">Opção sem alimentos. Edite em <a href="#plano">Meu plano</a>.</p>';
-    if (ui.outFor !== meal.id) {
-      const planOpt = chosenOption(meal, { ...getDay(viewDate), receitas: {} });
-      body += recipeSugs(meal, optionTotal(planOpt), 'plan', viaRecipe ? option.itens[0].foodId : null);
-    }
-    body += ui.outFor === meal.id ? renderOutForm(meal.id, 'Comeu outra coisa? Quantas calorias, mais ou menos?') : `<div class="row actions">
-      <button class="primary" data-act="plan-done" data-meal="${meal.id}">Comi</button>
-      <button data-act="meal-out" data-meal="${meal.id}">Troquei</button>
-      <button data-act="meal-skip" data-meal="${meal.id}">Pulei</button>
-    </div>
-    <div class="row more"><a class="link-btn" href="#adicionar/${meal.id}">Registrar o que comi</a></div>`;
-  } else {
-    if (status === 'fora') body = diaryMealBody(meal.id, r);
-    if (status === 'feita') body = `<p class="muted">${esc(day_optName(meal, r))} · ${fmt(r.eaten.kcal)} kcal</p>`;
-    body += `<div class="row actions"><button data-act="meal-undo" data-meal="${meal.id}">Desfazer</button></div>`;
-  }
-  return `<section class="card meal ${status}">
-    <header><div><h3>${esc(meal.nome)}</h3><small>${esc(meal.hora || '')}</small></div>${badge}</header>
-    ${body}
-  </section>`;
-}
-
 // Receitas dos livros que cabem nesta refeição, com as porções já calculadas.
 function recipeSugs(meal, total, mode, current) {
   if (!(state.receitasLivros || []).length) return '';
@@ -365,51 +331,230 @@ function day_optName(meal, r) {
   return o ? (o.nome || 'Opção ' + (meal.opcoes.indexOf(o) + 1)) : 'Feita';
 }
 
-function renderMeal(r, targets) {
-  const { meal, status } = r;
-  const badge = getDay(viewDate).meals[meal.id]?.diario ? '<span class="badge ok">No diário</span>' : { pendente: '', feita: '<span class="badge ok">Feita</span>', pulada: '<span class="badge">Pulada</span>', fora: '<span class="badge warn">Fora de casa</span>' }[status];
-  let body = '';
-  if (status === 'pendente') {
-    body = `<ul class="items">${r.plan.items.map((it) => renderItem(meal, it)).join('')}</ul>
-      <div class="meal-total">${fmt(r.plan.total.kcal)} kcal · P ${fmt(r.plan.total.p)} g · C ${fmt(r.plan.total.c)} g · G ${fmt(r.plan.total.f)} g</div>`;
-    if (ui.outFor === meal.id) {
-      body += renderOutForm(meal.id);
-    } else {
-      if (ui.recipeFor !== meal.id) body += recipeSugs(meal, { kcal: r.target.p * 4 + r.target.c * 4 + r.target.f * 9, p: r.target.p }, 'auto', r.plan.receita ? r.plan.items[0].food.id : null);
-      body += `<div class="row actions">
-        <button class="primary" data-act="meal-done" data-meal="${meal.id}">Comi</button>
-        <button data-act="meal-out" data-meal="${meal.id}">Comi fora</button>
-        <button data-act="meal-skip" data-meal="${meal.id}">Pular</button>
-      </div>
-      <div class="row more">
-        <a class="link-btn" href="#adicionar/${meal.id}">Registrar o que comi</a>
-        ${r.plan.receita ? `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : 'Trocar receita'}</button><button class="link" data-act="recipe-clear" data-meal="${meal.id}">Sem receita</button>` : `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : 'Usar uma receita'}</button>`}
-      </div>
-      ${ui.recipeFor === meal.id ? recipePicker(meal.id) : ''}`;
-    }
-  } else {
-    if (status === 'feita' && r.plan) body = `<ul class="items done">${r.plan.items.map((it) => `<li><span>${esc(it.food.nome)}</span><span>${esc(portionLabel(it.food, it.g))}</span></li>`).join('')}</ul>`;
-    if (status === 'fora') body = diaryMealBody(meal.id, r);
-    body += `<div class="row actions"><button data-act="meal-undo" data-meal="${meal.id}">Desfazer</button>${status === 'fora' ? `<a class="button" href="#adicionar/${meal.id}">+ Alimento</a>` : ''}</div>`;
+// ---------- Refeições (cartão compacto + janela de detalhes, no estilo do site de referência) ----------
+const MEAL_ICON = { cafe: '☕', principal: '🍽️', lanche: '🍎' };
+
+function mealIcon(meal) {
+  if (/ceia/i.test(meal.nome || '')) return '🌙';
+  return MEAL_ICON[mealKind(meal)] || '🍽️';
+}
+
+// Dados de uma refeição do dia (cardápio automático ou plano próprio), no mesmo formato.
+function mealView(r) {
+  const own = usingOwnPlan();
+  const day = getDay(viewDate);
+  const st = day.meals[r.meal.id];
+  const diary = (day.extras || []).filter((x) => x.refeicao === r.meal.id);
+  const items = own ? r.items : (r.plan?.items || []);
+  const planned = own ? r.total : r.plan?.total;
+  let shown = planned, count = items.length;
+  if (r.status !== 'pendente') {
+    if (st?.diario) { shown = sumMacros(diary); count = diary.length; }
+    else if (r.status === 'feita') shown = st?.eaten || planned;
+    else shown = r.eaten || st?.eaten;
   }
-  return `<section class="card meal ${status}">
-    <header><div><h3>${meal.nome}</h3><small>${meal.hora}</small></div>${badge}</header>
-    ${body}
+  return { r, meal: r.meal, own, status: r.status, items, planned: planned || { kcal: 0, p: 0, c: 0, f: 0 }, shown: shown || { kcal: 0, p: 0, c: 0, f: 0 }, count, diary, diario: !!st?.diario };
+}
+
+function macroLine(m) {
+  return `<div class="m2-mac"><b>${fmt(m.kcal)} kcal</b><span class="mp">P ${fmt(m.p)}g</span><span class="mc">C ${fmt(m.c)}g</span><span class="mg">G ${fmt(m.f)}g</span></div>`;
+}
+
+function mealCard(v) {
+  const { meal, status } = v;
+  const sub = {
+    pendente: `${esc(meal.hora || '')} · ${v.count} ${v.count === 1 ? 'alimento' : 'alimentos'}`,
+    feita: `${esc(meal.hora || '')} · Feita`,
+    pulada: `${esc(meal.hora || '')} · Pulada`,
+    fora: `${esc(meal.hora || '')} · ${v.diario ? `Registrada · ${v.count} ${v.count === 1 ? 'item' : 'itens'}` : 'Comeu outra coisa'}`,
+  }[status];
+  const doneAct = status === 'pendente' ? (v.own ? 'plan-done' : 'meal-done') : 'meal-undo';
+  return `<section class="card meal2 ${status}">
+    <div class="m2-top">
+      <button class="m2-main" data-act="meal-open" data-meal="${meal.id}">
+        <span class="m2-ico" aria-hidden="true">${mealIcon(meal)}</span>
+        <span class="m2-info"><span class="m2-name">${esc(meal.nome)}</span><small>${sub}</small>${status === 'pulada' ? '' : macroLine(v.shown)}</span>
+      </button>
+      <button class="m2-check ${status !== 'pendente' ? 'on' : ''}" data-act="${doneAct}" data-meal="${meal.id}" aria-label="${status === 'pendente' ? 'Marcar como feita' : 'Desfazer'}">${status === 'pulada' ? '–' : '✓'}</button>
+    </div>
+    ${status === 'pendente' ? `<button class="m2-swap" data-act="ed-open" data-mode="swap" data-meal="${meal.id}">⇆ Comi outra coisa no lugar</button>` : ''}
   </section>`;
 }
+
+function renderMeal(r) { return mealCard(mealView(r)); }
+function renderPlanMeal(r) { return mealCard(mealView(r)); }
 
 function renderItem(meal, it) {
   const key = `${meal.id}.${it.slot}`;
   const subs = substitutes(it, state.excluded, meal);
   const open = ui.openSubs === key;
   return `<li>
-    <div class="item-line">
-      <span>${esc(it.food.nome)}</span>
-      <span class="portion">${esc(portionLabel(it.food, it.g))}</span>
-    </div>
-    ${subs.length ? `<button class="link" data-act="subs" data-key="${key}">${open ? 'Fechar trocas' : 'Trocar'}</button>` : ''}
+    <div class="ms-item"><span><b>${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))}</small></span>
+    ${subs.length ? `<button class="link" data-act="subs" data-key="${key}">${open ? 'Fechar' : 'Trocar'}</button>` : ''}</div>
     ${open ? `<div class="subs">${subs.map((s) => `<button data-act="pick" data-key="${key}" data-food="${s.food.id}">${esc(s.food.nome)} <small>${esc(portionLabel(s.food, s.g))}</small></button>`).join('')}</div>` : ''}
   </li>`;
+}
+
+// Linha do dia para uma refeição (recalcula como o Hoje).
+function mealRowById(id) {
+  const day = getDay(viewDate);
+  if (usingOwnPlan()) return planDayCustom(state.plan, day).meals.find((m) => m.meal.id === id);
+  const ev = currentEvaluation();
+  if (!ev) return null;
+  return planDay(withBonus(targetsFor(ev, day.tipo), day), day, state.excluded, state.prefs).meals.find((m) => m.meal.id === id);
+}
+
+function mealSheet(id) {
+  const r = mealRowById(id);
+  if (!r) return '';
+  const v = mealView(r);
+  const { meal, status } = v;
+  const head = `<div class="sheet-head"><h3>${esc(meal.hora ? meal.hora + ' · ' : '')}${esc(meal.nome)}</h3><button class="icon-x" data-act="sheet-close" aria-label="Fechar">✕</button></div>`;
+  if (status !== 'pendente') {
+    let body = '';
+    if (v.diario) {
+      body = v.diary.length ? `<ul class="ms-items">${v.diary.map((x) => `<li><div class="ms-item"><span><b>${esc(x.nome)}</b><small>${fmt(x.kcal)} kcal</small></span></div></li>`).join('')}</ul>` : '<p class="muted">Nada registrado.</p>';
+    } else if (status === 'feita') {
+      body = `<ul class="ms-items">${v.items.map((it) => `<li><div class="ms-item"><span><b>${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))}</small></span></div></li>`).join('')}</ul>`;
+    } else if (status === 'fora') {
+      body = `<p class="muted">Comeu outra coisa: cerca de ${fmt(v.shown.kcal)} kcal.</p>`;
+    } else body = '<p class="muted">Refeição pulada.</p>';
+    return `${head}<p class="ms-status">${{ feita: '✓ Feita', pulada: 'Pulada', fora: '⇆ Comeu outra coisa' }[status]}</p>${body}
+      ${status === 'pulada' ? '' : macroLine(v.shown)}
+      <div class="row ms-foot">${v.diario ? `<button data-act="ed-open" data-mode="edit" data-meal="${meal.id}">✎ Editar o que comi</button>` : ''}<button data-act="meal-undo" data-meal="${meal.id}">Desfazer</button></div>`;
+  }
+  let opts = '';
+  if (v.own) {
+    const viaRecipe = r.option?.id === 'receita';
+    if (meal.opcoes.length > 1 || viaRecipe) opts = `<div class="options">${meal.opcoes.map((o, i) => `<button class="${o.id === r.option?.id ? 'on' : ''}" data-act="plan-choose" data-meal="${meal.id}" data-opt="${o.id}">${esc(o.nome || 'Opção ' + (i + 1))}<small>${fmt(optionTotal(o).kcal)} kcal</small></button>`).join('')}${viaRecipe ? `<button class="on">📚 ${esc(r.option.nome)}<small>${fmt(r.total.kcal)} kcal</small></button>` : ''}</div>`;
+  }
+  const list = v.items.length
+    ? `<ul class="ms-items">${v.items.map((it) => v.own ? `<li><div class="ms-item"><span><b>${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))}</small></span></div></li>` : renderItem(meal, it)).join('')}</ul>`
+    : `<p class="muted">Opção sem alimentos. Edite em <a href="#plano">Meu plano</a>.</p>`;
+  let sugs = '';
+  if (v.own) {
+    const planOpt = chosenOption(meal, { ...getDay(viewDate), receitas: {} });
+    sugs = recipeSugs(meal, optionTotal(planOpt), 'plan', r.option?.id === 'receita' ? r.option.itens[0].foodId : null);
+  } else {
+    if (ui.recipeFor !== meal.id) sugs = recipeSugs(meal, { kcal: r.target.p * 4 + r.target.c * 4 + r.target.f * 9, p: r.target.p }, 'auto', r.plan.receita ? r.plan.items[0].food.id : null);
+    sugs += `<div class="row more">${r.plan.receita ? `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : 'Trocar receita'}</button><button class="link" data-act="recipe-clear" data-meal="${meal.id}">Sem receita</button>` : `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : '📚 Usar uma receita'}</button>`}</div>
+      ${ui.recipeFor === meal.id ? recipePicker(meal.id) : ''}`;
+  }
+  return `${head}${opts}${list}${macroLine(v.planned)}
+    <button class="ms-link" data-act="ed-open" data-mode="alter" data-meal="${meal.id}">✎ Comi com alterações (trocar, tirar ou mudar quantidade)</button>
+    <button class="ms-link" data-act="ed-open" data-mode="add" data-meal="${meal.id}">+ Adicionar mais um alimento</button>
+    ${sugs}
+    <div class="ms-how"><p>Como foi esta refeição?</p><div class="ms-how-btns">
+      <button data-act="${v.own ? 'plan-done' : 'meal-done'}" data-meal="${meal.id}" data-close="1">Comi</button>
+      <button data-act="ed-open" data-mode="swap" data-meal="${meal.id}">Troquei</button>
+      <button data-act="meal-skip" data-meal="${meal.id}" data-close="1">Pulei</button>
+    </div></div>`;
+}
+
+// ---------- "O que você comeu?": trocar, ajustar ou completar uma refeição ----------
+function openEditor(mealId, mode) {
+  const r = mealRowById(mealId);
+  const v = r ? mealView(r) : null;
+  let items = [];
+  if (mode === 'alter' || mode === 'add') items = (v?.items || []).map((it) => ({ foodId: it.food.id, g: it.g }));
+  if (mode === 'edit') items = (v?.diary || []).map((x) => x.foodId && FOOD_BY_ID[x.foodId] ? { foodId: x.foodId, g: x.g } : { free: true, nome: x.nome, kcal: x.kcal, p: x.p, c: x.c, f: x.f, tipo: x.tipo });
+  ui.ed = { meal: mealId, mode, items, q: '', online: null, loading: false, form: '' };
+  ui.sheet = { type: 'edit', id: mealId };
+  syncSheet();
+  if (mode !== 'alter') setTimeout(() => $('#sheet [data-act=ed-q]')?.focus(), 50);
+}
+
+function edItemMacros(it) {
+  if (it.free) return { kcal: it.kcal || 0, p: it.p || 0, c: it.c || 0, f: it.f || 0 };
+  return macrosOf(FOOD_BY_ID[it.foodId], it.g);
+}
+
+function editorSheet() {
+  const E = ui.ed;
+  const meal = mealChoices().find((m) => m.id === E.meal);
+  const nome = (meal?.nome || 'refeição').toLowerCase();
+  const title = { swap: `O que você comeu no ${nome}?`, alter: 'Ajuste o que você comeu', add: `Adicionar ao ${nome}`, edit: `O que você comeu no ${nome}?` }[E.mode];
+  const tot = sumMacros(E.items.map(edItemMacros));
+  return `<div class="sheet-head"><h3>${esc(title)}</h3><button class="icon-x" data-act="sheet-close" aria-label="Fechar">✕</button></div>
+    ${E.items.length ? `<ul class="ed-items">${E.items.map((it, i) => {
+      if (it.free) return `<li><span><b>${esc(it.nome)}</b><small>${fmt(it.kcal)} kcal${it.tipo === 'bebida' ? '' : ' (do seu jeito)'}</small></span><span></span><button class="icon-x" data-act="ed-del" data-i="${i}" aria-label="Tirar">✕</button></li>`;
+      const f = FOOD_BY_ID[it.foodId];
+      return `<li><span><b>${esc(f.nome)}</b><small>${esc(portionLabel(f, it.g))} · ${fmt(macrosOf(f, it.g).kcal)} kcal</small></span>
+        <label class="ed-g"><input type="number" min="1" max="3000" inputmode="decimal" value="${Math.round(it.g)}" data-act="ed-g" data-i="${i}" aria-label="Gramas">g</label>
+        <button class="icon-x" data-act="ed-del" data-i="${i}" aria-label="Tirar">✕</button></li>`;
+    }).join('')}</ul>${macroLine(tot)}` : ''}
+    <div class="search-pill"><span aria-hidden="true">🔍</span><input type="search" data-act="ed-q" value="${esc(E.q)}" placeholder="Buscar alimento (ex.: banana, whey)" autocomplete="off" aria-label="Buscar alimento"></div>
+    <div id="ed-results">${editorResults()}</div>
+    ${E.form === 'novo' ? `<form class="ed-form" data-form="ed-novo">
+        <label>Nome <input name="nome" required maxlength="60" placeholder="ex.: Pão de queijo"></label>
+        <div class="grid2">
+          <label>Calorias (kcal/100 g) <input name="kcal" type="number" min="0" max="900" inputmode="decimal" required></label>
+          <label>Proteína (g/100 g) <input name="p" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
+          <label>Carboidrato (g/100 g) <input name="c" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
+          <label>Gordura (g/100 g) <input name="f" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
+          <label>Quanto comeu (g) <input name="g" type="number" min="1" max="3000" inputmode="decimal" required></label>
+        </div>
+        <div class="row"><button class="primary">Adicionar</button><button type="button" data-act="ed-form" data-v="">Cancelar</button></div>
+      </form>` : `<button class="chip-btn" data-act="ed-form" data-v="novo">+ Adicionar alimento novo</button>`}
+    ${E.form === 'livre' ? `<form class="ed-form" data-form="ed-livre">
+        <label>O que você comeu <input name="nome" required maxlength="80" placeholder="ex.: prato feito com arroz, feijão e frango"></label>
+        <label>Calorias, mais ou menos <input name="kcal" type="number" min="0" max="5000" step="10" inputmode="numeric" required placeholder="ex.: 700"></label>
+        <small class="muted">Sem ideia? Prato feito: ~700 kcal. Lanche de padaria: ~400 kcal. Pizza (2 fatias): ~600 kcal.</small>
+        <div class="row"><button class="primary">Adicionar</button><button type="button" data-act="ed-form" data-v="">Cancelar</button></div>
+      </form>` : `<button class="link ed-free" data-act="ed-form" data-v="livre">Não sabe os valores? Escreva do seu jeito</button>`}
+    <button class="primary wide ed-save" data-act="ed-save" ${E.items.length ? '' : 'disabled'}>Salvar o que comi</button>`;
+}
+
+function editorResults() {
+  const E = ui.ed;
+  if (E.q.trim().length < 2) return '';
+  const local = searchLocal(E.q, 8);
+  ui.edLocal = local;
+  const row = (f, src, i) => `<li><button class="result" data-act="ed-pick" data-src="${src}" data-i="${i}"><span>${esc(f.nome)}${f.marca ? ` <small>· ${esc(f.marca)}</small>` : ''}</span><small>${fmt(f.kcal * f.unidade.g / 100)} kcal · 1 ${esc(f.unidade.nome)}</small></button></li>`;
+  return `<ul class="results">${local.map((f, i) => row(f, 'local', i)).join('')}</ul>
+    ${E.online ? (E.online.length ? `<ul class="results">${E.online.map((f, i) => row(f, 'online', i)).join('')}</ul>` : '<p class="muted">Nada encontrado na internet.</p>') : `<button class="link" data-act="ed-online" ${E.loading ? 'disabled' : ''}>${E.loading ? 'Buscando…' : (local.length ? 'Não achou? Buscar na internet' : 'Nada na sua tabela. Buscar na internet')}</button>`}`;
+}
+
+function saveEditor() {
+  const E = ui.ed;
+  const day = getDay(viewDate);
+  day.extras = (day.extras || []).filter((x) => x.refeicao !== E.meal);
+  for (const it of E.items) {
+    if (it.free) day.extras.push({ id: uid(), nome: it.nome, tipo: it.tipo || 'comida', refeicao: E.meal, kcal: it.kcal, p: it.p, c: it.c, f: it.f });
+    else logFood(FOOD_BY_ID[it.foodId], it.g, E.meal);
+  }
+  if (E.meal !== 'extra') day.meals[E.meal] = { status: 'fora', diario: true, eaten: { kcal: 0, p: 0, c: 0, f: 0 } };
+  ui.ed = null;
+  ui.sheet = null;
+  persist();
+  toast('Refeição registrada');
+}
+
+// Janela única (detalhes de alimento, refeição ou o "o que você comeu").
+function sheetHtml() {
+  const s = ui.sheet;
+  if (s.type === 'food') return foodSheet(s.id);
+  if (s.type === 'meal') return mealSheet(s.id);
+  if (s.type === 'edit' && ui.ed) return editorSheet();
+  return '';
+}
+
+function syncSheet() {
+  let d = $('#sheet');
+  if (!ui.sheet) { if (d?.open) d.close(); return; }
+  if (!d) {
+    d = document.createElement('dialog');
+    d.id = 'sheet';
+    d.className = 'sheet';
+    d.addEventListener('click', (ev) => { if (ev.target === d) { ui.sheet = null; d.close(); } });
+    d.addEventListener('close', () => { ui.sheet = null; ui.ed = null; });
+    document.body.appendChild(d);
+  }
+  const html = sheetHtml();
+  if (!html) { ui.sheet = null; if (d.open) d.close(); return; }
+  const scroll = d.scrollTop;
+  d.innerHTML = html;
+  if (!d.open) d.showModal(); else d.scrollTop = scroll;
 }
 
 // ---------- Avaliação ----------
@@ -689,27 +834,71 @@ function renderProgress() {
 
 
 // ---------- Alimentos ----------
+// Alimentos em abas, no estilo do MyFitnessPal: busca no topo, abas e lista limpa.
+// As receitas ficam só na aba Receitas (não entram aqui).
+const FOOD_TABS = [['todos', 'Todos'], ['recentes', 'Recentes'], ['meus', 'Meus'], ['fora', 'Não como']];
+
+function recentFoodIds(limit = 40) {
+  const seen = new Set(), out = [];
+  for (const date of Object.keys(state.days).sort().reverse()) {
+    const d = state.days[date];
+    const ids = [...(d.extras || []).map((x) => x.foodId), ...Object.values(d.meals || {}).flatMap((m) => (m.plan?.items || []).map((it) => it.food?.id))];
+    for (const id of [...ids].reverse()) {
+      if (id && !seen.has(id) && FOOD_BY_ID[id] && !FOOD_BY_ID[id].receita) { seen.add(id); out.push(id); }
+      if (out.length >= limit) return out;
+    }
+  }
+  return out;
+}
+
+function foodTabList(tab) {
+  const plain = FOODS.filter((f) => !f.receita);
+  if (tab === 'recentes') return recentFoodIds().map((id) => FOOD_BY_ID[id]);
+  const byName = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
+  if (tab === 'meus') return plain.filter((f) => f.custom).sort(byName);
+  if (tab === 'fora') return plain.filter((f) => state.excluded.includes(f.id)).sort(byName);
+  return plain.sort(byName);
+}
+
+function foodRow(f) {
+  const off = state.excluded.includes(f.id);
+  const u = f.unidade;
+  return `<li data-name="${esc(norm(f.nome + ' ' + (f.marca || '')))}" data-group="${f.grupo}">
+    <button class="food-row${off ? ' off' : ''}" data-act="food-open" data-id="${f.id}">
+      <span class="fr-name">${esc(f.nome)}${f.custom ? '<span class="tag">meu</span>' : ''}${off ? '<span class="tag off">fora</span>' : ''}
+        <small>${f.marca ? esc(f.marca) + ' · ' : ''}1 ${esc(u.nome.replace(' (ml)', ''))} (${fmt(u.g)} ${u.nome.includes('(ml)') ? 'ml' : 'g'}) · ${GROUP_NAMES[f.grupo] || ''}</small></span>
+      <span class="fr-kcal">${fmt(f.kcal * u.g / 100)}<small>kcal</small></span>
+    </button>
+  </li>`;
+}
+
 function renderFoods() {
-  const groupOpts = Object.entries(GROUP_NAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
-  const sorted = [...FOODS].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  const off = state.excluded.length;
+  const tab = ui.foodTab || 'todos';
+  const list = foodTabList(tab);
+  const groups = Object.entries(GROUP_NAMES).filter(([k]) => k !== 'receita' && FOODS.some((f) => f.grupo === k && !f.receita));
+  const g = ui.foodGroup || '';
+  const empty = {
+    recentes: 'Os alimentos que você registrar no diário aparecem aqui, para lançar de novo com um toque.',
+    meus: 'Nenhum alimento cadastrado por você ainda. Produtos achados pelo código de barras também ficam aqui.',
+    fora: 'Nenhum alimento fora do cardápio. Toque em um alimento e desligue "Usar no cardápio" para o app não sugerir mais.',
+  }[tab];
   return `
-    <div class="search">
-      <input type="search" placeholder="Buscar alimento" data-act="food-search" aria-label="Buscar alimento">
-      <select data-act="food-group" aria-label="Grupo"><option value="">Todos</option>${groupOpts}</select>
+    <div class="food-head">
+      <div class="search-pill"><span aria-hidden="true">🔍</span><input type="search" placeholder="Buscar alimento" data-act="food-search" value="${esc(ui.foodQ || '')}" aria-label="Buscar alimento"></div>
+      <div class="tabs" role="tablist">${FOOD_TABS.map(([k, l]) => `<button role="tab" class="${tab === k ? 'on' : ''}" data-act="food-tab" data-v="${k}">${l}${k === 'fora' && state.excluded.length ? ` <span class="pill">${state.excluded.length}</span>` : ''}</button>`).join('')}</div>
     </div>
-    <section class="card">
-      <p class="count">${FOODS.length} alimentos<span id="offcount">${off ? ` · ${off} fora do cardápio` : ''}</span>. Desmarque o que você não come: o app troca por outro do mesmo grupo. Valores por 100 g.</p>
-      <ul class="foods">
-        ${sorted.map((f) => `<li data-name="${esc(norm(f.nome))}" data-group="${f.grupo}">
-          <input type="checkbox" data-act="food-toggle" data-id="${f.id}" ${state.excluded.includes(f.id) ? '' : 'checked'} aria-label="Usar ${esc(f.nome)} no cardápio">
-          <span class="name">${esc(f.nome)}${f.custom ? '<span class="tag">meu</span>' : ''}
-            <small>${GROUP_NAMES[f.grupo]} · ${fmt(f.kcal)} kcal · P ${fmt(f.p, 1)} · C ${fmt(f.c, 1)} · G ${fmt(f.f, 1)} · ${esc(f.unidade.nome)} = ${fmt(f.unidade.g)} g</small></span>
-          ${f.custom ? `<button class="link danger" data-act="del-food" data-id="${f.id}">Apagar</button>` : '<span></span>'}
-        </li>`).join('')}
-      </ul>
+    ${tab === 'todos' ? `<div class="fchips">${[['', 'Todos'], ...groups].map(([k, l]) => `<button class="${g === k ? 'on' : ''}" data-act="food-group" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
+    <div class="row food-actions"><button class="primary" data-act="food-new">+ Cadastrar alimento</button><a class="button" href="#adicionar/extra">📷 Ler código de barras</a></div>
+    ${ui.foodNew ? renderFoodForm() : ''}
+    <section class="card flush">
+      ${list.length ? `<ul class="food-list">${list.map(foodRow).join('')}</ul><p class="muted center none" hidden>Nada encontrado.</p>` : `<p class="muted pad">${empty}</p>`}
     </section>
-    <section class="card">
+    <p class="hint center">Toque em um alimento para ver os detalhes. Valores da tabela por 100 g; ao lado, as calorias da medida caseira.</p>`;
+}
+
+function renderFoodForm() {
+  const groupOpts = Object.entries(GROUP_NAMES).filter(([k]) => k !== 'receita').map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  return `<section class="card">
       <h2>Cadastrar alimento</h2>
       <p class="hint">Use a tabela nutricional da embalagem. Se ela mostrar valores por porção, converta para 100 g.</p>
       <form data-form="food">
@@ -723,19 +912,43 @@ function renderFoods() {
           <label>Medida caseira <input name="unome" placeholder="ex.: unidade" maxlength="30"></label>
           <label>Peso da medida (g) <input name="ug" type="number" step="1" min="1" max="1000" inputmode="decimal" placeholder="ex.: 40"></label>
         </div>
-        <button class="primary">Cadastrar</button>
+        <div class="row"><button class="primary">Salvar alimento</button><button type="button" data-act="food-new">Cancelar</button></div>
       </form>
     </section>`;
+}
+
+function foodSheet(id) {
+  const f = FOOD_BY_ID[id];
+  if (!f) return '';
+  const u = f.unidade;
+  const m = macrosOf(f, u.g);
+  const on = !state.excluded.includes(f.id);
+  const col = (v, l, cls) => `<div class="fs-mac ${cls}"><strong>${fmt(v, 1)} g</strong><small>${l}</small></div>`;
+  return `<div class="sheet-head"><h3>${esc(f.nome)}</h3><button class="icon-x" data-act="sheet-close" aria-label="Fechar">✕</button></div>
+    <p class="muted">${f.marca ? esc(f.marca) + ' · ' : ''}${GROUP_NAMES[f.grupo] || ''}</p>
+    <div class="fs-kcal"><strong>${fmt(m.kcal)}</strong> kcal em 1 ${esc(u.nome.replace(' (ml)', ''))} (${fmt(u.g)} g)</div>
+    <div class="fs-macs">${col(m.p, 'Proteína', 'p')}${col(m.c, 'Carboidrato', 'c')}${col(m.f, 'Gordura', 'g')}</div>
+    <p class="muted small">Por 100 g: ${fmt(f.kcal)} kcal · P ${fmt(f.p, 1)} g · C ${fmt(f.c, 1)} g · G ${fmt(f.f, 1)} g</p>
+    <div class="switch-row"><span><b>Usar no cardápio</b><small>Desligado, o app troca por outro do mesmo grupo.</small></span>
+      <input type="checkbox" class="switch" data-act="food-toggle" data-id="${f.id}" ${on ? 'checked' : ''} aria-label="Usar no cardápio"></div>
+    <div class="row">
+      <a class="button primary" href="#adicionar/extra" data-act="sheet-close">Registrar no diário</a>
+      ${f.custom ? `<button class="danger" data-act="del-food" data-id="${f.id}">Apagar</button>` : ''}
+    </div>`;
 }
 
 function norm(s) { return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 
 function filterFoods() {
-  const q = norm($('[data-act=food-search]')?.value || '');
-  const g = $('[data-act=food-group]')?.value || '';
-  document.querySelectorAll('.foods li').forEach((li) => {
+  const q = norm(ui.foodQ || '');
+  const g = (ui.foodTab || 'todos') === 'todos' ? (ui.foodGroup || '') : '';
+  let shown = 0;
+  document.querySelectorAll('.food-list li').forEach((li) => {
     li.hidden = (q && !li.dataset.name.includes(q)) || (g && li.dataset.group !== g);
+    if (!li.hidden) shown++;
   });
+  const none = $('.food-list + .none');
+  if (none) none.hidden = shown > 0;
 }
 
 // ---------- Guia para comer fora ----------
@@ -1503,6 +1716,8 @@ function render() {
   $('#demo-bar').hidden = !isDemo();
   const b3 = document.getElementById('body3d');
   if (b3 && ui.body3d) mountBody3D(b3, ui.body3d);
+  if (r === 'alimentos') filterFoods();
+  syncSheet();
 }
 
 function num(v) { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : undefined; }
@@ -1537,7 +1752,33 @@ document.addEventListener('click', (e) => {
   if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
   const act = el.dataset.act;
   const day = getDay(viewDate);
+  if (el.dataset.close) ui.sheet = null;
   switch (act) {
+    case 'sheet-close': ui.sheet = null; return syncSheet();
+    case 'food-open': ui.sheet = { type: 'food', id: el.dataset.id }; return syncSheet();
+    case 'food-tab': ui.foodTab = el.dataset.v; ui.foodNew = false; return render();
+    case 'food-group': ui.foodGroup = el.dataset.v; return render();
+    case 'food-new': ui.foodNew = !ui.foodNew; return render();
+    case 'meal-open': ui.sheet = { type: 'meal', id: el.dataset.meal }; ui.openSubs = null; return syncSheet();
+    case 'ed-open': return openEditor(el.dataset.meal, el.dataset.mode);
+    case 'ed-del': ui.ed.items.splice(Number(el.dataset.i), 1); return syncSheet();
+    case 'ed-form': ui.ed.form = el.dataset.v; syncSheet(); $('#sheet .ed-form input')?.focus(); return;
+    case 'ed-pick': {
+      let f = (el.dataset.src === 'local' ? ui.edLocal : ui.ed.online)[Number(el.dataset.i)];
+      if (el.dataset.src === 'online') f = saveFoundFood(f);
+      ui.ed.items.push({ foodId: f.id, g: f.unidade.g });
+      ui.ed.q = ''; ui.ed.online = null;
+      return syncSheet();
+    }
+    case 'ed-online': {
+      const q = ui.ed.q.trim();
+      if (q.length < 2) return;
+      ui.ed.loading = true; $('#ed-results').innerHTML = editorResults();
+      searchOFF(q).then((list) => { if (ui.ed) ui.ed.online = list; }).catch(() => { toast('Não deu para buscar na internet agora.'); })
+        .finally(() => { if (ui.ed) { ui.ed.loading = false; const r = $('#ed-results'); if (r) r.innerHTML = editorResults(); } });
+      return;
+    }
+    case 'ed-save': return saveEditor();
     case 'howto': e.preventDefault(); return openHowto(el.dataset.key);
     case 'howto-close': return $('#howto-dlg')?.close();
     case 'watch-help': ui.watchHelp = !ui.watchHelp; return render();
@@ -1719,6 +1960,7 @@ document.addEventListener('click', (e) => {
       return;
     case 'del-food':
       if (confirm('Apagar este alimento?')) {
+        ui.sheet = null;
         state.customFoods = state.customFoods.filter((f) => f.id !== el.dataset.id);
         state.excluded = state.excluded.filter((x) => x !== el.dataset.id);
         refreshFoods();
@@ -1752,10 +1994,9 @@ document.addEventListener('change', (e) => {
     const id = el.dataset.id;
     state.excluded = el.checked ? state.excluded.filter((x) => x !== id) : [...new Set([...state.excluded, id])];
     save(state);
-    const c = $('#offcount');
-    if (c) c.textContent = state.excluded.length ? ` · ${state.excluded.length} fora do cardápio` : '';
-    return;
+    return render();
   }
+  if (el.dataset.act === 'ed-g' && ui.ed) return syncSheet();
   if (el.dataset.act === 'food-group') return filterFoods();
   const act = el.dataset.act;
   if (act === 'steps') { getDay(viewDate).passos = num(el.value); save(state); return; }
@@ -1802,7 +2043,9 @@ function formToAssessment(form, partial = false) {
 
 document.addEventListener('input', (e) => {
   const el = e.target;
-  if (el.dataset.act === 'food-search') filterFoods();
+  if (el.dataset.act === 'food-search') { ui.foodQ = el.value; filterFoods(); }
+  if (el.dataset.act === 'ed-q' && ui.ed) { ui.ed.q = el.value; ui.ed.online = null; $('#ed-results').innerHTML = editorResults(); }
+  if (el.dataset.act === 'ed-g' && ui.ed) { const it = ui.ed.items[Number(el.dataset.i)]; if (it) it.g = num(el.value) || it.g; }
   if (el.dataset.act === 'bk-q') { ui.bkQ = el.value; ui.bkLimit = 30; $('#bk-results').innerHTML = bookResults(); }
   if (el.dataset.act === 'rp-q') { ui.rpQ = el.value; $('#rp-results').innerHTML = recipePickerResults(el.dataset.meal); }
   if (el.dataset.act === 'add-q') {
@@ -1965,8 +2208,25 @@ document.addEventListener('submit', (e) => {
       unidade: ug ? { nome: fd.get('unome').trim() || 'porção', g: ug } : { nome: 'porção', g: 100 } };
     state.customFoods = [...(state.customFoods || []), food];
     refreshFoods();
+    ui.foodNew = false;
     persist();
     toast('Alimento cadastrado');
+  } else if (kind === 'ed-novo') {
+    const fd = new FormData(form);
+    const g = num(fd.get('g')) || 100;
+    const food = { id: 'c_' + uid(), nome: fd.get('nome').trim(), grupo: 'outros', kcal: num(fd.get('kcal')) || 0, p: num(fd.get('p')) || 0, c: num(fd.get('c')) || 0, f: num(fd.get('f')) || 0, unidade: { nome: 'porção', g } };
+    state.customFoods = [...(state.customFoods || []), food];
+    refreshFoods();
+    save(state);
+    ui.ed.items.push({ foodId: food.id, g });
+    ui.ed.form = '';
+    syncSheet();
+  } else if (kind === 'ed-livre') {
+    const fd = new FormData(form);
+    const kcal = num(fd.get('kcal')) || 0;
+    ui.ed.items.push({ free: true, nome: fd.get('nome').trim(), ...estimateOut(kcal, currentTargets()) });
+    ui.ed.form = '';
+    syncSheet();
   } else if (kind === 'out') {
     const kcal = num(new FormData(form).get('kcal')) || 0;
     getDay(viewDate).meals[form.dataset.meal] = { status: 'fora', outKcal: kcal, eaten: estimateOut(kcal, currentTargets()) };
