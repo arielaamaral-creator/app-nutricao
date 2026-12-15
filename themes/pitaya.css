@@ -971,3 +971,18 @@ button.in-water { cursor: pointer; font: inherit; font-size: .9rem; font-weight:
 .vont-tom.firme { border-color: var(--danger); }
 .vont-tom .hint { margin: .3rem 0 0; }
 .vont-trocas { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .7rem; }
+
+/* Guia da avaliação */
+.aval-guia summary { cursor: pointer; list-style: none; display: flex; flex-direction: column; gap: .15rem; }
+.aval-guia summary::-webkit-details-marker { display: none; }
+.aval-guia summary small { color: var(--muted); font-size: .82rem; }
+.aval-guia summary::after { content: "Ver ▾"; color: var(--brand); font-size: .82rem; font-weight: 600; }
+.aval-guia[open] summary::after { content: "Fechar ▴"; }
+.aval-guia h3 { margin: 1rem 0 .4rem; font-size: 1rem; }
+.ag-niveis, .ag-compras, .ag-lista { margin: 0; padding-left: 1.1rem; font-size: .9rem; }
+.ag-niveis li, .ag-compras li { margin: .45rem 0; }
+.ag-niveis span, .ag-compras span { display: block; color: var(--muted); }
+.ag-compras { list-style: none; padding-left: 0; }
+.ag-compras small { color: var(--brand); font-weight: 600; }
+.ag-lista li { margin: .3rem 0; }
+.ag-tag { background: var(--brand-soft); color: var(--brand); border-radius: 99px; padding: 0 .45rem; font-size: .7rem; font-weight: 600; }

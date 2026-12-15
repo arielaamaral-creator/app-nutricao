@@ -23,6 +23,7 @@ import { sendChat, errorText } from './chatapi.js';
 import { DIAS, describe as descLembrete, checkinDue, syncReminders, askPermission, permissionState, tick as tickLembrete } from './lembretes.js';
 import { hcAvailable, hcConnect, hcPull } from './healthconnect.js';
 import { applyOp } from './ops.js';
+import { NIVEIS, COMPRAS, DOBRAS_O_QUE, CIRC_O_QUE, DICAS_MEDIR } from './avalguia.js';
 import { VONTADES, vontadeMacros, dicasDanos, vontadesSemana, tomVontade, TROCAS } from './vontades.js';
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
@@ -743,6 +744,7 @@ function renderAssessment() {
 
   const latest = last ? evaluate(p, last) : null;
   return `
+    ${avalGuia(!list.length, sites)}
     ${latest ? renderResults(latest, last) : ''}
     <section class="card">
       <h2>${editing ? 'Editar avaliação' : 'Nova avaliação'}</h2>
@@ -775,6 +777,26 @@ function renderAssessment() {
           <span class="row"><button class="link" data-act="edit" data-id="${a.id}">Editar</button><button class="link danger" data-act="del-assess" data-id="${a.id}">Apagar</button></span></li>`;
       }).join('')}
     </ul></section>` : ''}`;
+}
+
+// Guia da avaliação: para que serve, o que comprar e por que mais dados = plano mais seu.
+function avalGuia(aberto, sites) {
+  return `<details class="card aval-guia" ${aberto ? 'open' : ''}>
+    <summary><strong>📘 Entenda a avaliação</strong><small>O que é cada medida, o que comprar e por que vale a pena</small></summary>
+    <p>Quanto mais informações o app tem, mais personalizado fica o seu plano. Mas comece com o que tiver: dá para usar só a balança.</p>
+    <h3>O que cada nível destrava</h3>
+    <ol class="ag-niveis">${NIVEIS.map((n) => `<li><b>${n.emoji} ${esc(n.nome)}</b><span>${esc(n.destrava)}</span></li>`).join('')}</ol>
+    <h3>O que comprar</h3>
+    <ul class="ag-compras">${COMPRAS.map((c) => `<li><b>${c.emoji} ${esc(c.nome)}</b> <small>${esc(c.preco)}</small><span>${esc(c.dica)}</span></li>`).join('')}</ul>
+    <h3>O que são as dobras</h3>
+    <p class="hint">${esc(DOBRAS_O_QUE.intro)}</p>
+    <ul class="ag-lista">${Object.entries(DOBRAS_O_QUE.itens).map(([k, t]) => `<li><b>${SKINFOLDS[k]}</b> ${esc(t)}${sites.includes(k) ? ' <small class="ag-tag">nesta avaliação</small>' : ''}</li>`).join('')}</ul>
+    <p class="hint">O protocolo de 3 dobras é mais rápido; o de 7 é um pouco mais preciso. Toque no <b>?</b> ao lado de cada medida para ver onde e como medir.</p>
+    <h3>E as circunferências?</h3>
+    <ul class="ag-lista">${Object.entries(CIRC_O_QUE).map(([k, t]) => `<li><b>${CIRCUMFERENCES[k]}</b> ${esc(t)}</li>`).join('')}</ul>
+    <h3>Para medir certo</h3>
+    <ul class="ag-lista">${DICAS_MEDIR.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>
+  </details>`;
 }
 
 // Janela "como medir" (dobras e circunferências), com desenho do ponto.
