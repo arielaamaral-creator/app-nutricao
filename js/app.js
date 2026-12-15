@@ -19,6 +19,8 @@ import { compareRegions, compositionDelta } from './bodymap.js';
 import { buildContext, summarizeDay, applyProposal, bridgePrompt, parseBridge } from './chatcoach.js';
 import { sendChat, errorText } from './chatapi.js';
 import { DIAS, describe as descLembrete, checkinDue, syncReminders, askPermission, permissionState, tick as tickLembrete } from './lembretes.js';
+import { hcAvailable, hcConnect, hcPull } from './healthconnect.js';
+import { applyOp } from './ops.js';
 import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
 import { ACTIVITY_TYPES, INTENSITY, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK } from './activity.js';
 
@@ -234,9 +236,10 @@ function renderActivity(day) {
     <label class="inline-label">Passos <input type="number" min="0" max="100000" step="100" inputmode="numeric" data-act="steps" value="${day.passos ?? ''}" placeholder="ex.: 8000"></label>
     <div class="row actions">
       <button data-act="act-open" class="${open ? 'on' : 'primary'}">${open ? 'Fechar' : '+ Registrar treino'}</button>
+      ${hcAvailable() ? `<button data-act="hc-sync" ${ui.hcBusy ? 'disabled' : ''}>${ui.hcBusy ? 'Puxando…' : '⌚ Puxar do relógio'}</button>` : ''}
       ${connected ? `<button data-act="strava-sync" ${ui.syncing ? 'disabled' : ''}>${ui.syncing ? 'Sincronizando…' : '🔄 Puxar do Strava'}</button>` : ''}
     </div>
-    ${connected ? '' : '<p class="hint">Não precisa de Strava: registre aqui o que treinou. Se quiser, copie as calorias que o Amazfit mostrou. Para os treinos do Amazfit entrarem sozinhos, veja <a href="#perfil/conexoes">Perfil → Conexões</a> (opcional, com ou sem Strava).</p>'}
+    ${hcAvailable() ? `<p class="hint">${state.hc?.ligado ? `Treinos e passos do Amazfit entram sozinhos pelo Health Connect${state.hc.ultima ? ` (última vez ${new Date(state.hc.ultima).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })})` : ''}.` : 'Toque em "Puxar do relógio" e permita passos, calorias e exercícios: os treinos do Amazfit (pelo Zepp) entram sozinhos daqui em diante.'}</p>` : connected ? '' : '<p class="hint">Não precisa de Strava: registre aqui o que treinou. Se quiser, copie as calorias que o Amazfit mostrou. Para os treinos do Amazfit entrarem sozinhos, veja <a href="#perfil/conexoes">Perfil → Conexões</a> (opcional, com ou sem Strava).</p>'}
     ${ui.syncMsg ? `<p class="hint">${esc(ui.syncMsg)}</p>` : ''}
     ${open ? `<form class="inline" data-form="activity">
       <div class="grid2">
@@ -2066,6 +2069,25 @@ function showPhoto(a) {
   document.body.appendChild(el);
 }
 
+// ---------- Health Connect (só no app Android) ----------
+async function syncHealthConnect(manual = false) {
+  if (!hcAvailable() || ui.hcBusy || isDemo()) return;
+  if (!manual && (!state.hc?.ligado || Date.now() - (state.hc.ultima || 0) < 15 * 60e3)) return;
+  ui.hcBusy = true; if (manual) render();
+  try {
+    if (!state.hc?.ligado) { await hcConnect(); state.hc = { ligado: true }; }
+    const ops = await hcPull(state.hc.ultima ? 7 : 30);
+    const msgs = ops.map((op) => applyOp(state, op)).filter(Boolean);
+    state.hc.ultima = Date.now();
+    ui.syncMsg = manual ? (ops.length ? `Relógio sincronizado: ${ops.filter((o) => o.tipo === 'treino').length} treino(s) e passos atualizados.` : 'Nada novo no Health Connect.') : ui.syncMsg;
+    save(state);
+  } catch (e) {
+    ui.syncMsg = e.message === 'sem-health-connect'
+      ? 'O Health Connect não está instalado ou ativo neste celular. Instale pela Play Store e ligue o Zepp a ele.'
+      : 'Não consegui ler o Health Connect. Confira se você permitiu passos, calorias e exercícios.';
+  } finally { ui.hcBusy = false; render(); }
+}
+
 function num(v) { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : undefined; }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
@@ -2155,6 +2177,7 @@ document.addEventListener('click', (e) => {
     case 'photo-del': { const a = findActivity(el.dataset.id); if (a) { delete a.foto; document.getElementById('photo-view')?.remove(); persist(); } return; }
     case 'del-act': day.atividades = (day.atividades || []).filter((x) => x.id !== el.dataset.id); return persist();
     case 'strava-sync': return syncStrava();
+    case 'hc-sync': return syncHealthConnect(true);
     case 'strava-off':
       if (confirm('Desconectar do Strava? Os treinos já importados continuam no app.')) { state.strava = { clientId: state.strava.clientId }; persist(); }
       return;
@@ -2686,3 +2709,12 @@ const lembreteTick = () => { if (!isDemo()) tickLembrete(state.lembretes?.checki
 setTimeout(() => { if (!isDemo() && state.lembretes?.checkin) syncReminders(state.lembretes.checkin, state.checkins); lembreteTick(); }, 2000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lembreteTick(); });
 setInterval(lembreteTick, 5 * 60e3);
+
+// App Android: puxa o relógio ao abrir/voltar e abre a tela certa ao tocar no lembrete.
+if (hcAvailable()) {
+  setTimeout(() => syncHealthConnect(), 2500);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncHealthConnect(); });
+}
+globalThis.Capacitor?.Plugins?.LocalNotifications?.addListener?.('localNotificationActionPerformed', (e) => {
+  const rota = e?.notification?.extra?.rota; if (rota) location.hash = '#' + rota;
+});

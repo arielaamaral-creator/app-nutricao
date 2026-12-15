@@ -1,0 +1,45 @@
+name: App Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['android-app/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: android-actions/setup-android@v3
+      - name: Gerar e compilar o APK
+        run: |
+          npm install --no-audit --no-fund
+          npx cap add android
+          export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$(openssl rand -hex 12)}"
+          ./prepare.sh
+          npx cap sync android
+          cd android && ./gradlew assembleRelease --no-daemon
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: Publicar na release "android"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk ../nutri-de-bolso.apk
+          cd ..
+          gh release view android >/dev/null 2>&1 || gh release create android --title "Nutri de Bolso para Android" --notes "Baixe o arquivo nutri-de-bolso.apk no celular e instale."
+          gh release upload android nutri-de-bolso.apk --clobber
+          gh release edit android --notes "Versão 1.${{ github.run_number }}. Baixe o arquivo nutri-de-bolso.apk no celular Android e instale (permita instalar de fontes desconhecidas)."

@@ -1,0 +1,19 @@
+{
+  "appId": "io.github.arielaamaralcreator.nutridebolso",
+  "appName": "Nutri de Bolso",
+  "webDir": "www",
+  "server": {
+    "url": "https://arielaamaral-creator.github.io/app-nutricao/",
+    "errorPath": "offline.html",
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#420a33"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_nutri",
+      "iconColor": "#420a33"
+    }
+  }
+}
