@@ -120,14 +120,14 @@ function renderToday() {
       <button class="primary demo-btn" data-act="demo-on">👀 Ver o app com dados de exemplo</button>
     </section>`;
 
-  return head + (isToday ? renderCoach(day) : '') + summary + renderWater(day) + renderActivity(day) + mealsHtml + renderExtras(day) + renderWellbeing(day) + `
-    <div class="shortcuts">
-      <a class="button" href="#guia">🍽️ Vou comer fora</a>
-      <a class="button" href="#compras">🛒 Lista de compras</a>
-      <a class="button" href="#plano">📝 Meu plano</a>
-      <a class="button" href="#receitas">📖 Receitas</a>
-      <a class="button" href="#conversar">💬 Conversar com o nutri</a>
-    </div>`;
+  return head + (isToday ? renderCoach(day) : '') + summary + mealsHtml + renderWater(day) + renderExtras(day) + renderWellbeing(day) + treinoHint(day);
+}
+
+// No Hoje, só um lembrete curto do treino (o registro fica na aba Treino).
+function treinoHint(day) {
+  const acts = day.atividades || [];
+  const kcal = acts.reduce((s, a) => s + (a.kcal || 0), 0);
+  return `<a class="card hint-card" href="#treino"><span>🏃</span><span>${acts.length ? `Treino de hoje: ${acts.map((a) => esc(a.nome)).join(', ')} · ${fmt(kcal)} kcal` : 'Treinou hoje? Registre na aba Treino'}</span><span class="chev">›</span></a>`;
 }
 
 // Painel do dia: calorias restantes com anel, macros restantes e detalhes em bolinhas (g ou %).
@@ -730,26 +730,19 @@ function renderBodyMap() {
   } : null;
   const refSel = ui.mapRef && ui.mapRef !== 'anterior' && ui.mapRef !== 'primeira' ? ui.mapRef : (ref?.id || '');
   return `<section class="card bodymap-card">
-    <div class="row-between"><h2>Mapa do corpo</h2>
-      <button class="small" data-act="map-pdf">Baixar PDF</button>
-    </div>
+    <h2>Mapa do corpo</h2>
     ${list.length > 1 ? `<div class="grid2 map-pick">
       <label>Avaliação atual<select data-act="map-cur">${[...list].reverse().map((a) => `<option value="${a.id}" ${a.id === cur.id ? 'selected' : ''}>${dateBR(a.data)}</option>`).join('')}</select></label>
       <label>Comparar com<select data-act="map-ref">${before.length ? [...before].reverse().map((a) => `<option value="${a.id}" ${a.id === refSel ? 'selected' : ''}>${dateBR(a.data)}</option>`).join('') : '<option>sem avaliação anterior</option>'}</select></label>
     </div>` : ''}
     <p class="hint">${ref ? `Avaliação de ${dateBR(cur.data)} comparada com ${dateBR(ref.data)}.` : `Avaliação de ${dateBR(cur.data)}. ${list.length > 1 ? '' : 'Na próxima avaliação aparecem as diferenças.'}`}</p>
-    <div class="tiles">
-      ${tile('Peso', evCur.peso, comp?.peso, 'kg')}
-      ${tile('% gordura', evCur.percGordura, comp?.percGordura, '%')}
-      ${tile('Massa gorda', evCur.massaGorda, comp?.massaGorda, 'kg')}
-      ${tile('Massa magra', evCur.massaMagra, comp?.massaMagra, 'kg', 1, false)}
-    </div>
+
     <div class="seg two" role="group" aria-label="O que mostrar">
       <button class="${mode === 'circ' ? 'on' : ''}" data-act="map-mode" data-v="circ">Medidas (cm)</button>
       <button class="${mode === 'dobras' ? 'on' : ''}" data-act="map-mode" data-v="dobras">Dobras (mm)</button>
     </div>
     ${!regions.length ? `<p class="muted">Esta avaliação não tem ${mode === 'dobras' ? 'dobras' : 'medidas'} registradas.</p>` : '<div id="body3d" class="body3d"></div>'}
-    ${regions.length && ref ? `<p class="hint legend"><span class="bm-key bom"></span> diminuiu <span class="bm-key atencao"></span> aumentou <span class="bm-key neutro"></span> aumento que pode ser músculo</p>` : ''}
+    ${regions.length && ref ? `<p class="hint legend"><span class="bm-key bom"></span> melhorou <span class="bm-key atencao"></span> piorou <span class="bm-key neutro"></span> pode ser músculo <span class="bm-key igual"></span> igual</p>` : ''}
     ${regions.length ? `<p class="hint">${mode === 'dobras' ? 'Os pontos mostram onde cada dobra é medida; gire o boneco para ver as das costas. ' : ''}O boneco muda de forma conforme as suas medidas. É uma ilustração: não mostra ganho de músculo nem composição corporal.</p>` : ''}
     ${mode === 'dobras' && comp?.somaDobras != null ? `<p class="hint">Soma das dobras: ${fmt(evCur.somaDobras, 1)} mm (${comp.somaDobras > 0 ? '+' : '−'}${fmt(Math.abs(comp.somaDobras), 1)} mm).</p>` : ''}
   </section>`;
@@ -821,11 +814,7 @@ function renderProgress() {
         <button class="primary">Salvar check-in</button>
       </form>
     </section>
-    ${renderBodyMap()}
     ${renderConstancy(weight, fat)}
-    ${chart('Peso', weight, 'kg', 1)}
-    ${chart('% de gordura', fat, '%', 1)}
-    ${chart('Massa magra', lean, 'kg', 1)}
     ${chart('Cintura', waist, 'cm', 1)}
     ${checks.length ? `<section class="card"><h2>Check-ins</h2><ul class="history">
       ${[...checks].reverse().map((c) => `<li><span>${dateBR(c.data)}</span><span>${fmt(c.peso, 1)} kg</span><span>${c.adesao != null ? `adesão ${c.adesao} · energia ${c.energia} · fome ${c.fome} · sono ${c.sono ?? '–'}` : 'só peso'}${c.semana ? `<br><small>refeições ${c.semana.seguidas}/${c.semana.previstas}${c.semana.pct != null ? ` (${c.semana.pct}%)` : ''} · água ${c.semana.aguaOk}/${c.semana.dias} dias · exercício ${c.semana.exercicio} ${c.semana.exercicio === 1 ? 'dia' : 'dias'}</small>` : ''}</span>
@@ -833,6 +822,159 @@ function renderProgress() {
     </ul></section>` : ''}`;
 }
 
+
+// ---------- Corpo: resumo completo da avaliação (no estilo do site de referência) ----------
+const ARROW = (d, goodDown, neutral = false, dec = 1, unit = '') => {
+  if (d == null) return '';
+  if (Math.abs(d) < 0.05) return '<span class="dl igual">igual</span>';
+  const cls = neutral ? 'neutro' : (d < 0) === goodDown ? 'bom' : 'atencao';
+  return `<span class="dl ${cls}">${d > 0 ? '▲' : '▼'} ${d > 0 ? '+' : '−'}${fmt(Math.abs(d), dec)}${unit ? ' ' + unit : ''}</span>`;
+};
+
+function seusNumeros(cur, ref) {
+  const a = evaluate(state.profile, cur), b = ref ? evaluate(state.profile, ref) : null;
+  const rows = [
+    ['⚖️', 'Peso', a.peso, b?.peso, 'kg', true],
+    ['💪', 'Massa magra', a.massaMagra, b?.massaMagra, 'kg', false],
+    ['🔥', '% de gordura', a.percGordura, b?.percGordura, '%', true],
+    ['📏', 'Cintura', num(cur.circ?.cintura), num(ref?.circ?.cintura), 'cm', true],
+  ].filter((r) => r[2] != null);
+  return `<section class="card nums">
+    <div class="row-between"><div><h2>Seus números</h2><small class="muted">${ref ? `comparado com ${dateBR(ref.data)}` : `avaliação de ${dateBR(cur.data)}`}</small></div></div>
+    <div class="nums-head"><span></span><span>${ref ? 'ANTES' : ''}</span><span>AGORA</span></div>
+    ${rows.map(([ico, l, now, before, u, down]) => `<div class="nums-row">
+      <span class="nums-l"><span class="nums-ico">${ico}</span>${l}</span>
+      <span class="nums-b">${before != null ? `${fmt(before, 1)}<small>${u}</small>` : ''}</span>
+      <span class="nums-a"><b>${fmt(now, 1)}</b><small>${u}</small>${before != null ? ARROW(now - before, down) : ''}</span>
+    </div>`).join('')}
+  </section>`;
+}
+
+function radarDobras(cur, ref) {
+  const keys = Object.keys(SKINFOLDS).filter((k) => num(cur.dobras?.[k]));
+  if (keys.length < 3) return '';
+  const vals = keys.map((k) => num(cur.dobras[k]));
+  const prev = keys.map((k) => num(ref?.dobras?.[k]));
+  const max = Math.max(...vals, ...prev.filter(Boolean)) * 1.15;
+  const C = 160, R = 105, n = keys.length;
+  const pt = (i, v) => { const t = -Math.PI / 2 + (i / n) * Math.PI * 2; return [C + Math.cos(t) * R * v / max, C + Math.sin(t) * R * v / max]; };
+  const poly = (arr) => arr.map((v, i) => pt(i, v || 0).map((x) => x.toFixed(1)).join(',')).join(' ');
+  const rings = [0.25, 0.5, 0.75, 1].map((f) => `<polygon class="rd-ring" points="${keys.map((_, i) => pt(i, max * f).join(',')).join(' ')}"/>`).join('');
+  const spokes = keys.map((_, i) => { const [x, y] = pt(i, max); return `<line class="rd-ring" x1="${C}" y1="${C}" x2="${x}" y2="${y}"/>`; }).join('');
+  const labels = keys.map((k, i) => {
+    const [x, y] = pt(i, max * 1.32);
+    const d = prev[i] ? vals[i] - prev[i] : null;
+    const cls = d == null || Math.abs(d) < 0.05 ? '' : d < 0 ? 'bom' : 'atencao';
+    return `<text x="${x}" y="${y - 4}" text-anchor="middle" class="rd-name">${SKINFOLDS[k]}</text><text x="${x}" y="${y + 11}" text-anchor="middle" class="rd-val">${fmt(vals[i], 1)}${d != null && Math.abs(d) >= 0.05 ? ` <tspan class="rd-d ${cls}">${d > 0 ? '+' : '−'}${fmt(Math.abs(d), 1)}</tspan>` : ''}</text>`;
+  }).join('');
+  const soma = vals.reduce((s, v) => s + v, 0);
+  const somaAnt = prev.every(Boolean) ? prev.reduce((s, v) => s + v, 0) : null;
+  return `<section class="card">
+    <div class="row-between"><h2>Dobras cutâneas</h2><span class="muted">Soma <b>${fmt(soma, 1)} mm</b> ${somaAnt != null ? ARROW(soma - somaAnt, true, false, 1, 'mm') : ''}</span></div>
+    <svg class="radar" viewBox="-40 -10 400 340" role="img" aria-label="Dobras cutâneas">
+      ${rings}${spokes}
+      ${prev.every(Boolean) ? `<polygon class="rd-prev" points="${poly(prev)}"/>` : ''}
+      <polygon class="rd-now" points="${poly(vals)}"/>
+      ${vals.map((v, i) => { const [x, y] = pt(i, v); return `<circle class="rd-dot" cx="${x}" cy="${y}" r="4"/>`; }).join('')}
+      ${labels}
+    </svg>
+    <p class="legend center"><span class="lg now"></span> Agora ${prev.every(Boolean) ? '<span class="lg prev"></span> Anterior' : ''}</p>
+  </section>`;
+}
+
+function barrasCirc(cur, ref) {
+  const regs = compareRegions(ref, cur, 'circ');
+  if (!regs.length) return '';
+  const maxD = Math.max(1, ...regs.map((r) => Math.abs(r.delta || 0)));
+  return `<section class="card">
+    <div class="row-between"><h2>Circunferências</h2>${ref ? '<span class="legend"><span class="lg prev"></span> Anterior <span class="lg dotnow"></span> Agora</span>' : ''}</div>
+    ${regs.map((r) => {
+      const d = r.delta || 0;
+      const w = Math.abs(d) / maxD * 48;
+      const left = d < 0 ? 50 - w : 50;
+      return `<div class="cb-row ${r.tom}">
+        <div class="row-between"><span>${r.nome}</span><span><b>${fmt(r.valor, 1)} cm</b> ${r.delta != null ? ARROW(r.delta, true, r.tom === 'neutro') : ''}</span></div>
+        ${ref && r.delta != null ? `<div class="cb-track"><span class="cb-mid"></span><span class="cb-bar" style="left:${left}%;width:${w}%"></span><span class="cb-dot" style="left:${d < 0 ? left : left + w}%"></span></div>` : ''}
+      </div>`;
+    }).join('')}
+  </section>`;
+}
+
+function faixa(v, cortes) { for (const [lim, nome, cls] of cortes) if (v < lim) return [nome, cls]; const l = cortes[cortes.length - 1]; return [l[3], l[4]]; }
+
+function indicadoresSaude(cur, ref) {
+  const a = evaluate(state.profile, cur), b = ref ? evaluate(state.profile, ref) : null;
+  const F = state.profile.sexo !== 'M';
+  const cmb = (x) => (num(x.circ?.braco) && num(x.dobras?.triceps) ? num(x.circ.braco) - Math.PI * num(x.dobras.triceps) / 10 : null);
+  const imcCls = (v) => (v < 18.5 ? 'atencao' : v < 25 ? 'bom' : v < 30 ? 'igual' : 'atencao');
+  const rows = [];
+  rows.push(['IMC', `${fmt(a.imc, 1)} kg/m²`, b ? a.imc - b.imc : null, a.imcClasse, imcCls(a.imc), true]);
+  if (a.rce) { const [n, c] = a.rce < 0.5 ? ['Adequada', 'bom'] : a.rce < 0.6 ? ['Risco aumentado', 'igual'] : ['Risco alto', 'atencao']; rows.push(['Cintura / altura', fmt(a.rce, 2), b?.rce ? a.rce - b.rce : null, n, c, true, 2]); }
+  if (a.rcq) { const [l1, l2] = F ? [0.8, 0.85] : [0.9, 1]; const [n, c] = a.rcq < l1 ? ['Adequada', 'bom'] : a.rcq < l2 ? ['Risco moderado', 'igual'] : ['Risco alto', 'atencao']; rows.push(['Cintura / quadril', fmt(a.rcq, 2), b?.rcq ? a.rcq - b.rcq : null, n, c, true, 2]); }
+  const c1 = cmb(cur), c0 = ref ? cmb(ref) : null;
+  if (c1) rows.push(['Circunferência muscular do braço', `${fmt(c1, 1)} cm`, c0 ? c1 - c0 : null, 'quanto maior, mais músculo no braço', '', false]);
+  if (a.somaDobras) rows.push(['Soma de todas as dobras', `${fmt(a.somaDobras, 1)} mm`, b?.somaDobras ? a.somaDobras - b.somaDobras : null, '', '', true]);
+  if (a.percGordura != null) { const [l1, l2, l3] = F ? [21, 25, 32] : [14, 18, 25]; const [n, c] = a.percGordura < l1 ? ['Atleta / muito baixa', 'bom'] : a.percGordura < l2 ? ['Boa', 'bom'] : a.percGordura < l3 ? ['Média', 'igual'] : ['Acima do ideal', 'atencao']; rows.push(['% de gordura', `${fmt(a.percGordura, 1)}%`, b?.percGordura != null ? a.percGordura - b.percGordura : null, n, c, true]); }
+  return `<section class="card">
+    <h2>Indicadores de saúde</h2>
+    ${rows.map(([l, v, d, faixaNome, cls, down, dec]) => `<div class="ind-row"><div><span>${l}</span>${faixaNome ? `<small class="fx ${cls}">${faixaNome}</small>` : ''}</div><div class="ind-v"><b>${v}</b> ${ARROW(d, down, false, dec || 1)}</div></div>`).join('')}
+    <p class="hint">Referências gerais (OMS e diretrizes brasileiras). Servem de orientação, não de diagnóstico.</p>
+  </section>`;
+}
+
+function renderCorpo() {
+  const { cur, ref } = bodyMapPair();
+  if (!cur) {
+    return `<section class="card empty"><h2>Seu corpo</h2><p>Faça sua primeira avaliação para ver o boneco com suas medidas, os indicadores e a evolução.</p><a class="button primary" href="#avaliacao">Fazer avaliação</a></section>`;
+  }
+  const p = state.profile;
+  const assess = sortedAssessments().map((a) => ({ a, r: evaluate(p, a) }));
+  const checks = [...state.checkins].sort((x, y) => x.data.localeCompare(y.data));
+  const weight = [...assess.map(({ a }) => ({ x: a.data, y: Number(a.peso) })), ...checks.filter((c) => c.peso).map((c) => ({ x: c.data, y: Number(c.peso) }))].sort((a, b) => a.x.localeCompare(b.x));
+  const fat = assess.filter(({ r }) => r.percGordura != null).map(({ a, r }) => ({ x: a.data, y: r.percGordura }));
+  const lean = assess.filter(({ r }) => r.massaMagra).map(({ a, r }) => ({ x: a.data, y: r.massaMagra }));
+  const chart = (title, pts, unit, down) => {
+    if (pts.length < 2) return '';
+    const d = pts[pts.length - 1].y - pts[0].y;
+    return `<section class="card evo"><div class="row-between"><span class="muted">${title}</span>${ARROW(d, down, false, 1, unit)}</div><div class="evo-big"><b>${fmt(pts[pts.length - 1].y, 1)}</b> ${unit}</div>${lineChart(pts, unit, 1)}</section>`;
+  };
+  const age = p.nascimento ? Math.floor((Date.now() - new Date(p.nascimento + 'T12:00:00')) / 31557600000) : null;
+  return `
+    <p class="corpo-sub muted center">Perfil antropométrico · ${dateBR(cur.data)}${p.altura ? ` · ${fmt(p.altura)} cm` : ''}${age ? ` · ${age} anos` : ''}</p>
+    ${renderBodyMap()}
+    ${seusNumeros(cur, ref)}
+    ${weight.length >= 2 || lean.length >= 2 ? '<h3 class="sec-title">Evolução</h3>' : ''}
+    ${chart('Peso', weight, 'kg', true)}
+    ${chart('Massa magra', lean, 'kg', false)}
+    ${chart('% de gordura', fat, '%', true)}
+    ${radarDobras(cur, ref)}
+    ${barrasCirc(cur, ref)}
+    ${indicadoresSaude(cur, ref)}
+    <div class="row center"><a class="button primary" href="#avaliacao">+ Nova avaliação</a><button data-act="map-pdf">Baixar PDF</button></div>`;
+}
+
+// ---------- Treino ----------
+function renderTreino() {
+  const isToday = viewDate === todayStr();
+  const days = Object.keys(state.days).sort().reverse().filter((d) => (state.days[d].atividades || []).length).slice(0, 14);
+  const week = Array.from({ length: 7 }, (_, i) => state.days[shiftDate(todayStr(), -i)]).filter(Boolean);
+  const wAct = week.flatMap((d) => d.atividades || []);
+  const wDias = week.filter((d) => (d.atividades || []).length).length;
+  return `
+    <div class="daynav">
+      <button class="icon" data-act="day-prev" aria-label="Dia anterior">‹</button>
+      <div><strong>${isToday ? 'Hoje' : new Date(viewDate + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' })}</strong><small>${dateBR(viewDate)}</small></div>
+      <button class="icon" data-act="day-next" aria-label="Próximo dia">›</button>
+    </div>
+    <div class="tiles three">
+      <div class="tile"><small>Dias treinados (7 dias)</small><strong>${wDias}</strong></div>
+      <div class="tile"><small>Minutos (7 dias)</small><strong>${fmt(wAct.reduce((s, a) => s + (a.minutos || 0), 0))}</strong></div>
+      <div class="tile"><small>kcal gastas (7 dias)</small><strong>${fmt(wAct.reduce((s, a) => s + (a.kcal || 0), 0))}</strong></div>
+    </div>
+    ${renderActivity(getDay(viewDate))}
+    ${days.length ? `<section class="card"><h2>Últimos treinos</h2><ul class="history">${days.flatMap((d) => state.days[d].atividades.map((a) => `<li><span>${dateBR(d)}</span><span>${esc(a.nome)}</span><span>${fmt(a.minutos || 0)} min · ${fmt(a.kcal || 0)} kcal</span></li>`)).join('')}</ul></section>` : ''}
+    <p class="hint center">Relógio e Strava: <a href="#perfil/conexoes">Perfil → Conexões</a>.</p>`;
+}
 
 // ---------- Alimentos ----------
 // Alimentos em abas, no estilo do MyFitnessPal: busca no topo, abas e lista limpa.
@@ -1814,14 +1956,26 @@ async function sendChatMessage(text) {
 function scrollChat() { if (route() === 'conversar') window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
 
 // ---------- Render e eventos ----------
-const ROUTES = { hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport };
-const NAV_OF = { guia: 'hoje', compras: 'hoje', plano: 'hoje', adicionar: 'hoje', receitas: 'hoje', conversar: 'hoje', importar: 'hoje' };
+const ROUTES = { hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
+const NAV_OF = { guia: 'plano', compras: 'plano', plano: 'plano', receitas: 'plano', alimentos: 'plano', importar: 'plano', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
+const SUBNAV = {
+  plano: [['plano', 'Meu plano'], ['receitas', 'Receitas'], ['alimentos', 'Alimentos'], ['compras', 'Compras'], ['guia', 'Comer fora']],
+  corpo: [['corpo', 'Resumo'], ['avaliacao', 'Nova avaliação'], ['evolucao', 'Check-in']],
+};
+function subnav(r) {
+  const g = SUBNAV[NAV_OF[r]];
+  if (!g || !g.some(([k]) => k === r)) return '';
+  return `<div class="subnav" role="tablist">${g.map(([k, l]) => `<a role="tab" href="#${k}" class="${k === r ? 'on' : ''}">${l}</a>`).join('')}</div>`;
+}
 
 function route() { return (location.hash.slice(1) || 'hoje').split('/')[0]; }
 
 function render() {
   const r = ROUTES[route()] ? route() : 'hoje';
-  $('#view').innerHTML = ROUTES[r]();
+  const sub = subnav(r);
+  let html = ROUTES[r]();
+  if (sub) html = sub + html.replace(/<a class="back" href="#(hoje|plano)">‹ Voltar<\/a>/, '');
+  $('#view').innerHTML = html;
   const sp = $('#splash');
   if (sp && !sp.dataset.out) { sp.dataset.out = '1'; setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); }, 700); }
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (NAV_OF[r] || r)));

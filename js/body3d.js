@@ -100,7 +100,7 @@ export function mountBody3D(root, { sexo = 'F', regions = [], shape = null, unit
   const spinBtn = root.querySelector('.b3-spin');
   const css = getComputedStyle(root);
   const color = (v, fb) => (css.getPropertyValue(v) || '').trim() || fb;
-  const COL = { bom: color('--brand', '#3a8f75'), atencao: color('--warn', '#c98a2b'), neutro: '#d8d2e0', mark: color('--brand', '#cf4975') };
+  const COL = { bom: '#2fbf71', atencao: '#ef4444', neutro: '#5b8def', igual: '#e8b931', mark: color('--brand', '#cf4975') };
 
   // Tamanho de referência da malha (cm) em braço, tórax, cintura, quadril e coxa.
   // O boneco engorda ou afina em cada região na proporção da sua medida real.
@@ -268,7 +268,7 @@ export function mountBody3D(root, { sexo = 'F', regions = [], shape = null, unit
       // rótulo
       const name = r.nome.replace(' relaxado', '').replace(' média', '');
       const val = `${fmt(r.agora)} ${unit}`;
-      const dl = r.delta != null ? `${sign(r.delta)}${fmt(Math.abs(r.delta))}` : '';
+      const dl = r.delta == null ? '' : Math.abs(r.delta) < 0.05 ? 'igual' : `${r.delta > 0 ? '▲' : '▼'} ${sign(r.delta)}${fmt(Math.abs(r.delta))}`;
       g.font = `600 ${fs}px system-ui, sans-serif`;
       const w1 = g.measureText(name).width;
       g.font = `700 ${fs}px system-ui, sans-serif`;
@@ -279,7 +279,7 @@ export function mountBody3D(root, { sexo = 'F', regions = [], shape = null, unit
       // linha de indicação: do ponto até a borda do rótulo, com um cotovelo
       const elbow = x + side * Math.max(fs * 0.8, Math.abs(ex - x) * 0.35) * 1;
       g.beginPath(); g.moveTo(x, y); g.lineTo(side < 0 ? Math.max(elbow, ex + fs * 0.6) : Math.min(elbow, ex - fs * 0.6), ly); g.lineTo(ex, ly);
-      g.strokeStyle = isSel ? tone : 'rgba(255,255,255,.55)'; g.lineWidth = r0 * (isSel ? 0.42 : 0.28); g.stroke();
+      g.strokeStyle = tone; g.globalAlpha *= isSel ? 1 : 0.85; g.lineWidth = r0 * (isSel ? 0.42 : 0.3); g.stroke(); g.globalAlpha = it.front ? 1 : 0.5;
       g.fillStyle = isSel ? 'rgba(20,18,26,.82)' : 'rgba(20,18,26,.6)';
       if (g.roundRect) { g.beginPath(); g.roundRect(bx, by, bw, bh, fs * 0.45); g.fill(); } else g.fillRect(bx, by, bw, bh);
       if (isSel) { g.strokeStyle = tone; g.lineWidth = r0 * 0.3; if (g.roundRect) { g.beginPath(); g.roundRect(bx, by, bw, bh, fs * 0.45); g.stroke(); } }
@@ -288,7 +288,7 @@ export function mountBody3D(root, { sexo = 'F', regions = [], shape = null, unit
       g.font = `500 ${Math.round(fs * 0.9)}px system-ui, sans-serif`; g.fillStyle = '#e9e2ee';
       g.fillText(name, tx, by + fs * 1.0);
       g.font = `700 ${fs}px system-ui, sans-serif`;
-      const dcol = r.tom === 'bom' ? '#bff0dc' : r.tom === 'atencao' ? '#ffd9a8' : '#f1ecf6';
+      const dcol = { bom: '#7ee2a8', atencao: '#ff8a8a', neutro: '#a9c4ff', igual: '#f3d36b' }[r.tom] || '#f1ecf6';
       if (side < 0) {
         g.fillStyle = '#fff'; g.fillText(val, tx, by + fs * 2.0);
         if (dl) { g.fillStyle = dcol; g.fillText(dl, tx + g.measureText(val + '  ').width, by + fs * 2.0); }
