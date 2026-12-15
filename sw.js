@@ -1,5 +1,5 @@
 // Guarda os arquivos do app para abrir sem internet. Mude a versão a cada atualização.
-const CACHE = 'nutri-v43-foto-ajuste';
+const CACHE = 'nutri-v44-inicio-plano';
 const ASSETS = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'logo.png', 'favicon.png',
   'js/app.js', 'js/acervo.js', 'js/preparos.js', 'acervo.css', 'js/calc.js', 'js/menu.js', 'js/foods.js', 'js/store.js', 'js/chart.js', 'js/plan.js', 'js/extras.js', 'js/shopping.js', 'js/progress.js', 'js/demo.js', 'js/coach.js', 'js/recipes.js', 'js/lookup.js', 'js/activity.js', 'js/chatcoach.js', 'js/chatapi.js', 'js/ops.js', 'js/snapshot.js', 'js/sync.js', 'js/bodymap.js', 'js/body3d.js', 'js/howto.js', 'js/planimport.js', 'js/questionario.js', 'js/health.js', 'js/lembretes.js', 'js/healthconnect.js', 'js/aprender.js', 'themes/amora.css', 'themes/matcha.css', 'themes/mare.css', 'themes/pitaya.css', 'vendor/zxing/zxing.min.js', 'vendor/anthropic/anthropic.js'];
 
@@ -52,7 +52,7 @@ self.addEventListener('periodicsync', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = new URL('./#' + (e.notification.data?.rota || 'hoje'), self.registration.scope).href;
+  const url = new URL('./#' + (e.notification.data?.rota || 'inicio'), self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     const w = list[0];
     if (w) { w.navigate(url).catch(() => {}); return w.focus(); }

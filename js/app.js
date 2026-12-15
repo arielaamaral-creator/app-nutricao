@@ -78,41 +78,113 @@ function currentWeight() {
   return pts.length ? pts[pts.length - 1].y : null;
 }
 
-function renderToday() {
-  const ev = currentEvaluation();
+// Cardápio do dia (meu plano ou automático), usado no Início e no Plano.
+function dayPlan(day) {
   const own = usingOwnPlan();
-  const day = getDay(viewDate);
-  const isToday = viewDate === todayStr();
+  if (own) return { own, plan: planDayCustom(state.plan, day), targets: planAverage(state.plan) };
+  const ev = currentEvaluation();
+  if (!ev) return { own, plan: null, targets: null };
+  const targets = withBonus(targetsFor(ev, day.tipo), day);
+  return { own, plan: planDay(targets, day, state.excluded, state.prefs), targets };
+}
 
-  let targets = null, plan = null, mealsHtml = '';
-  if (own) {
-    plan = planDayCustom(state.plan, day);
-    targets = planAverage(state.plan);
-    mealsHtml = plan.meals.map(renderPlanMeal).join('');
-  } else if (ev) {
-    targets = withBonus(targetsFor(ev, day.tipo), day);
-    plan = planDay(targets, day, state.excluded, state.prefs);
-    mealsHtml = plan.meals.map((r) => renderMeal(r, targets)).join('');
-  }
+function ringSvg(p, cls, size = 64, sw = 7) {
+  const r = (size - sw) / 2, L = 2 * Math.PI * r;
+  return `<svg class="ring ${cls}" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}" class="ring-bg"/>${p > 0.5 ? `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}" class="ring-fg" stroke-dasharray="${(L * Math.min(100, p) / 100).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>` : ''}</svg>`;
+}
 
-  const bar = (label, val, target, unit) => {
-    const pct = Math.min(130, (val / target) * 100 || 0);
-    return `<div class="macro">
-      <div class="macro-head"><span>${label}</span><span>${fmt(val)} / ${fmt(target)} ${unit}</span></div>
-      <div class="track"><div class="fill ${pct > 110 ? 'over' : ''}" style="width:${Math.min(100, pct)}%"></div></div>
-    </div>`;
-  };
+function saudacao() {
+  const h = new Date().getHours();
+  return h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+}
+const firstName = () => (isDemo() ? '' : (state.profile.nome || '').trim().split(/\s+/)[0]);
+const dataLonga = (d) => new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
+
+// ---------- Início ----------
+function renderInicio() {
+  const today = todayStr();
+  const day = getDay(today);
+  const { plan } = dayPlan(day);
+  const nome = firstName();
+  const goal = waterGoalFor(today);
+  const ml = day.agua || 0;
 
   const L = state.lembretes?.checkin;
-  const lembrete = !isToday || isDemo() ? '' : checkinDue(L, state.checkins)
-    ? `<section class="card callout"><strong>Hoje é dia de check-in 📏</strong><p class="hint">Leva 1 minuto: peso, energia, fome e sono. Ajuda o nutri de bolso a ajustar a semana.</p><a class="button primary" href="#evolucao">Fazer check-in</a></section>`
-    : (!L && !state.lembretes?.adiado && state.assessments.length ? lembreteCard(true) : '');
-  const head = lembrete + `
-    <div class="daynav">
-      <button class="icon" data-act="day-prev" aria-label="Dia anterior">‹</button>
-      <div><strong>${isToday ? 'Hoje' : new Date(viewDate + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' })}</strong><small>${dateBR(viewDate)}</small></div>
-      <button class="icon" data-act="day-next" aria-label="Próximo dia">›</button>
-    </div>`;
+  const perm = permissionState();
+  let aviso = '';
+  if (!isDemo()) {
+    if (checkinDue(L, state.checkins)) aviso = `<section class="card callout"><strong>Hoje é dia de check-in 📏</strong><p class="hint">Leva 1 minuto: peso, energia, fome e sono. Ajuda o nutri de bolso a ajustar a semana.</p><a class="button primary" href="#evolucao">Fazer check-in</a></section>`;
+    else if (!L && !state.lembretes?.adiado && state.assessments.length) aviso = lembreteCard(true);
+    else if (L && L.ativo !== false && perm === 'default' && !state.lembretes?.avisoAdiado) aviso = `<section class="card in-avisos"><span class="in-av-ico">🔔</span><div class="grow"><strong>Ative seus avisos</strong><small class="block">Para o lembrete do check-in (${esc(descLembrete(L))}) chegar no celular.</small></div><button class="primary small" data-act="lembrete-perm">Ativar</button><button class="link" data-act="aviso-depois" aria-label="Agora não">✕</button></section>`;
+  }
+
+  const meals = plan ? plan.meals.filter((m) => m.status !== 'pulada') : [];
+  const done = meals.filter((m) => m.status === 'feita' || m.status === 'fora').length;
+  const nutri = meals.length ? Math.round((done / meals.length) * 100) : 0;
+  const wk = currentWeek();
+  const last4 = Array.from({ length: 4 }, (_, i) => isoWeek(shiftDate(today, -7 * i)));
+  const ckWeeks = new Set(state.checkins.map((c) => isoWeek(c.data)));
+  const ck = Math.round((last4.filter((w) => ckWeeks.has(w)).length / 4) * 100);
+  const ringBox = (p, cls, big, label, href) => `<a class="in-ring" href="${href}"><span class="in-ring-svg">${ringSvg(p, cls, 74, 8)}<b>${big}</b></span><small>${label}</small></a>`;
+
+  const atalhos = [
+    ['🍽️', 'Plano do dia', '#hoje'], ['🍕', 'Comer fora', '#guia'], ['📊', 'Relatório', '#evolucao'], ['🏅', 'Medalhas', '#evolucao'],
+  ];
+
+  return `
+    <div class="in-pills">
+      <span class="pill in-hi">${saudacao()}${nome ? `, ${esc(nome)}` : ''}!</span>
+      <button class="pill in-water ${ui.waterOpen ? 'on' : ''}" data-act="water-open">💧 ${fmt(ml / 1000, 1)} / ${fmt(goal / 1000, 1)} L <b>Registrar</b></button>
+    </div>
+    ${ui.waterOpen ? renderWater(day) : ''}
+    ${aviso}
+    <section class="card in-rings">
+      ${ringBox(nutri, 'nd-k', `${nutri}%`, 'Nutrição', '#hoje')}
+      ${ringBox(Math.min(100, (wk.exercicio / 4) * 100), 'nd-p', `${wk.exercicio}`, wk.exercicio === 1 ? 'Treino na semana' : 'Treinos na semana', '#treino')}
+      ${ringBox(ck, 'nd-c', `${ck}%`, 'Check-in', '#evolucao')}
+    </section>
+    ${plan ? '' : `<section class="card empty">
+      <h2>Monte seu cardápio</h2>
+      <p>Para o cardápio automático, preencha o <a href="#perfil">Perfil</a> e faça uma <a href="#avaliacao">Avaliação</a> (ou só um check-in de peso). Se preferir seguir um plano seu, monte em <a href="#plano">Meu plano</a>.</p>
+      <button class="primary demo-btn" data-act="demo-on">👀 Ver o app com dados de exemplo</button>
+    </section>`}
+    ${renderCoach(day)}
+    <div class="in-atalhos">${atalhos.map(([i, l, h]) => `<a href="${h}"><span>${i}</span><small>${l}</small></a>`).join('')}</div>
+    ${renderWellbeing(day)}
+    ${treinoHint(day)}`;
+}
+
+// ---------- Plano do dia ----------
+function weekStrip() {
+  const today = todayStr();
+  const end = viewDate > today ? viewDate : today;
+  const days = Array.from({ length: 7 }, (_, i) => shiftDate(end, i - 6));
+  const wd = (d) => new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+  return `<div class="wk-strip">
+    <button class="icon" data-act="day-prev" aria-label="Dia anterior">‹</button>
+    ${days.map((d) => {
+      const has = Object.values(state.days[d]?.meals || {}).length;
+      return `<button class="wk-day ${d === viewDate ? 'on' : ''} ${has ? 'has' : ''}" data-act="day-set" data-v="${d}"><small>${d === today ? 'Hoje' : wd(d)}</small><b>${Number(d.slice(8))}</b></button>`;
+    }).join('')}
+    <button class="icon" data-act="day-next" aria-label="Próximo dia">›</button>
+  </div>`;
+}
+
+function renderToday() {
+  const day = getDay(viewDate);
+  const isToday = viewDate === todayStr();
+  const { own, plan, targets } = dayPlan(day);
+  const mealsHtml = plan ? plan.meals.map(renderMeal).join('') : '';
+  const nome = firstName();
+  const mes = new Date(viewDate + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'long' }).toUpperCase();
+
+  const head = `<section class="plan-hero">
+      <div><small>${state.profile.sexo === 'M' ? 'Bem-vindo' : 'Bem-vinda'} de volta</small>
+      <small class="ph-sub">${mes}${nome ? ` · ${esc(nome)}` : ''}</small>
+      <h2>Plano alimentar</h2></div>
+      ${plan ? '<button class="ph-pdf" data-act="plan-pdf">📄 PDF do plano</button>' : ''}
+    </section>
+    ${weekStrip()}`;
 
   const summary = plan ? `
     ${own ? '' : `<div class="seg" role="group" aria-label="Tipo de dia">
@@ -121,15 +193,40 @@ function renderToday() {
     </div>`}
     ${nutriPanel(plan, targets, own)}
       ${targets.bonus ? `<p class="hint">Inclui +${fmt(targets.bonus)} kcal pela atividade de hoje.</p>` : ''}
-      <p class="hint">${own ? 'Escolha a opção de cada refeição e marque como feita, trocada ou pulada.' : 'Marque cada refeição como feita, pulada ou feita fora. O app redistribui o que falta entre as próximas.'}</p>
-    </section>` : `
+    </section>
+    <h3 class="sec-title">Refeições ${isToday ? 'de hoje' : 'do dia'}</h3>
+    <p class="hint sec-hint">${own ? 'Toque na refeição para ver as opções. O círculo marca como feita.' : 'Toque na refeição para ver os alimentos. O círculo marca como feita; o app redistribui o que falta.'}</p>` : `
     <section class="card empty">
       <h2>Monte seu cardápio</h2>
       <p>Para o cardápio automático, preencha o <a href="#perfil">Perfil</a> e faça uma <a href="#avaliacao">Avaliação</a> (ou só um check-in de peso em <a href="#evolucao">Evolução</a>). Se preferir seguir um plano seu, monte em <a href="#plano">Meu plano</a>.</p>
       <button class="primary demo-btn" data-act="demo-on">👀 Ver o app com dados de exemplo</button>
     </section>`;
 
-  return head + (isToday ? renderCoach(day) : '') + summary + mealsHtml + renderWater(day) + renderExtras(day) + renderWellbeing(day) + treinoHint(day);
+  return head + summary + mealsHtml + renderExtras(day);
+}
+
+// PDF do plano: cardápio do dia e, no meu plano, todas as opções de cada refeição.
+function printPlan() {
+  const day = getDay(viewDate);
+  const { own, plan, targets } = dayPlan(day);
+  if (!plan) return;
+  const itemsOf = (r) => (own ? r.items : r.plan?.items || []);
+  const li = (it) => `<li>${esc(it.food.nome)} <span>${esc(portionLabel(it.food, it.g))}</span></li>`;
+  const tot = (t) => t ? `${fmt(t.kcal)} kcal · P ${fmt(t.p)} · C ${fmt(t.c)} · G ${fmt(t.f)} g` : '';
+  const box = document.createElement('div');
+  box.id = 'print-report';
+  box.className = 'pr-plan';
+  box.innerHTML = `<h1>Plano alimentar</h1>
+    <p>${esc(state.profile.nome || '')} · ${dateBR(viewDate)} · meta ${fmt(targets.kcal)} kcal · P ${fmt(targets.p)} · C ${fmt(targets.c)} · G ${fmt(targets.f)} g</p>
+    ${own ? state.plan.refeicoes.filter((m) => m.opcoes.length).map((m) => `<h2>${esc(m.hora || '')} ${esc(m.nome)}</h2>
+      ${m.opcoes.map((o, i) => `<h3>${esc(o.nome || 'Opção ' + (i + 1))} <small>${tot(optionTotal(o))}</small></h3><ul>${o.itens.map(itemMacros).filter(Boolean).map(li).join('')}</ul>`).join('')}`).join('')
+    : plan.meals.map((r) => `<h2>${esc(r.meal.hora || '')} ${esc(r.meal.nome)} <small>${tot(r.plan?.total)}</small></h2><ul>${itemsOf(r).map(li).join('')}</ul>`).join('')}
+    <p class="pr-foot">Gerado pelo app Nutri de Bolso em ${dateBR(todayStr())}.</p>`;
+  document.getElementById('print-report')?.remove();
+  document.body.append(box);
+  const fim = () => { box.remove(); window.removeEventListener('afterprint', fim); };
+  window.addEventListener('afterprint', fim);
+  setTimeout(() => window.print(), 50);
 }
 
 // No Hoje, só um lembrete curto do treino (o registro fica na aba Treino).
@@ -146,11 +243,8 @@ function nutriPanel(plan, targets, own) {
   const done = meals.filter((m) => m.status === 'feita' || m.status === 'fora').length;
   const restK = Math.max(0, targets.kcal - c.kcal);
   const pct = (v, t) => (t > 0 ? Math.min(100, (v / t) * 100) : 0);
-  const ring = (p, cls, size = 64, sw = 7) => {
-    const r = (size - sw) / 2, L = 2 * Math.PI * r;
-    return `<svg class="ring ${cls}" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}" class="ring-bg"/>${p > 0.5 ? '' : '<!--'}<circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}" class="ring-fg" stroke-dasharray="${(L * p / 100).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>${p > 0.5 ? '' : '-->'}</svg>`;
-  };
-  const M = [['f', 'Gordura', 'nd-f'], ['c', 'Carbo', 'nd-c'], ['p', 'Proteína', 'nd-p']];
+  const ring = ringSvg;
+const M = [['f', 'Gordura', 'nd-f'], ['c', 'Carbo', 'nd-c'], ['p', 'Proteína', 'nd-p']];
   const mode = ui.ndMode || 'g';
   // Enche de baixo para cima: a última fileira primeiro, da esquerda para a direita.
   const dots = (p) => { const n = Math.round(p); return Array.from({ length: 100 }, (_, i) => `<i class="${(9 - Math.floor(i / 10)) * 10 + (i % 10) < n ? 'on' : ''}"></i>`).join(''); };
@@ -2145,10 +2239,10 @@ async function sendChatMessage(text) {
 function scrollChat() { if (route() === 'conversar') window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
 
 // ---------- Render e eventos ----------
-const ROUTES = { hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
-const NAV_OF = { guia: 'plano', compras: 'plano', plano: 'plano', receitas: 'plano', alimentos: 'plano', importar: 'plano', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
+const ROUTES = { inicio: renderInicio, hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
+const NAV_OF = { hoje: 'hoje', guia: 'hoje', compras: 'hoje', plano: 'hoje', receitas: 'hoje', alimentos: 'hoje', importar: 'hoje', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
 const SUBNAV = {
-  plano: [['plano', 'Meu plano'], ['receitas', 'Receitas'], ['alimentos', 'Alimentos'], ['compras', 'Compras'], ['guia', 'Guias']],
+  hoje: [['hoje', 'Do dia'], ['plano', 'Meu plano'], ['receitas', 'Receitas'], ['alimentos', 'Alimentos'], ['compras', 'Compras'], ['guia', 'Guias']],
   corpo: [['corpo', 'Resumo'], ['avaliacao', 'Nova avaliação'], ['evolucao', 'Check-in']],
 };
 function subnav(r) {
@@ -2157,10 +2251,10 @@ function subnav(r) {
   return `<div class="subnav" role="tablist">${g.map(([k, l]) => `<a role="tab" href="#${k}" class="${k === r ? 'on' : ''}">${l}</a>`).join('')}</div>`;
 }
 
-function route() { return (location.hash.slice(1) || 'hoje').split('/')[0]; }
+function route() { return (location.hash.slice(1) || 'inicio').split('/')[0]; }
 
 function render() {
-  const r = ROUTES[route()] ? route() : 'hoje';
+  const r = ROUTES[route()] ? route() : 'inicio';
   const sub = subnav(r);
   let html = ROUTES[r]();
   if (sub) html = sub + html.replace(/<a class="back" href="#(hoje|plano)">‹ Voltar<\/a>/, '');
@@ -2170,7 +2264,7 @@ function render() {
   const sp = $('#splash');
   if (sp && !sp.dataset.out) { sp.dataset.out = '1'; setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); }, 700); }
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (NAV_OF[r] || r)));
-  const name = state.profile.nome && !isDemo() ? `Olá, ${esc(state.profile.nome)}` : 'Nutri de Bolso';
+  const name = r === 'inicio' ? `Hoje, ${dataLonga(todayStr())}` : state.profile.nome && !isDemo() ? `Olá, ${esc(firstName())}` : 'Nutri de Bolso';
   $('#hello').innerHTML = name;
   const tp = document.querySelector('.top-prof');
   if (tp) { tp.innerHTML = state.profile.foto && !isDemo() ? `<img src="${state.profile.foto}" alt="">` : '👤'; tp.classList.toggle('has-photo', !!(state.profile.foto && !isDemo())); }
@@ -2542,6 +2636,10 @@ document.addEventListener('click', (e) => {
       o.itens.splice(Number(el.dataset.i), 1);
       return persist();
     }
+    case 'day-set': viewDate = el.dataset.v; ui.openSubs = ui.outFor = ui.extraOpen = null; return render();
+    case 'water-open': ui.waterOpen = !ui.waterOpen; return render();
+    case 'plan-pdf': return printPlan();
+    case 'aviso-depois': state.lembretes = { ...(state.lembretes || {}), avisoAdiado: true }; save(state); return render();
     case 'day-prev': viewDate = shiftDate(viewDate, -1); ui.openSubs = ui.outFor = ui.extraOpen = null; return render();
     case 'day-next': viewDate = shiftDate(viewDate, 1); ui.openSubs = ui.outFor = ui.extraOpen = null; return render();
     case 'daytype': day.tipo = el.dataset.v; return persist();

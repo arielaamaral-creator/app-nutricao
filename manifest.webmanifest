@@ -2,7 +2,7 @@
   "name": "Nutri de Bolso",
   "short_name": "Nutri de Bolso",
   "lang": "pt-BR",
-  "start_url": "./#hoje",
+  "start_url": "./#inicio",
   "scope": "./",
   "display": "standalone",
   "background_color": "#420a33",
