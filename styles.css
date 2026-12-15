@@ -266,3 +266,6 @@ button.wide, .wide { width: 100%; }
 .recipe-body h4 { margin: .75rem 0 .3rem; }
 .recipe-body ul { margin: 0; padding-left: 1.2rem; }
 h4 { margin: .75rem 0 .3rem; font-size: .95rem; }
+.steps { margin: .25rem 0 .75rem; padding-left: 1.2rem; font-size: .9rem; }
+.steps li { margin-bottom: .4rem; }
+code { font-size: .82rem; background: var(--bg); padding: .05rem .3rem; border-radius: 4px; word-break: break-all; }

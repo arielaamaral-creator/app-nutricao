@@ -57,9 +57,15 @@ async function getJson(url, ms = 10000) {
 }
 
 export async function searchOFF(q) {
-  const url = `https://br.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=25&fields=${OFF_FIELDS}`;
-  const data = await getJson(url);
-  return (data.products || []).map(offToFood).filter(Boolean);
+  const term = encodeURIComponent(q);
+  try {
+    const data = await getJson(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${term}&search_simple=1&action=process&json=1&page_size=25&sort_by=unique_scans_n&fields=${OFF_FIELDS}`);
+    return (data.products || []).map(offToFood).filter(Boolean);
+  } catch {
+    // Servidor de busca alternativo do Open Food Facts.
+    const data = await getJson(`https://search.openfoodfacts.org/search?q=${term}&page_size=25&fields=${OFF_FIELDS}`);
+    return (data.hits || []).map((h) => offToFood({ ...h, brands: Array.isArray(h.brands) ? h.brands.map((b) => b.replace(/^\w\w:/, '')).join(',') : h.brands })).filter(Boolean);
+  }
 }
 
 export async function productOFF(code) {

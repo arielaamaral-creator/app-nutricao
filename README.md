@@ -11,6 +11,7 @@ App web (PWA) para uso pessoal. Funciona no navegador do celular, pode ser insta
 - **Água, sono e estresse:** registro rápido no Hoje, com meta de água de 35 ml/kg.
 - **Diário:** busque na tabela do app ou no [Open Food Facts](https://br.openfoodfacts.org) (base aberta de produtos), leia o código de barras com a câmera ou cadastre pela embalagem. Também lança bebidas ou só calorias. Desconta das próximas refeições.
 - **Receitas:** receitas prontas e as suas (ingredientes + rendimento). Viram opção nas refeições, com porções calculadas.
+- **Atividade:** registre treinos e passos; metade das calorias do treino volta para a meta do dia. Conecta ao Strava (o Zepp do Amazfit envia os treinos para lá) para importar sozinho.
 - **Nutri de bolso:** mensagens com base nos seus registros (adesão, extras, álcool, água, sono, peso, constância), com tom gentil ou firme, e consolo nos dias sem ânimo.
 - **Meu plano:** monte suas refeições com várias opções cada (por exemplo, o plano da sua nutricionista) e use no lugar do cardápio automático.
 - **Lista de compras:** soma o cardápio dos próximos 7 dias, com arroz, feijão e carnes em peso cru. Dá para marcar e copiar.

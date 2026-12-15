@@ -11,6 +11,7 @@ import { allRecipes, recipeFood, recipeTotals, normalizeRecipe } from './recipes
 import { coachMessages } from './coach.js';
 import { searchLocal, searchOFF, productOFF, findByBarcode, startScanner } from './lookup.js';
 import { lineChart } from './chart.js';
+import { ACTIVITY_TYPES, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK } from './activity.js';
 
 let state = load();
 refreshFoods();
@@ -77,7 +78,7 @@ function renderToday() {
     targets = planAverage(state.plan);
     mealsHtml = plan.meals.map(renderPlanMeal).join('');
   } else if (ev) {
-    targets = dailyTargets(ev, state.profile.objetivo, day.tipo);
+    targets = withBonus(dailyTargets(ev, state.profile.objetivo, day.tipo), day);
     plan = planDay(targets, day, state.excluded);
     mealsHtml = plan.meals.map((r) => renderMeal(r, targets)).join('');
   }
@@ -107,6 +108,7 @@ function renderToday() {
       ${bar('Proteína', plan.projected.p, targets.p, 'g')}
       ${bar('Carboidrato', plan.projected.c, targets.c, 'g')}
       ${bar('Gordura', plan.projected.f, targets.f, 'g')}
+      ${targets.bonus ? `<p class="hint">Inclui +${fmt(targets.bonus)} kcal pela atividade de hoje.</p>` : ''}
       <p class="hint">${own ? 'Escolha a opção de cada refeição e marque como feita, trocada ou pulada.' : 'Marque cada refeição como feita, pulada ou feita fora. O app redistribui o que falta entre as próximas.'}</p>
     </section>` : `
     <section class="card empty">
@@ -115,7 +117,7 @@ function renderToday() {
       <button class="primary demo-btn" data-act="demo-on">👀 Ver o app com dados de exemplo</button>
     </section>`;
 
-  return head + (isToday ? renderCoach(day) : '') + summary + renderWater(day) + mealsHtml + renderExtras(day) + renderWellbeing(day) + `
+  return head + (isToday ? renderCoach(day) : '') + summary + renderWater(day) + renderActivity(day) + mealsHtml + renderExtras(day) + renderWellbeing(day) + `
     <div class="shortcuts">
       <a class="button" href="#guia">🍽️ Vou comer fora</a>
       <a class="button" href="#compras">🛒 Lista de compras</a>
@@ -155,6 +157,32 @@ function renderWater(day) {
       <input name="ml" type="number" min="-3000" max="3000" step="10" inputmode="numeric" placeholder="Outra quantidade (ml)" required aria-label="Quantidade de água em ml">
       <button>+</button>
     </form>
+  </section>`;
+}
+
+function renderActivity(day) {
+  const list = day.atividades || [];
+  const st = state.strava;
+  const connected = st?.refreshToken;
+  const open = ui.actOpen;
+  const total = list.reduce((a, x) => a + (x.kcal || 0), 0);
+  return `<section class="card">
+    <header class="row-between"><h3>🏃‍♀️ Atividade</h3>${total ? `<small>${fmt(total)} kcal gastas</small>` : ''}</header>
+    ${list.length ? `<ul class="items done">${list.map((x) => `<li><span>${ACTIVITY_TYPES[x.tipo]?.emoji || '⚡'} ${esc(x.nome)}<small class="block">${fmt(x.minutos)} min${x.distanciaKm ? ` · ${fmt(x.distanciaKm, 1)} km` : ''}${x.fonte === 'strava' ? ' · Strava' : ''}</small></span><span>${fmt(x.kcal)} kcal <button class="link danger" data-act="del-act" data-id="${x.id}" aria-label="Remover">✕</button></span></li>`).join('')}</ul>` : `<p class="muted">Registre seus treinos: ${Math.round(EAT_BACK * 100)}% das calorias gastas voltam para a meta do dia.</p>`}
+    <label class="inline-label">Passos <input type="number" min="0" max="100000" step="100" inputmode="numeric" data-act="steps" value="${day.passos ?? ''}" placeholder="ex.: 8000"></label>
+    <div class="row actions">
+      <button data-act="act-open" class="${open ? 'on' : ''}">+ Treino</button>
+      ${connected ? `<button data-act="strava-sync" ${ui.syncing ? 'disabled' : ''}>${ui.syncing ? 'Sincronizando…' : '🔄 Strava'}</button>` : '<a class="link-btn" href="#perfil">Conectar o relógio (Strava)</a>'}
+    </div>
+    ${ui.syncMsg ? `<p class="hint">${esc(ui.syncMsg)}</p>` : ''}
+    ${open ? `<form class="inline" data-form="activity">
+      <div class="grid2">
+        <label>Tipo <select name="tipo">${Object.entries(ACTIVITY_TYPES).map(([k, v]) => `<option value="${k}">${v.emoji} ${v.nome}</option>`).join('')}</select></label>
+        <label>Minutos <input name="minutos" type="number" min="1" max="600" inputmode="numeric" required></label>
+      </div>
+      <label>Calorias (do relógio, se tiver) <input name="kcal" type="number" min="0" max="5000" inputmode="numeric" placeholder="Em branco: o app estima"></label>
+      <button class="primary">Salvar treino</button>
+    </form>` : ''}
   </section>`;
 }
 
@@ -801,6 +829,76 @@ function renderRecipeForm(D) {
   </section>`;
 }
 
+function renderStravaSettings() {
+  const st = state.strava || {};
+  if (st.refreshToken) {
+    return `<section class="card">
+      <h2>Relógio (Strava)</h2>
+      <p class="hint">Conectado${st.atleta ? ` como ${esc(st.atleta)}` : ''}. Os treinos do Amazfit chegam pelo Zepp → Strava e entram no Hoje.${st.ultimaSync ? ` Última sincronização: ${new Date(st.ultimaSync).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.` : ''}</p>
+      <div class="row"><button data-act="strava-sync">Sincronizar agora</button><button class="danger" data-act="strava-off">Desconectar</button></div>
+    </section>`;
+  }
+  return `<section class="card">
+    <h2>Relógio (Strava)</h2>
+    <p class="hint">Para trazer os treinos do Amazfit, uma vez só:</p>
+    <ol class="steps">
+      <li>No app <strong>Zepp</strong>: Perfil → Adicionar contas → <strong>Strava</strong> e autorize. Seus treinos passam a ir para o Strava sozinhos.</li>
+      <li>No computador, entre em <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">strava.com/settings/api</a> e crie um aplicativo: nome "Nutri", categoria "Other", site <code>${esc(redirectUri())}</code> e <strong>Authorization Callback Domain</strong> <code>${esc(location.hostname)}</code>.</li>
+      <li>Copie o <strong>Client ID</strong> e o <strong>Client Secret</strong> para cá e toque em Conectar.</li>
+    </ol>
+    <form data-form="strava">
+      <div class="grid2">
+        <label>Client ID <input name="clientId" value="${esc(st.clientId || '')}" inputmode="numeric" required autocomplete="off"></label>
+        <label>Client Secret <input name="clientSecret" type="password" required autocomplete="off"></label>
+      </div>
+      <button class="primary">Conectar ao Strava</button>
+    </form>
+    <p class="hint">O segredo fica só neste aparelho e não vai no backup.</p>
+    ${ui.stravaError ? `<p class="error">${esc(ui.stravaError)}</p>` : ''}
+  </section>`;
+}
+
+async function syncStrava(silent = false) {
+  if (!state.strava?.refreshToken || ui.syncing) return;
+  ui.syncing = true; ui.syncMsg = ''; if (!silent) render();
+  try {
+    const known = new Set(Object.values(state.days).flatMap((d) => (d.atividades || []).map((a) => a.stravaId)).filter(Boolean));
+    const { cfg, activities } = await stravaSync(state.strava, { knownIds: known, pesoKg: currentWeight() });
+    state.strava = { ...cfg, ultimaSync: Date.now() };
+    for (const a of activities) {
+      const day = getDay(a.data);
+      day.atividades ||= [];
+      if (!day.atividades.some((x) => x.stravaId === a.stravaId)) day.atividades.push(a);
+    }
+    ui.syncMsg = activities.length ? `${activities.length} treino(s) novo(s) do Strava.` : (silent ? '' : 'Nenhum treino novo no Strava.');
+  } catch (err) {
+    ui.syncMsg = err.message;
+  }
+  ui.syncing = false;
+  persist();
+}
+
+// Volta da autorização do Strava (?code=...).
+async function handleStravaReturn() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('code') && !q.has('error')) return false;
+  history.replaceState(null, '', location.pathname + '#perfil');
+  if (q.get('error') || !(q.get('scope') || '').includes('activity:read')) {
+    ui.stravaError = 'A autorização no Strava não foi concluída. Marque a permissão de ver suas atividades e tente de novo.';
+    return true;
+  }
+  try {
+    state.strava = await stravaExchange(state.strava, q.get('code'));
+    ui.stravaError = '';
+    save(state);
+    toast('Strava conectado');
+    await syncStrava(true);
+  } catch (err) {
+    ui.stravaError = err.message;
+  }
+  return true;
+}
+
 // ---------- Perfil ----------
 function renderProfile() {
   const p = state.profile;
@@ -836,6 +934,7 @@ function renderProfile() {
       <p class="hint">${usingOwnPlan() ? 'Você está usando o seu plano.' : 'Você está usando o cardápio automático, montado a partir da avaliação.'}</p>
       <a class="button" href="#plano">📝 Meu plano</a>
     </section>
+    ${renderStravaSettings()}
     <section class="card">
       <h2>Modo exemplo</h2>
       <p class="hint">${isDemo() ? 'Você está vendo dados fictícios. Ao sair, seus dados voltam como estavam.' : 'Encha o app com dados fictícios (3 avaliações, 11 check-ins, 2 semanas de registros e um plano) para conhecer tudo. Seus dados não são apagados.'}</p>
@@ -880,7 +979,14 @@ function shiftDate(d, n) { const x = new Date(d + 'T12:00:00'); x.setDate(x.getD
 function currentTargets() {
   const ev = currentEvaluation();
   if (usingOwnPlan() || !ev) return planAverage(state.plan);
-  return dailyTargets(ev, state.profile.objetivo, getDay(viewDate).tipo);
+  const day = getDay(viewDate);
+  return withBonus(dailyTargets(ev, state.profile.objetivo, day.tipo), day);
+}
+
+// Parte das calorias do exercício registrado volta para a meta (como carboidrato).
+function withBonus(t, day) {
+  const b = activityBonus(day);
+  return b ? { ...t, kcal: t.kcal + b, c: t.c + b / 4, bonus: b } : t;
 }
 
 document.addEventListener('click', (e) => {
@@ -889,6 +995,12 @@ document.addEventListener('click', (e) => {
   const act = el.dataset.act;
   const day = getDay(viewDate);
   switch (act) {
+    case 'act-open': ui.actOpen = !ui.actOpen; return render();
+    case 'del-act': day.atividades = (day.atividades || []).filter((x) => x.id !== el.dataset.id); return persist();
+    case 'strava-sync': return syncStrava();
+    case 'strava-off':
+      if (confirm('Desconectar do Strava? Os treinos já importados continuam no app.')) { state.strava = { clientId: state.strava.clientId }; persist(); }
+      return;
     case 'coach-all': ui.coachAll = !ui.coachAll; return render();
     case 'mood': day.semAnimo = !day.semAnimo; return persist();
     case 'recipe-for': ui.recipeFor = ui.recipeFor === el.dataset.meal ? null : el.dataset.meal; return render();
@@ -1056,6 +1168,7 @@ document.addEventListener('change', (e) => {
   }
   if (el.dataset.act === 'food-group') return filterFoods();
   const act = el.dataset.act;
+  if (act === 'steps') { getDay(viewDate).passos = num(el.value); save(state); return; }
   if (act === 'sleep-hours') { getDay(viewDate).horasSono = num(el.value); save(state); return; }
   if (act === 'plan-active') { state.plan.ativo = el.checked; save(state); toast(el.checked ? 'Usando meu plano' : 'Usando o cardápio automático'); return; }
   if (act === 'pm-name' || act === 'pm-time') {
@@ -1143,6 +1256,21 @@ document.addEventListener('submit', (e) => {
     getDay(viewDate).extras.push({ id: uid(), nome: `${food.nome} (${fmt(g)} g)`, tipo: 'comida', ...macrosOf(food, g) });
     ui.extraOpen = null;
     persist();
+  } else if (kind === 'activity') {
+    const fd = new FormData(form);
+    const tipo = fd.get('tipo');
+    const minutos = num(fd.get('minutos')) || 0;
+    const kcal = num(fd.get('kcal')) || estimateKcal(tipo, minutos, currentWeight());
+    const day = getDay(viewDate);
+    day.atividades ||= [];
+    day.atividades.push({ id: uid(), fonte: 'manual', tipo, nome: ACTIVITY_TYPES[tipo].nome, minutos, kcal });
+    ui.actOpen = false;
+    persist();
+  } else if (kind === 'strava') {
+    const fd = new FormData(form);
+    state.strava = { clientId: fd.get('clientId').trim(), clientSecret: fd.get('clientSecret').trim() };
+    save(state);
+    location.href = stravaAuthUrl(state.strava.clientId);
   } else if (kind === 'water') {
     const ml = num(new FormData(form).get('ml')) || 0;
     const day = getDay(viewDate);
@@ -1220,6 +1348,11 @@ function toast(msg) {
   clearTimeout(toast.t);
   toast.t = setTimeout(() => t.classList.remove('show'), 1800);
 }
+
+handleStravaReturn().then((handled) => {
+  if (handled) render();
+  else if (state.strava?.refreshToken && Date.now() - (state.strava.ultimaSync || 0) > 3600000) syncStrava(true);
+});
 
 window.addEventListener('hashchange', () => { endScan(); if (route() !== 'adicionar') ui.add = null; ui.recipeFor = null; ui.editing = null; ui.draft = null; ui.openSubs = null; ui.extraOpen = null; ui.outFor = null; render(); window.scrollTo(0, 0); });
 render();

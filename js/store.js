@@ -44,7 +44,9 @@ export function save(state) {
 }
 
 export function exportJson(state) {
-  return JSON.stringify({ app: 'app-nutricao', versao: 1, exportadoEm: new Date().toISOString(), ...state }, null, 2);
+  // O backup não leva o segredo nem os tokens do Strava.
+  const strava = state.strava ? { clientId: state.strava.clientId } : undefined;
+  return JSON.stringify({ app: 'app-nutricao', versao: 1, exportadoEm: new Date().toISOString(), ...state, strava }, null, 2);
 }
 
 export function importJson(text) {
