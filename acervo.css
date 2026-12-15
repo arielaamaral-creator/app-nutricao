@@ -31,3 +31,55 @@
 .bk-meal { font-size:.91rem; margin:.65rem 0; }
 .bk-meal summary { color:var(--brand); font-weight:600; cursor:pointer; }
 .bk-meal ul { padding-left:1.25rem; }
+
+/* Guias de cozinha e lista de utensílios, comuns a todos os temas. */
+.cz { overflow-wrap:anywhere; }
+.cz h2 { font-size:1.48rem; margin:0; letter-spacing:-.04em; }
+.cz .cz-label, .cz-list h3 { color:var(--brand); text-transform:uppercase; font-size:.75rem; font-weight:750; letter-spacing:.09em; margin:0 0 .35rem; }
+.cz-top { display:flex; align-items:center; justify-content:space-between; gap:.65rem; }
+.cz-top svg { flex:none; color:var(--brand); }
+.cz-top a, .cz-quick, .cz-back { font-weight:650; text-decoration:none; display:inline-flex; align-items:center; min-height:44px; font-size:.9rem; }
+.cz-quick { display:flex; justify-content:space-between; margin:-.35rem 0 .6rem; }
+.cz-top a { flex-shrink:0; }
+.cz-top h3 { margin:0; }
+.cz input[type=search] { width:100%; min-width:0; padding:.7rem; font:inherit; margin:.65rem 0; border-radius:12px; color:var(--text); background:var(--field,var(--bg)); border:1px solid var(--line); }
+.cz-filters { display:flex; flex-wrap:wrap; gap:.35rem; margin:0 0 .85rem; }
+.cz-filters button { flex:1 0 auto; background:var(--card); color:var(--text); font-size:.85rem; font-weight:600; padding:.45rem .65rem; border:1px solid var(--line); box-shadow:none; border-radius:99px; min-height:40px; }
+.cz-filters [aria-pressed=true] { color:var(--brand); border-color:var(--brand); background:var(--brand-soft); }
+.cz-cart { display:flex; align-items:center; gap:.65rem; text-decoration:none; background:var(--brand-soft); color:var(--brand); font-size:.95rem; font-weight:700; padding:.7rem .85rem; border-radius:12px; min-height:48px; }
+.cz-num { margin-left:auto; padding:.12rem .52rem; font-size:.84rem; background:var(--card); border-radius:24px; }
+.cz-link { display:flex; gap:.65rem; align-items:center; padding:.86rem 0; color:var(--text); text-decoration:none; }
+.cz-link:last-child { padding-bottom:.25rem; }
+.cz-link + .cz-link, .cz-item + .cz-item { border-top:1px solid var(--line); }
+.cz-link span:last-child { font-size:1.5rem; color:var(--brand); margin-left:auto; }
+.cz small { display:block; margin-top:.23rem; font-size:.9rem; line-height:1.4; color:var(--muted); }
+.cz .cz-item { display:flex; align-items:flex-start; gap:.8rem; line-height:1.4; font-size:.98rem; font-weight:400; color:var(--text); margin:0; padding:.85rem 0; cursor:pointer; }
+.cz .cz-item input { margin:.1rem 0 0; width:21px; height:21px; padding:0; flex-shrink:0; accent-color:var(--brand); }
+.cz-item em { font-size:.82rem; color:var(--brand); font-weight:650; }
+.cz-item [data-act=cz-done]:checked + span { text-decoration:line-through; color:var(--muted); }
+.cz-detail h3 { font-size:1.06rem; line-height:1.32; color:var(--brand); margin:1.4rem 0 .6rem; }
+.cz-detail p, .cz-detail li { line-height:1.55; }
+.cz-detail ul, .cz-detail ol { padding-left:1.45rem; margin:.6rem 0; }
+.cz-detail li { margin-bottom:.7rem; padding-left:.18rem; }
+.cz-detail li::marker { color:var(--brand); font-weight:700; }
+.cz-detail table { border-collapse:collapse; font-size:.93rem; width:100%; }
+.cz-detail th, .cz-detail td { padding:.64rem .52rem; text-align:left; vertical-align:top; }
+.cz-detail td:last-child { white-space:normal; }
+.cz-detail th { width:45%; font-weight:650; }
+.cz-detail tr:nth-child(odd) { background:var(--brand-soft); }
+.cz-detail details { border-top:1px solid var(--line); padding-top:.7rem; margin-top:1rem; font-size:.88rem; }
+.cz-detail details a { display:block; padding:.5rem 0; }
+.cz-detail summary { cursor:pointer; font-weight:600; }
+@media(max-width:355px) { .cz-top svg { width:58px; } .cz-top a { flex-shrink:1; } .cz h2 { font-size:1.32rem; } }
+
+/* Preparo pessoal */
+.prep-control { font-size:.88rem; margin:.55rem 0 .8rem; padding:.7rem .8rem; border:1px solid var(--line); border-radius:12px; }
+.prep-control summary, .prep-safety summary { cursor:pointer; color:var(--brand); font-weight:650; }
+.prep-control small { display:block; font-size:.85rem; margin-top:.45rem; overflow-wrap:anywhere; }
+.prep-body { margin:1.1rem 0 .5rem; line-height:1.55; overflow-wrap:anywhere; }
+.prep-body h4 { color:var(--brand); margin:0 0 .6rem; }
+.prep-body .prep-note { padding:.7rem .8rem; background:var(--brand-soft); font-size:.9rem; color:var(--text); border-radius:10px; }
+.prep-body ol.passos { padding-left:1.7rem; margin:.7rem 0; }
+.prep-body ol.passos li { margin:.6rem 0; padding-left:.2rem; }
+.prep-body li::marker { color:var(--brand); font-weight:bold; }
+.prep-safety { font-size:.88rem; border-top:1px solid var(--line); padding-top:.75rem; }

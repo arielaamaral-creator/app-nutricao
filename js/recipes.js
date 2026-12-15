@@ -1,5 +1,6 @@
 // Receitas: ingredientes da tabela + rendimento -> vira um "alimento" por porção.
 import acervo from './acervo.js';
+import { lerPreparos } from './preparos.js';
 import { FOOD_BY_ID } from './foods.js';
 
 // Receitas que já vêm no app. As que você cadastrar ficam salvas no aparelho.
@@ -82,7 +83,7 @@ export function allRecipes(userRecipes = []) {
 }
 
 // Arquivo interno somente para leitura. Os dados pessoais só armazenam referências e importações.
-export const ACERVO = acervo;
+export const ACERVO = lerPreparos(acervo);
 const fichas = new Map(ACERVO.map((r, i) => [r.id, i + 1]));
 export const numeroFicha = (id) => fichas.get(id);
 

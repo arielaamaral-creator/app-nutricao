@@ -1,3 +1,4 @@
+import { pessoal, instalarPreparos, removerPreparos } from './preparos.js';
 import { evaluate, dailyTargets, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
 import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf, MEALS, recipeSuggestions, dayNumber, mealKind } from './menu.js';
 import { planDayCustom, planAverage, optionTotal, chosenOption, generatePlan, recipeOption } from './plan.js';
@@ -22,7 +23,7 @@ import { sendChat, errorText } from './chatapi.js';
 import { DIAS, describe as descLembrete, checkinDue, syncReminders, askPermission, permissionState, tick as tickLembrete } from './lembretes.js';
 import { hcAvailable, hcConnect, hcPull } from './healthconnect.js';
 import { applyOp } from './ops.js';
-import { APRENDER } from './aprender.js';
+import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
 import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
 import { ACTIVITY_TYPES, INTENSITY, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK } from './activity.js';
 
@@ -1137,30 +1138,57 @@ function filterFoods() {
   if (none) none.hidden = shown > 0;
 }
 
-// ---------- Guia para comer fora ----------
+// ---------- Cozinha ----------
+const materialList = () => ITENS.filter(([id])=>['pendente','comprado'].includes(state.utensilios?.[id]));
+const guideLink = g => `<a class="cz-link" href="#guia/${g.id}"><span><strong>${esc(g.nome)}</strong><small>${esc(g.resumo)}</small></span><span aria-hidden="true">›</span></a>`;
+function kitchenShopping() {
+  const list=materialList();
+  const done=list.filter(([id])=>state.utensilios[id]==='comprado').length;
+  return `<section class="card cz"><div class="cz-top"><h3>Utensílios de cozinha</h3><a href="#guia/materiais">${list.length?'Editar':'Escolher itens'} ›</a></div>
+    ${list.length ? `<small id="cz-progress">${done} de ${list.length} comprados</small>
+    ${list.map(([id,nome])=>`<label class="cz-item"><input type="checkbox" data-act="cz-done" data-id="${id}" ${state.utensilios[id]==='comprado'?'checked':''}><span>${esc(nome)}</span></label>`).join('')}
+    <button data-act="cz-copy">Copiar itens pendentes</button>` : '<small>Adicione potes, utensílios e equipamentos dos guias. Essa lista fica salva entre as semanas.</small>'}
+    </section>`;
+}
+function kitchenCatalog() {
+  return `<section class="card cz cz-detail"><div class="cz-label">Guia de compras</div><h2>Utensílios para comprar</h2>
+    <p>Marque o que faz falta na sua cozinha. Desmarque para tirar da lista. Em Compras, você pode dar baixa no que já comprou.</p>
+    <a class="cz-cart" href="#compras">Ver em Compras <span class="cz-num">${materialList().length}</span> ›</a></section>
+    ${MATERIAIS.map(([cat,items])=>`<section class="card cz"><h3>${cat}</h3>${items.map(([id,nome,desc])=>`<label class="cz-item"><input type="checkbox" data-act="cz-add" data-id="${id}" ${materialList().some(([k])=>k===id)?'checked':''}>
+      <span><strong>${esc(nome)}</strong><small>${esc(desc)}</small><em>${state.utensilios?.[id]==='comprado'?'Comprado':''}</em></span></label>`).join('')}</section>`).join('')}
+    <div class="cz"><a class="cz-cart" href="#compras">Ver em Compras <span class="cz-num">${materialList().length}</span> ›</a></div>`;
+}
+function kitchenArticle(g) {
+  return `<article class="card cz cz-detail"><div class="cz-label">${g.grupo}</div><h2>${g.nome}</h2>
+    ${g.blocos.map(b=>`<h3>${esc(b.t)}</h3>${b.tabela ? `<table aria-label="${esc(b.t)}"><tbody>${b.tabela.map(([a,v])=>`<tr><th scope="row">${esc(a)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`
+    : b.passos ? `<ol>${b.passos.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>` : `<ul>${b.dicas.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`}`).join('')}
+    ${g.fontes.length ? `<details><summary>Fontes de consulta</summary>${g.fontes.map(([name,url])=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(name)} ↗</a>`).join('')}</details>`:''}
+    </article><section class="card cz"><h3>Veja também</h3>${g.ver.map(id=>guideLink([CATALOGO,...APRENDER].find(x=>x.id===id))).join('')}</section>`;
+}
+function kitchenResults() {
+  const guides = procurar(ui.czQ||'',ui.czGroup);
+  return guides.length ? TEMAS.map(group=>{
+    const list=guides.filter(g=>g.grupo===group);
+    return list.length ? `<section class="card cz cz-list"><h3>${group}</h3>${list.map(guideLink).join('')}</section>`:'';
+  }).join('') : '<section class="card cz"><p>Nenhum guia encontrado. Tente outra palavra ou outro tema.</p><button data-act="cz-reset">Limpar busca e filtros</button></section>';
+}
 function renderGuide() {
-  return `
-    <a class="back" href="#hoje">‹ Voltar</a>
-    <section class="card">
-      <h2>Aprender</h2>
-      <p class="hint">Guias rápidos para cozinhar, congelar e organizar a semana. Toque no assunto.</p>
+  const id=location.hash.split('/')[1];
+  const g=[CATALOGO,...APRENDER].find(x=>x.id===id);
+  if(g) return '<a class="cz-back" href="#guia">‹ Todos os guias</a>' + (g===CATALOGO ? kitchenCatalog() : kitchenArticle(g));
+  return `<section class="card cz cz-home">
+    <div class="cz-top"><div><div class="cz-label">Aprender</div><h2>Guia de cozinha</h2></div>
+    <svg viewBox="0 0 100 72" width="88" height="66" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="var(--card)" d="M48 41V22l-3-6Q42 11 49 11H78Q84 11 81 16L78 22V54Q78 61 71 61H57Z"/>
+    <path d="M48 20H78M63 29V50M54 34L72 45M54 45L72 34M60 31L63 34L66 31M60 48L63 45L66 48M29 39Q16 27 25 19Q34 27 29 39ZM33 40Q30 26 42 25Q43 37 33 40Z"/>
+    <path fill="var(--card)" d="M7 40H55L51 59Q50 64 45 64H16Q11 64 10 59ZM5 39Q5 36 8 36H54Q57 36 57 39V43H5Z"/>
+    <path d="M19 51H42M19 56H32M90 19v9M86 23h8M6 24v6M3 27h6"/></svg></div>
+    <input type="search" aria-label="Buscar nos guias" data-act="cz-q" placeholder="Buscar alimento, técnica ou utensílio" value="${esc(ui.czQ)}">
+    <div class="cz-filters" role="group" aria-label="Filtrar temas">${['',...TEMAS].map(t=>`<button data-act="cz-filter" data-group="${t}" aria-pressed="${(ui.czGroup||'')===t}">${t||'Todos'}</button>`).join('')}</div>
+    <a class="cz-cart" href="#guia/materiais">Utensílios para comprar <span class="cz-num">${materialList().length}</span> ›</a>
     </section>
-    ${APRENDER.map((g) => { const open = ui.guideOpen === g.id; return `<section class="card guide ${open ? 'open' : ''}">
-      <button class="guide-head" data-act="guide" data-id="${g.id}"><span>${g.emoji}</span><strong>${g.nome}</strong><span class="chev">${open ? '▾' : '▸'}</span></button>
-      ${open ? `<div class="aprender"><p>${esc(g.intro)}</p>${g.blocos.map((b) => `<h4>${esc(b.t)}</h4>${
-        b.passos ? `<ol class="passos">${b.passos.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`
-        : b.tabela ? `<table class="prazos">${b.tabela.map(([a, c]) => `<tr><td>${esc(a)}</td><td>${esc(c)}</td></tr>`).join('')}</table>`
-        : `<ul class="tips">${b.dicas.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`}`).join('')}</div>` : ''}
-    </section>`; }).join('')}
-    <section class="card">
-      <h2>Dos seus livros</h2>
-      ${(state.dicasLivros || []).length ? '<p class="hint">Dicas dos e-books que você comprou. Ficam só nos seus dados.</p>' : '<p class="hint">Importe o arquivo particular "preparo-e-dicas.json" para ver aqui as dicas dos seus e-books e o passo a passo das receitas.</p>'}
-      <label class="button${(state.dicasLivros || []).length ? '' : ' primary'}">${(state.dicasLivros || []).length ? 'Atualizar arquivo' : 'Importar passo a passo e dicas'}<input type="file" accept="application/json,.json" data-act="book-import" hidden></label>
-    </section>
-    ${(state.dicasLivros || []).map((g) => { const open = ui.guideOpen === 'L' + g.id; return `<section class="card guide ${open ? 'open' : ''}">
-      <button class="guide-head" data-act="guide" data-id="L${esc(g.id)}"><span>📘</span><strong>${esc(g.titulo)}<small class="block muted">${esc(g.livro)}</small></strong><span class="chev">${open ? '▾' : '▸'}</span></button>
-      ${open ? `<div class="aprender">${g.secoes.map((x) => `${x.t ? `<h4>${esc(x.t)}</h4>` : ''}<ul class="tips">${x.itens.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`).join('')}</div>` : ''}
-    </section>`; }).join('')}
+    <div id="cz-results" aria-live="polite">${kitchenResults()}</div>
+    <div id="cz-out" ${ui.czQ||ui.czGroup?'hidden':''}>
     <section class="card">
       <h2>Vou comer fora</h2>
       <p class="hint">Sem culpa: dá para fazer boas escolhas em qualquer lugar. Toque na situação. Depois, lance o que comeu em "Fora do plano" ou marque a refeição como trocada.</p>
@@ -1169,7 +1197,7 @@ function renderGuide() {
       <button class="guide-head" data-act="guide" data-id="${g.id}"><span>${g.emoji}</span><strong>${g.nome}</strong><span class="chev">${ui.guideOpen === g.id ? '▾' : '▸'}</span></button>
       ${ui.guideOpen === g.id ? `<ul class="tips">${g.dicas.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
     </section>`).join('')}
-    <p class="hint center">Valores e dicas são orientações gerais.</p>`;
+    <p class="hint center">Valores e dicas são orientações gerais.</p></div>`;
 }
 
 // ---------- Lista de compras ----------
@@ -1208,6 +1236,7 @@ function renderShopping() {
       <p class="hint">Próximos 7 dias (${dateBR(start)} a ${dateBR(shiftDate(start, 6))}), somando o cardápio. Arroz, feijão, massas e carnes aparecem em peso cru. ${list.length ? `${done} de ${list.length} itens marcados.` : ''}</p>
       ${list.length ? '' : '<p class="muted">Ainda não há cardápio para calcular. Faça uma avaliação ou monte Meu plano.</p>'}
     </section>
+    ${kitchenShopping()}
     ${groups.map((g) => `<section class="card"><h3>${GROUP_NAMES[g]}</h3><ul class="foods shop">
       ${list.filter((x) => x.grupo === g).map((x) => `<li><input type="checkbox" data-act="shop-toggle" data-id="${x.id}" ${state.compras.marcados.includes(x.id) ? 'checked' : ''} aria-label="${esc(x.nome)}"><span class="name">${esc(x.nome)}</span><span class="portion">${esc(x.qtd)}</span></li>`).join('')}
     </ul></section>`).join('')}
@@ -1228,6 +1257,7 @@ function renderPlanEditor() {
       <button data-act="plan-generate">✨ Montar plano com 3 opções por refeição</button></div>
       ${plan.refeicoes.length ? `<p class="goal">Média do plano: <strong>${fmt(avg.kcal)} kcal</strong> · P ${fmt(avg.p)} g · C ${fmt(avg.c)} g · G ${fmt(avg.f)} g</p>` : `<button data-act="plan-starter">Começar com café, almoço, lanche e jantar</button>`}
     </section>
+    <a class="cz-quick" href="#guia">Guia de cozinha e utensílios ›</a>
     ${plan.refeicoes.map((m) => `<section class="card plan-meal">
       <div class="grid-meal">
         <input value="${esc(m.nome)}" data-act="pm-name" data-meal="${m.id}" aria-label="Nome da refeição">
@@ -1570,12 +1600,32 @@ function mealRecipeDetails(food) {
     <h4>Ingredientes</h4>
     <ul>${(rec.ingredientesTexto || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
     <p class="hint">Quantidades da ficha original. A porção do cardápio pode variar.</p>
-    ${prepOf(rec) ? `<h4>Passo a passo</h4><ol class="passos">${passos(prepOf(rec))}</ol>`
+    ${rec.preparo ? renderSteps(rec)
       : rec.link ? `<p><a href="${esc(rec.link)}" target="_blank" rel="noopener">Abrir o passo a passo</a></p>`
-      : rec.pagina ? `<p class="hint">Passo a passo: ${esc(rec.livro)}, página ${rec.pagina}.</p>` : ''}
+      : numeroFicha(rec.id) ? '<p class="hint">Carregue os preparos em Plano → Receitas.</p>' : ''}
   </details>`;
 }
 const passos = (t) => (Array.isArray(t) ? t : String(t).split(/\n+/)).map((x) => String(x).replace(/^\s*\d+[.)-]\s*/, '').trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('');
+
+function renderSteps(r) {
+  return `<div class="prep-body"><h4>${r.preparoSugerido?'Preparo sugerido':'Passo a passo'}</h4>
+    ${r.notaPreparo?`<p class="prep-note">${esc(r.notaPreparo)}</p>`:''}
+    <ol class="passos">${Array.isArray(r.preparo) ? r.preparo.map(x=>`<li>${esc(x)}</li>`).join('') : passos(r.preparo)}</ol>
+    <details class="prep-safety"><summary>Conservação e segurança</summary>
+    <p>Os tempos das receitas são aproximados. Confira o ponto de cozimento e use recipientes compatíveis com o aparelho. Os prazos de conservação variam conforme os ingredientes e a temperatura.</p>
+    <p>Em Plano → Guias, consulte os prazos, o resfriamento rápido e o descongelamento antes de guardar a comida.</p></details></div>`;
+}
+function prepControl() {
+  const count=ACERVO.filter(r=>r.preparo?.length).length;
+  const suggestions=ACERVO.filter(r=>r.preparoSugerido).length;
+  if(count) return `<details class="prep-control"><summary>${fmt(count)} preparos · ${suggestions} sugeridos</summary>
+    <p>Os preparos sugeridos estão identificados nas fichas de molhos. A numeração do livro foi preservada.</p>
+    <button data-act="prep-suggest">Ver molhos com preparo sugerido</button>
+    ${pessoal?'<p>Preparos incluídos nesta edição de uso pessoal.</p>':'<p>Preparos salvos neste navegador, separados do backup. Mantenha o JSON em local privado.</p><button data-act="prep-remove">Remover preparos locais</button>'}
+    </details>`;
+  return `<div class="prep-control"><label class="button">Importar preparos<input type="file" accept=".json,application/json" data-act="prep-load" hidden></label>
+    <small>Selecione Preparos-pessoais.json uma vez neste navegador. O arquivo fica fora do backup e da sincronização do perfil.</small></div>`;
+}
 
 function bookCard(r) {
   const m = r.macros;
@@ -1598,8 +1648,8 @@ function bookCard(r) {
       ${state.excluded.includes('r_' + r.id) ? '<p class="hint">Fora das sugestões pelas suas preferências. Confira os ingredientes.</p>' : ''}
       <h4>Ingredientes e notas</h4>
       <ul>${r.ingredientesTexto.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
-      ${prepOf(r) ? `<h4>Passo a passo</h4><ol class="passos">${passos(prepOf(r))}</ol>` : ''}
-      ${prepOf(r) ? '' : numero ? `<p class="hint">${esc(r.livro)} · página ${r.pagina}</p>`
+      ${r.preparo ? renderSteps(r) : ''}
+      ${r.preparo ? '' : numero ? '<p class="hint">Use “Importar preparos” no topo de Receitas.</p>'
         : r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir o preparo</a></p>` : r.pagina ? `<p class="hint">${esc(r.livro)} · página ${r.pagina}</p>` : ''}
     </div>` : ''}
   </section>`;
@@ -1615,7 +1665,7 @@ function bookResults() {
     return norm(q).split(/\s+/).every((term) => text.includes(term));
   });
   const list = src === 'book' ? ACERVO : src === 'import' ? importedRecipes(state) : src === 'mine' ? [] : bookRecipes(state);
-  const books = searchBookRecipes(src === 'stars' ? list.filter(ok) : list, q, { categoria: cat });
+  const books = searchBookRecipes(src === 'stars' ? list.filter(ok) : list, q, { categoria: cat }).filter(r=>!ui.onlySuggested || r.preparoSugerido);
   const total = own.length + books.length;
   const lim = ui.bkLimit || 30;
   if (!total) {
@@ -1636,35 +1686,16 @@ function renderBooks() {
     <label>Receitas no cardápio automático
       <select data-act="bk-pordia">${[[0, 'Apenas sugestões'], [1, '1 refeição por dia com receita'], [2, '2 refeições por dia com receita'], [3, '3 refeições por dia com receita']].map(([v, t]) => `<option value="${v}" ${Number(state.prefs?.receitasPorDia ?? 0) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
     </label>
-    <p class="hint">O livro fica no app. Algumas fichas têm apenas ingredientes e dados nutricionais. Confira as informações antes de usar.</p>
+    <p class="hint">Confira os ingredientes e as porções antes de usar. Os valores nutricionais são os do cadastro original.</p>
     <div class="row"><label class="button">Importar outro livro<input type="file" accept="application/json,.json" data-act="book-import" hidden></label>${hasImport ? '<button class="danger" data-act="book-clear">Remover importações</button>' : ''}</div>
   </details>`;
 }
 
 function resetBookView(source) {
-  Object.assign(ui, { bkSource: source, bkQ: '', bkCat: '', bkLimit: 30, bookOpen: null, recipeOpen: null });
+  Object.assign(ui, { onlySuggested:false, bkSource: source, bkQ: '', bkCat: '', bkLimit: 30, bookOpen: null, recipeOpen: null });
 }
-
-// Arquivo particular com passo a passo e dicas dos livros (fica só nos seus dados, não no código).
-function importPreparo(d) {
-  const preparos = d && typeof d.preparos === 'object' ? d.preparos : null;
-  const dicas = Array.isArray(d?.dicas) ? d.dicas : [];
-  if (!preparos && !dicas.length) return false;
-  const clean = {};
-  for (const [id, v] of Object.entries(preparos || {})) {
-    const st = (Array.isArray(v) ? v : [v]).map((x) => String(x).slice(0, 2000)).filter(Boolean).slice(0, 40);
-    if (st.length) clean[String(id).slice(0, 40)] = st;
-  }
-  state.preparos = { ...(state.preparos || {}), ...clean };
-  if (dicas.length) state.dicasLivros = dicas.slice(0, 50).map((g) => ({ id: String(g.id || uid()), titulo: String(g.titulo || 'Dicas'), livro: String(g.livro || ''), secoes: (g.secoes || []).map((x) => ({ t: String(x.t || ''), itens: (x.itens || []).map(String) })) }));
-  persist();
-  toast(`Passo a passo de ${fmt(Object.keys(clean).length)} receitas${dicas.length ? ` e ${dicas.length} guias de dicas` : ''} importados`);
-  return true;
-}
-const prepOf = (r) => r?.preparo || state.preparos?.[r?.id] || null;
 
 function importBooks(text) {
-  try { const d = JSON.parse(text); if (d?.tipo === 'preparo-e-dicas') { importPreparo(d); return; } } catch {}
   const r = parseBookFile(text);
   if (r.erro) { toast(r.erro); return; }
   const incoming = importedRecipes({ receitasLivros: r.receitas });
@@ -1689,9 +1720,12 @@ function renderRecipes() {
         <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6q7-3 13 1 6-4 13-1v20q-7-3-13 1-6-4-13-1ZM16 7v20M7 11l5 1m-5 4 5 1m8-5 5-1m-5 6 5-1"/></svg>
         <div><strong>Meu livro de receitas</strong><small>${fmt(ACERVO.length)} fichas · ${Object.keys(BOOK_CATEGORIES).length} categorias</small></div>
       </div>
+      ${prepControl()}
+      <a class="cz-quick" href="#guia">Congelamento, conservação e utensílios ›</a>
       <input type="search" placeholder="Buscar por nome ou ingrediente" aria-label="Buscar por nome ou ingrediente" data-act="bk-q" value="${esc(ui.bkQ || '')}">
       <div class="bk-filters" role="group" aria-label="Origem das receitas">${filters.map(([k,l]) => `<button data-act="bk-source" data-v="${k}" aria-pressed="${(ui.bkSource || 'all') === k}">${l}</button>`).join('')}</div>
       ${source === 'mine' ? '' : `<select aria-label="Categoria do livro" data-act="bk-cat">${TIPOS.map(([k,l]) => `<option value="${k}" ${(ui.bkCat || '') === k ? 'selected' : ''}>${k ? l : 'Todas as categorias'}</option>`).join('')}</select>`}
+      ${ui.onlySuggested ? '<button class="link" data-act="bk-source" data-v="book">× Limpar filtro de preparos sugeridos</button>' : ''}
       ${renderBooks()}
     </section>
     ${D ? renderRecipeForm(D) : ''}
@@ -2131,6 +2165,8 @@ function render() {
   let html = ROUTES[r]();
   if (sub) html = sub + html.replace(/<a class="back" href="#(hoje|plano)">‹ Voltar<\/a>/, '');
   $('#view').innerHTML = html;
+  const tabs = $('.subnav');
+  if (tabs && (r==='guia' || r==='compras')) tabs.scrollLeft=tabs.scrollWidth;
   const sp = $('#splash');
   if (sp && !sp.dataset.out) { sp.dataset.out = '1'; setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); }, 700); }
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (NAV_OF[r] || r)));
@@ -2341,7 +2377,7 @@ document.addEventListener('click', (e) => {
     case 'add-unsel': ui.add.sel = null; ui.add.notFound = ''; ui.add.g = null; return render();
     case 'add-qty': ui.add.g = Number(el.dataset.g); return render();
     case 'bk-source':
-      ui.bkSource = el.dataset.v; ui.bkLimit = 30; ui.bkCat = ''; return render();
+      ui.onlySuggested = false; ui.bkSource = el.dataset.v; ui.bkLimit = 30; ui.bkCat = ''; return render();
     case 'bk-star': {
       const fav = new Set(state.receitasFavoritas || []);
       if (fav.has(el.dataset.id)) fav.delete(el.dataset.id); else fav.add(el.dataset.id);
@@ -2352,6 +2388,12 @@ document.addEventListener('click', (e) => {
     case 'book-more': ui.bkLimit = (ui.bkLimit || 30) + 30; $('#bk-results').innerHTML = bookResults(); return;
     case 'book-clear':
       if (confirm('Remover apenas os arquivos importados? O livro incluído no app e suas receitas pessoais serão mantidos.')) { state.receitasLivros = []; resetBookView('all'); refreshFoods(); persist(); }
+      return;
+    case 'prep-suggest': resetBookView('book'); ui.onlySuggested=true; return render();
+    case 'prep-remove':
+      if(confirm('Remover os preparos importados deste navegador? Seu perfil, plano e favoritos serão mantidos.')) {
+        removerPreparos(); location.reload();
+      }
       return;
     case 'recipe-new': ui.recipeDraft = { nome: '', rendimento: 1, tempo: '', preparo: '', ingredientes: [] }; return render();
     case 'recipe-cancel': ui.recipeDraft = null; return render();
@@ -2403,6 +2445,22 @@ document.addEventListener('click', (e) => {
       const r = planDayCustom(state.plan, day).meals.find((m) => m.meal.id === el.dataset.meal);
       day.meals[el.dataset.meal] = { status: 'feita', eaten: r.total, opcao: r.option?.id, nome: r.option?.id === 'receita' ? r.option.nome : undefined };
       return persist();
+    }
+    case 'cz-filter':
+    case 'cz-reset': {
+      ui.czGroup = el.dataset.group || '';
+      if(act==='cz-reset') ui.czQ = $('[data-act=cz-q]').value = '';
+      document.querySelectorAll('[data-act=cz-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.group === ui.czGroup)));
+      $('#cz-results').innerHTML=kitchenResults();
+      $('#cz-out').hidden=Boolean(ui.czGroup || ui.czQ);
+      return;
+    }
+    case 'cz-copy': {
+      const text=materialList().filter(([id])=>state.utensilios[id]==='pendente').map(([,n])=>'- '+n).join('\n');
+      if(!text) return toast('Todos os itens já foram comprados.');
+      if(!navigator.clipboard?.writeText) return window.prompt('Copie a lista de utensílios',text);
+      navigator.clipboard.writeText(text).then(()=>toast('Lista de utensílios copiada'),()=>window.prompt('Copie a lista de utensílios',text));
+      return;
     }
     case 'guide': ui.guideOpen = ui.guideOpen === el.dataset.id ? null : el.dataset.id; return render();
     case 'shop-clear': state.compras.marcados = []; return persist();
@@ -2485,7 +2543,7 @@ document.addEventListener('click', (e) => {
       return;
     }
     case 'reset':
-      if (confirm('Apagar todos os dados deste aparelho? Baixe um backup antes, se quiser guardar.')) { state = reset(); refreshFoods(); persist(); }
+      if (confirm('Apagar todos os dados deste aparelho? Baixe um backup antes, se quiser guardar.')) { if(!isDemo()) removerPreparos(); state = reset(); refreshFoods(); persist(); if(!pessoal && ACERVO[0].preparo) location.reload(); }
       return;
   }
 });
@@ -2538,6 +2596,23 @@ document.addEventListener('change', (e) => {
     const o = findPlanMeal(el.dataset.meal).opcoes.find((x) => x.id === el.dataset.opt);
     o.nome = el.value.trim(); save(state); return;
   }
+  if (act === 'cz-add' || act === 'cz-done') {
+    const id=el.dataset.id;
+    if(!ITENS.some(([k])=>k===id)) return;
+    state.utensilios ||= {};
+    if(act==='cz-add') {
+      if(el.checked) state.utensilios[id]='pendente';
+      else delete state.utensilios[id];
+      el.closest('label').querySelector('em').textContent='';
+      document.querySelectorAll('.cz-num').forEach(n=>n.textContent=materialList().length);
+      toast(el.checked?'Adicionado em Compras':'Removido de Compras');
+    } else {
+      state.utensilios[id]=el.checked?'comprado':'pendente';
+      const items=materialList();
+      $('#cz-progress').textContent=items.filter(([k])=>state.utensilios[k]==='comprado').length+' de '+items.length+' comprados';
+    }
+    save(state); return;
+  }
   if (act === 'shop-toggle') {
     const id = el.dataset.id;
     state.compras.marcados = el.checked ? [...new Set([...state.compras.marcados, id])] : state.compras.marcados.filter((x) => x !== id);
@@ -2549,6 +2624,14 @@ document.addEventListener('change', (e) => {
   if (act === 'add-meal') { history.replaceState(null, '', '#adicionar/' + el.value); return; }
   if (act === 'bk-pordia') { state.prefs = { ...(state.prefs || {}), receitasPorDia: Number(el.value) }; save(state); toast(Number(el.value) ? 'Receitas no cardápio' : 'Receitas apenas como sugestões'); return; }
   if (act === 'bk-cat') { ui.bkCat = el.value; ui.bkLimit = 30; $('#bk-results').innerHTML = bookResults(); return; }
+  if (act === 'prep-load' && el.files?.[0]) {
+    const file=el.files[0]; el.value='';
+    if(file.size>2500000) return toast('Arquivo grande demais. Use Preparos-pessoais.json.');
+    return file.text().then(texto=>{
+      instalarPreparos(ACERVO,texto);
+      location.reload();
+    }).catch(err=>toast(err.message||'Falha ao abrir o arquivo.',5000));
+  }
   if (act === 'book-import' && el.files?.[0]) { const file = el.files[0]; el.value = ''; file.text().then(importBooks).catch(() => toast('Não foi possível abrir esse arquivo.')); return; }
   if (el.dataset.act === 'import' && el.files?.[0]) {
     el.files[0].text().then((t) => {
@@ -2573,6 +2656,11 @@ document.addEventListener('input', (e) => {
   if (el.dataset.act === 'food-search') { ui.foodQ = el.value; filterFoods(); }
   if (el.dataset.act === 'ed-q' && ui.ed) { ui.ed.q = el.value; ui.ed.online = null; $('#ed-results').innerHTML = editorResults(); }
   if (el.dataset.act === 'ed-g' && ui.ed) { const it = ui.ed.items[Number(el.dataset.i)]; if (it) it.g = num(el.value) || it.g; }
+  if (el.dataset.act === 'cz-q') {
+    ui.czQ=el.value;
+    $('#cz-results').innerHTML=kitchenResults();
+    $('#cz-out').hidden=Boolean(ui.czGroup || ui.czQ);
+  }
   if (el.dataset.act === 'bk-q') { ui.bkQ = el.value; ui.bkLimit = 30; $('#bk-results').innerHTML = bookResults(); }
   if (el.dataset.act === 'rp-q') { ui.rpQ = el.value; $('#rp-results').innerHTML = recipePickerResults(el.dataset.meal); }
   if (el.dataset.act === 'add-q') {
