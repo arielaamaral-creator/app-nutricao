@@ -454,7 +454,8 @@ export function recipeSuggestions(meal, total, dn = 0, excluded = [], n = 3, ski
     out.push({ food: f, porcoes, g, ...m, score });
   }
   out.sort((a, b) => a.score - b.score || a.food.id.localeCompare(b.food.id));
-  const top = out.slice(0, Math.max(n * 4, 12));
+  const seen = new Set();
+  const top = out.filter((x) => { const k = norm(x.food.nome); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, Math.max(n * 4, 12));
   if (!top.length) return [];
   const start = hash(dn * 13 + kind.length) % top.length;
   return Array.from({ length: Math.min(n, top.length) }, (_, i) => top[(start + i) % top.length]);
