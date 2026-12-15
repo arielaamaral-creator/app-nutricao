@@ -11,7 +11,7 @@ import { buildDemo } from './demo.js';
 import { loadFoods } from './snapshot.js';
 import { ACERVO, bookRecipes, importedRecipes, numeroFicha, allRecipes, recipeTotals, normalizeRecipe, recipeFoods, parseBookFile, searchBookRecipes, BOOK_CATEGORIES } from './recipes.js';
 import { coachMessages } from './coach.js';
-import { searchLocal, searchOFF, productOFF, findByBarcode, startScanner } from './lookup.js';
+import { searchLocal, searchOFF, productOFF, findByBarcode, startScanner, loadQR } from './lookup.js';
 import { lineChart } from './chart.js';
 import { mountBody3D, activeBody3D } from './body3d.js';
 import { howtoHtml } from './howto.js';
@@ -2276,14 +2276,61 @@ function renderSyncSettings() {
     <h2>Conectar ao Claude</h2>
     <p class="hint">Com o seu servidor na Cloudflare (grátis), você conversa com o nutri no próprio app do Claude e ele ajusta o cardápio aqui. O passo a passo está no arquivo <a href="https://github.com/arielaamaral-creator/app-nutricao/blob/main/servidor/README.md" target="_blank" rel="noopener">servidor/README.md</a>.</p>
     ${cfg ? `<p>Conectado a <strong>${esc(cfg.url.replace(/^https?:\/\//, ''))}</strong>.${st ? ` <small>${esc(st)}</small>` : ''}</p>
-      <div class="row"><button class="small" data-act="sync-now">Sincronizar agora</button><button class="link danger" data-act="sync-off">Desconectar</button></div>`
-    : `<form data-form="sync" class="stack">
+      <div class="row"><button class="small" data-act="sync-now">Sincronizar agora</button><button class="small" data-act="sync-qr">📱 Conectar outro aparelho</button><button class="link danger" data-act="sync-off">Desconectar</button></div>
+      ${ui.syncQr ? `<div class="sync-qr">
+        <p><b>No outro aparelho</b>, abra o app, toque em 👤 → Conexões → <b>📷 Ler QR code</b> e aponte para este código.</p>
+        <div class="sync-qr-img">${ui.syncQr}</div>
+        <div class="row"><button class="small" data-act="sync-link">Copiar link de conexão</button><button class="link" data-act="sync-qr-fechar">Fechar</button></div>
+        <p class="hint">O código leva a sua senha. Mostre só para os seus aparelhos e não mande para ninguém.</p>
+      </div>` : ''}`
+    : `<div class="sync-easy">
+        <p><b>Já conectou em outro aparelho?</b> Lá, toque em 📱 Conectar outro aparelho e leia o código aqui.</p>
+        <button class="primary" data-act="sync-scan">📷 Ler QR code</button>
+        ${ui.syncScan ? `<video id="sync-video" class="scan-video" muted playsinline></video><button class="link" data-act="sync-scan-fim">Cancelar</button>` : ''}
+        <form data-form="sync-link" class="add-item"><input name="link" placeholder="Ou cole o link de conexão" required autocomplete="off" aria-label="Link de conexão"><button>Conectar</button></form>
+      </div>
+      <p class="hint">Primeira vez? Use o endereço e a senha de sincronização do seu servidor:</p>
+      <form data-form="sync" class="stack">
         <label>Endereço do servidor <input name="url" type="url" placeholder="https://nutri.seu-nome.workers.dev" required></label>
         <label>Senha de sincronização <input name="token" type="password" autocomplete="off" required></label>
         <button class="primary">Conectar</button>
       </form>`}
   </section>`;
 }
+
+/** Link que leva endereço e senha para outro aparelho (fica depois do #, não vai para servidor nenhum). */
+function linkConexao(cfg) {
+  const b = btoa(unescape(encodeURIComponent(JSON.stringify({ u: cfg.url, t: cfg.token })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${location.origin}${location.pathname}#conectar=${b}`;
+}
+function lerConexao(texto) {
+  const m = String(texto || '').match(/conectar=([A-Za-z0-9_-]+)/);
+  if (!m) return null;
+  try {
+    const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))));
+    return /^https:\/\//.test(j.u) && j.t ? { url: j.u.replace(/\/+$/, ''), token: String(j.t) } : null;
+  } catch { return null; }
+}
+function conectarCom(cfg) {
+  setSyncConfig(cfg); ui.syncScan = false;
+  runSync(false).then(() => {
+    if (ui.syncStatus?.startsWith('Não')) { setSyncConfig(null); toast('Não conectou. Confira se o código é do seu app.'); } else toast('Conectado ao Claude ✓');
+    render();
+  });
+}
+let stopSyncScan = null;
+async function scanConexao() {
+  ui.syncScan = true; render();
+  try {
+    stopSyncScan = await startScanner($('#sync-video'), (txt) => {
+      stopSyncScan = null;
+      const cfg = lerConexao(txt);
+      if (navigator.vibrate) navigator.vibrate(80);
+      if (cfg) conectarCom(cfg); else { ui.syncScan = false; toast('Esse QR code não é de conexão do Nutri.'); render(); }
+    }, { qr: true });
+  } catch (e) { ui.syncScan = false; toast(e.message || 'Não deu para abrir a câmera.'); render(); }
+}
+function fimScanConexao() { if (stopSyncScan) { stopSyncScan(); stopSyncScan = null; } ui.syncScan = false; }
 
 let pushTimer = null;
 let syncing = false;
@@ -2830,6 +2877,11 @@ document.addEventListener('click', (e) => {
     case 'map-pdf': bodyMapPdf(); return;
     case 'theme': applyTheme(el.dataset.id); return render();
     case 'sync-now': runSync(false).then(render); return;
+    case 'sync-qr': loadQR().then((qrcode) => { const q = qrcode(0, 'L'); q.addData(linkConexao(syncConfig())); q.make(); ui.syncQr = q.createSvgTag({ cellSize: 6, margin: 4, scalable: true }); render(); }).catch((e) => toast(e.message)); return;
+    case 'sync-qr-fechar': ui.syncQr = null; return render();
+    case 'sync-link': navigator.clipboard?.writeText(linkConexao(syncConfig())).then(() => toast('Link copiado. Abra no outro aparelho.'), () => toast('Não deu para copiar.')); return;
+    case 'sync-scan': return scanConexao();
+    case 'sync-scan-fim': fimScanConexao(); return render();
     case 'sync-off':
       if (confirm('Desconectar deste servidor? Seus dados continuam neste aparelho.')) { setSyncConfig(null); ui.syncStatus = ''; render(); }
       return;
@@ -3239,6 +3291,11 @@ document.addEventListener('submit', (e) => {
     toast('Chave salva neste aparelho');
     return render();
   }
+  if (kind === 'sync-link') {
+    const cfg = lerConexao(new FormData(form).get('link'));
+    if (!cfg) { toast('Esse link não é de conexão do Nutri.'); return; }
+    conectarCom(cfg); return;
+  }
   if (kind === 'sync') {
     const fd = new FormData(form);
     setSyncConfig({ url: fd.get('url').trim().replace(/\/+$/, ''), token: fd.get('token').trim() });
@@ -3454,7 +3511,13 @@ handleStravaReturn().then((handled) => {
   else if (state.strava?.refreshToken && Date.now() - (state.strava.ultimaSync || 0) > 3600000) syncStrava(true);
 });
 
-window.addEventListener('hashchange', () => { endScan(); if (route() !== 'adicionar') ui.add = null; ui.recipeFor = null; ui.editing = null; ui.draft = null; ui.openSubs = null; ui.extraOpen = null; ui.outFor = null; render(); window.scrollTo(0, 0); });
+// Aberto por um link de conexão: conecta e limpa o endereço (a senha não fica na barra).
+if (location.hash.startsWith('#conectar=')) {
+  const cfg = lerConexao(location.hash);
+  history.replaceState(null, '', location.pathname + '#perfil/conexoes');
+  if (cfg) conectarCom(cfg);
+}
+window.addEventListener('hashchange', () => { endScan(); fimScanConexao(); if (route() !== 'adicionar') ui.add = null; ui.recipeFor = null; ui.editing = null; ui.draft = null; ui.openSubs = null; ui.extraOpen = null; ui.outFor = null; render(); window.scrollTo(0, 0); });
 render();
 
 document.querySelector('meta[name=theme-color]')?.setAttribute('content', (THEMES.find((t) => t.id === currentTheme()) || THEMES[0]).cor);

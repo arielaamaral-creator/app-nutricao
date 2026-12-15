@@ -92,7 +92,7 @@ function loadZXing() {
  * Liga a câmera traseira e chama onCode(código) uma vez. Devolve uma função para parar.
  * Usa o leitor nativo do navegador quando existe (Android/Chrome) e o ZXing nos outros.
  */
-export async function startScanner(video, onCode) {
+export async function startScanner(video, onCode, { qr = false } = {}) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador não libera a câmera. Abra o app pelo link https.');
   const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
   video.srcObject = stream;
@@ -104,7 +104,7 @@ export async function startScanner(video, onCode) {
 
   if ('BarcodeDetector' in window) {
     try {
-      const det = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] });
+      const det = new window.BarcodeDetector({ formats: qr ? ['qr_code'] : ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] });
       const tick = async () => {
         if (stopped) return;
         try {
@@ -120,7 +120,7 @@ export async function startScanner(video, onCode) {
 
   const ZXing = await loadZXing();
   const hints = new Map();
-  hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.CODE_128]);
+  hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, qr ? [ZXing.BarcodeFormat.QR_CODE] : [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.CODE_128]);
   const reader = new ZXing.MultiFormatReader();
   reader.setHints(hints);
   const canvas = document.createElement('canvas');
@@ -140,4 +140,18 @@ export async function startScanner(video, onCode) {
   };
   tick();
   return stop;
+}
+
+// ---------- QR code (conectar outro aparelho) ----------
+let qrLoading = null;
+export function loadQR() {
+  if (window.qrcode) return Promise.resolve(window.qrcode);
+  qrLoading ||= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'vendor/qrcode/qrcode.js';
+    s.onload = () => resolve(window.qrcode);
+    s.onerror = () => reject(new Error('Não deu para gerar o QR code.'));
+    document.head.appendChild(s);
+  });
+  return qrLoading;
 }

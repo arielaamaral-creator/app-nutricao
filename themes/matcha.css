@@ -1005,3 +1005,9 @@ button.fe-img { padding: 0; border: 0; background: none; width: 100%; display: b
 
 .plan-combo{margin:.5rem 0;padding:.5rem .75rem;border-radius:12px;background:rgba(120,90,200,.08);font-size:.9rem}
 .plan-combo p{margin:.2rem 0}
+
+.sync-qr,.sync-easy{margin-top:.75rem}
+.sync-qr-img{background:#fff;padding:.5rem;border-radius:12px;max-width:260px;margin:.5rem auto}
+.sync-qr-img svg{width:100%;height:auto;display:block}
+.sync-easy .add-item{margin-top:.5rem}
+#sync-video{width:100%;border-radius:12px;margin:.5rem 0;background:#000}
