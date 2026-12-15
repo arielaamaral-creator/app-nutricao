@@ -776,7 +776,7 @@ async function bodyMapPdf() {
         ${dob.length ? `<h2>Dobras (mm)</h2><table>${head}${regRows(dob)}</table>` : ''}
       </div>
     </div>
-    <p class="pr-foot">Gerado pelo app Nutri em ${dateBR(todayStr())}. A figura é ilustrativa.</p>`;
+    <p class="pr-foot">Gerado pelo app Nutri de Bolso em ${dateBR(todayStr())}. A figura é ilustrativa.</p>`;
   document.getElementById('print-report')?.remove();
   document.body.append(box);
   const done = () => { box.remove(); window.removeEventListener('afterprint', done); };
@@ -1582,7 +1582,7 @@ function renderWatchAuto() {
   const open = ui.watchHelp;
   return `<section class="card">
     <h2>Relógio automático (sem Strava)</h2>
-    <p class="hint">O Zepp manda seus treinos e passos para o Health Connect (Android) ou para o Saúde (iPhone). Um app gratuito, o Health Webhook, pega de lá e manda para o seu servidor, e o app Nutri recebe sozinho ao abrir.</p>
+    <p class="hint">O Zepp manda seus treinos e passos para o Health Connect (Android) ou para o Saúde (iPhone). Um app gratuito, o Health Webhook, pega de lá e manda para o seu servidor, e o Nutri de Bolso recebe sozinho ao abrir.</p>
     <button data-act="watch-help">${open ? 'Fechar o passo a passo' : 'Ver o passo a passo'}</button>
     ${open ? `<ol class="steps">
       <li>No <strong>Zepp</strong>: Perfil → Adicionar contas → <strong>Health Connect</strong> (Android) ou <strong>Apple Saúde</strong> (iPhone). Ative treinos, passos, calorias e frequência cardíaca.</li>
@@ -1978,7 +1978,7 @@ function render() {
   const sp = $('#splash');
   if (sp && !sp.dataset.out) { sp.dataset.out = '1'; setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); }, 700); }
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (NAV_OF[r] || r)));
-  const name = state.profile.nome && !isDemo() ? `Olá, ${esc(state.profile.nome)}` : 'Nutri';
+  const name = state.profile.nome && !isDemo() ? `Olá, ${esc(state.profile.nome)}` : 'Nutri de Bolso';
   $('#hello').innerHTML = name;
   $('#demo-bar').hidden = !isDemo();
   const b3 = document.getElementById('body3d');
