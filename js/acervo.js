@@ -1,4 +1,4 @@
-// Livro pessoal incluído no app. A ordem corresponde ao número das fichas no PDF.
+// Livro pessoal incluído no app. A ordem corresponde ao número das fichas.
 export default [
   {"id":"l_0f771542","nome":"Abacate e Ovos","livro":"Meu livro de receitas","pagina":14,"categoria":"cafe","ingredientesTexto":["2 ovos","50g de abacate — ou 2 colheres de sopa cheias","2 fatias de pão de forma — ou 50g","Sal a gosto","Pimenta do reino a gosto"],"macros":{"kcal":344,"p":17,"c":33,"f":16},"estimado":false,"rendimento":"1 porção","porcao":"cerca de 190g"},
   {"id":"l_ana5012","nome":"Abacate e Ovos","livro":"Meu livro de receitas","pagina":14,"categoria":"cafe","ingredientesTexto":["2 ovos","50g de abacate (ou 2 colheres de sopa cheias)","2 fatias de pão de forma (ou 50g)","Sal a gosto","Pimenta do reino a gosto"],"macros":{"kcal":344,"p":17.0,"c":44.9,"f":10.7},"estimado":true,"rendimento":"","porcao":"porção"},

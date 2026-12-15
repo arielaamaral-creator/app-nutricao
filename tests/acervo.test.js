@@ -66,9 +66,10 @@ test('preferências antigas se aplicam ao livro ao carregar, sem alterar exclus�
   assert.equal(JSON.stringify(state),before);
 });
 
-test('o cache do app contém os módulos, o estilo do acervo e o PDF', () => {
+test('o cache do app contém os módulos e o estilo do acervo, sem o PDF', () => {
   const sw=readFileSync(new URL('../sw.js', import.meta.url),'utf8');
   const paths=[...sw.match(/const ASSETS = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]);
-  for(const name of ['js/acervo.js','acervo.css','Meu-livro-de-receitas.pdf']) assert.ok(paths.includes(name));
+  for(const name of ['js/acervo.js','acervo.css']) assert.ok(paths.includes(name));
+  assert.ok(!paths.some((p)=>p.endsWith('.pdf')));
   for(const name of paths) assert.ok(existsSync(new URL('../'+name,import.meta.url)),name);
 });

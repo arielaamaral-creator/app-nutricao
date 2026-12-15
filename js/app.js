@@ -150,7 +150,8 @@ function nutriPanel(plan, targets, own) {
   };
   const M = [['f', 'Gordura', 'nd-f'], ['c', 'Carbo', 'nd-c'], ['p', 'Proteína', 'nd-p']];
   const mode = ui.ndMode || 'g';
-  const dots = (p) => { const n = Math.round(p); return Array.from({ length: 100 }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join(''); };
+  // Enche de baixo para cima: a última fileira primeiro, da esquerda para a direita.
+  const dots = (p) => { const n = Math.round(p); return Array.from({ length: 100 }, (_, i) => `<i class="${(9 - Math.floor(i / 10)) * 10 + (i % 10) < n ? 'on' : ''}"></i>`).join(''); };
   return `<section class="card nd-kcal">
       <div><small>Calorias</small><div class="nd-big"><b>${fmt(restK)}</b> kcal restantes</div>
       <small>${fmt(c.kcal)} de ${fmt(targets.kcal)} kcal · ${done} de ${meals.length} refeições</small></div>
@@ -440,14 +441,7 @@ function mealSheet(id) {
   const list = v.items.length
     ? `<ul class="ms-items">${v.items.map((it) => v.own ? `<li><div class="ms-item"><span><b>${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))}</small></span></div></li>` : renderItem(meal, it)).join('')}</ul>`
     : `<p class="muted">Opção sem alimentos. Edite em <a href="#plano">Meu plano</a>.</p>`;
-  const fichas = v.items.map((it) => it.food?.livro && numeroFicha(it.food.id.slice(2))).filter(Boolean).map((n) => {
-    const rec = ACERVO[n - 1];
-    return `<details class="bk-meal"><summary>Ver ingredientes · ${esc(rec.nome)}</summary>
-      <ul>${rec.ingredientesTexto.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
-      <p class="hint">Quantidades da ficha original. A porção do cardápio pode variar.</p>
-      <a href="${bookPDF}#page=${rec.pagina}" target="_blank" rel="noopener">Ficha ${n} no PDF ↗</a>
-    </details>`;
-  }).join('');
+  const fichas = v.items.filter((it) => it.food?.receita).map((it) => mealRecipeDetails(it.food)).join('');
   let sugs = '';
   if (v.own) {
     const planOpt = chosenOption(meal, { ...getDay(viewDate), receitas: {} });
@@ -1537,7 +1531,30 @@ function ownRecipeCard(r) {
   </section>`;
 }
 
-const bookPDF = 'Meu-livro-de-receitas.pdf';
+// Receita escolhida numa refeição: ingredientes e, quando a receita tem, o passo a passo.
+function mealRecipeDetails(food) {
+  const id = food.id.slice(2);
+  const own = allRecipes(state.receitas || []).find((r) => r.id === id);
+  if (own) {
+    const n = own.rendimento || 1;
+    return `<details class="bk-meal" open><summary>Receita · ${esc(own.nome)}</summary>
+      <h4>Ingredientes (receita inteira, rende ${n} porç${n > 1 ? 'ões' : 'ão'})</h4>
+      <ul>${own.ingredientes.map((i) => { const f = FOODS.find((x) => x.id === i.foodId); return `<li>${esc(f?.nome || '?')}: ${f ? esc(portionLabel(f, i.g)) : i.g + ' g'}</li>`; }).join('')}</ul>
+      ${own.preparo ? `<h4>Passo a passo</h4><ol class="passos">${passos(own.preparo)}</ol>` : '<p class="hint">Esta receita ainda não tem passo a passo. Você pode escrever em Plano → Receitas → Editar.</p>'}
+    </details>`;
+  }
+  const rec = bookRecipes(state).find((r) => r.id === id) || ACERVO.find((r) => r.id === id);
+  if (!rec) return '';
+  return `<details class="bk-meal" open><summary>Receita · ${esc(rec.nome)}</summary>
+    <h4>Ingredientes</h4>
+    <ul>${(rec.ingredientesTexto || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    <p class="hint">Quantidades da ficha original. A porção do cardápio pode variar.</p>
+    ${rec.preparo ? `<h4>Passo a passo</h4><ol class="passos">${passos(rec.preparo)}</ol>`
+      : rec.link ? `<p><a href="${esc(rec.link)}" target="_blank" rel="noopener">Abrir o passo a passo</a></p>`
+      : rec.pagina ? `<p class="hint">Passo a passo: ${esc(rec.livro)}, página ${rec.pagina}.</p>` : ''}
+  </details>`;
+}
+const passos = (t) => (Array.isArray(t) ? t : String(t).split(/\n+/)).map((x) => String(x).replace(/^\s*\d+[.)-]\s*/, '').trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('');
 
 function bookCard(r) {
   const m = r.macros;
@@ -1560,7 +1577,8 @@ function bookCard(r) {
       ${state.excluded.includes('r_' + r.id) ? '<p class="hint">Fora das sugestões pelas suas preferências. Confira os ingredientes.</p>' : ''}
       <h4>Ingredientes e notas</h4>
       <ul>${r.ingredientesTexto.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
-      ${numero ? `<p class="hint"><a href="${bookPDF}#page=${r.pagina}" target="_blank" rel="noopener">Ver ficha no PDF · página ${r.pagina} ↗</a></p>`
+      ${r.preparo ? `<h4>Passo a passo</h4><ol class="passos">${passos(r.preparo)}</ol>` : ''}
+      ${r.preparo ? '' : numero ? `<p class="hint">${esc(r.livro)} · página ${r.pagina}</p>`
         : r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir o preparo</a></p>` : r.pagina ? `<p class="hint">${esc(r.livro)} · página ${r.pagina}</p>` : ''}
     </div>` : ''}
   </section>`;
@@ -1630,7 +1648,6 @@ function renderRecipes() {
       <div class="bk-book">
         <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6q7-3 13 1 6-4 13-1v20q-7-3-13 1-6-4-13-1ZM16 7v20M7 11l5 1m-5 4 5 1m8-5 5-1m-5 6 5-1"/></svg>
         <div><strong>Meu livro de receitas</strong><small>${fmt(ACERVO.length)} fichas · ${Object.keys(BOOK_CATEGORIES).length} categorias</small></div>
-        <a href="${bookPDF}" target="_blank" rel="noopener" aria-label="Abrir livro em PDF">PDF ↗</a>
       </div>
       <input type="search" placeholder="Buscar por nome ou ingrediente" aria-label="Buscar por nome ou ingrediente" data-act="bk-q" value="${esc(ui.bkQ || '')}">
       <div class="bk-filters" role="group" aria-label="Origem das receitas">${filters.map(([k,l]) => `<button data-act="bk-source" data-v="${k}" aria-pressed="${(ui.bkSource || 'all') === k}">${l}</button>`).join('')}</div>

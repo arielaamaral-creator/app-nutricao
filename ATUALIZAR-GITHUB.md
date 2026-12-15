@@ -2,7 +2,7 @@
 
 ## Antes de enviar
 
-O projeto contém o livro completo em `js/acervo.js` e `Meu-livro-de-receitas.pdf`. Se o repositório ou site for público, outras pessoas poderão obter as receitas. Para uso exclusivamente pessoal, utilize a cópia HTML local ou mantenha o acesso ao repositório e à hospedagem restrito. Um repositório privado, por si só, não garante a privacidade do site publicado.
+O projeto contém o livro completo em `js/acervo.js` (o PDF foi retirado). Se o repositório ou site for público, outras pessoas poderão obter as receitas. Para uso exclusivamente pessoal, utilize a cópia HTML local ou mantenha o acesso ao repositório e à hospedagem restrito. Um repositório privado, por si só, não garante a privacidade do site publicado.
 
 O pacote contém o código completo do projeto enviado. A versão Android continua apontando para o endereço configurado em `android-app/capacitor.config.json`. Atualizar outro endereço não muda o conteúdo que esse aplicativo abre.
 
