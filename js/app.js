@@ -966,14 +966,13 @@ function renderTreino() {
       <div><strong>${isToday ? 'Hoje' : new Date(viewDate + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' })}</strong><small>${dateBR(viewDate)}</small></div>
       <button class="icon" data-act="day-next" aria-label="Próximo dia">›</button>
     </div>
-    <div class="tiles three">
-      <div class="tile"><small>Dias treinados (7 dias)</small><strong>${wDias}</strong></div>
-      <div class="tile"><small>Minutos (7 dias)</small><strong>${fmt(wAct.reduce((s, a) => s + (a.minutos || 0), 0))}</strong></div>
-      <div class="tile"><small>kcal gastas (7 dias)</small><strong>${fmt(wAct.reduce((s, a) => s + (a.kcal || 0), 0))}</strong></div>
-    </div>
+    <section class="card"><h3>Últimos 7 dias</h3><div class="tiles three">
+      <div class="tile"><small>Dias treinados</small><strong>${wDias}</strong></div>
+      <div class="tile"><small>Minutos</small><strong>${fmt(wAct.reduce((s, a) => s + (a.minutos || 0), 0))}</strong></div>
+      <div class="tile"><small>kcal gastas</small><strong>${fmt(wAct.reduce((s, a) => s + (a.kcal || 0), 0))}</strong></div>
+    </div></section>
     ${renderActivity(getDay(viewDate))}
-    ${days.length ? `<section class="card"><h2>Últimos treinos</h2><ul class="history">${days.flatMap((d) => state.days[d].atividades.map((a) => `<li><span>${dateBR(d)}</span><span>${esc(a.nome)}</span><span>${fmt(a.minutos || 0)} min · ${fmt(a.kcal || 0)} kcal</span></li>`)).join('')}</ul></section>` : ''}
-    <p class="hint center">Relógio e Strava: <a href="#perfil/conexoes">Perfil → Conexões</a>.</p>`;
+    ${days.length ? `<section class="card"><h2>Últimos treinos</h2><ul class="history">${days.flatMap((d) => state.days[d].atividades.map((a) => `<li><span>${dateBR(d)}</span><span>${esc(a.nome)}</span><span>${fmt(a.minutos || 0)} min · ${fmt(a.kcal || 0)} kcal</span></li>`)).join('')}</ul></section>` : ''}`;
 }
 
 // ---------- Alimentos ----------
