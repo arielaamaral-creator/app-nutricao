@@ -1153,6 +1153,15 @@ function renderGuide() {
         : `<ul class="tips">${b.dicas.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`}`).join('')}</div>` : ''}
     </section>`; }).join('')}
     <section class="card">
+      <h2>Dos seus livros</h2>
+      ${(state.dicasLivros || []).length ? '<p class="hint">Dicas dos e-books que você comprou. Ficam só nos seus dados.</p>' : '<p class="hint">Importe o arquivo particular "preparo-e-dicas.json" para ver aqui as dicas dos seus e-books e o passo a passo das receitas.</p>'}
+      <label class="button${(state.dicasLivros || []).length ? '' : ' primary'}">${(state.dicasLivros || []).length ? 'Atualizar arquivo' : 'Importar passo a passo e dicas'}<input type="file" accept="application/json,.json" data-act="book-import" hidden></label>
+    </section>
+    ${(state.dicasLivros || []).map((g) => { const open = ui.guideOpen === 'L' + g.id; return `<section class="card guide ${open ? 'open' : ''}">
+      <button class="guide-head" data-act="guide" data-id="L${esc(g.id)}"><span>📘</span><strong>${esc(g.titulo)}<small class="block muted">${esc(g.livro)}</small></strong><span class="chev">${open ? '▾' : '▸'}</span></button>
+      ${open ? `<div class="aprender">${g.secoes.map((x) => `${x.t ? `<h4>${esc(x.t)}</h4>` : ''}<ul class="tips">${x.itens.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`).join('')}</div>` : ''}
+    </section>`; }).join('')}
+    <section class="card">
       <h2>Vou comer fora</h2>
       <p class="hint">Sem culpa: dá para fazer boas escolhas em qualquer lugar. Toque na situação. Depois, lance o que comeu em "Fora do plano" ou marque a refeição como trocada.</p>
     </section>
@@ -1561,7 +1570,7 @@ function mealRecipeDetails(food) {
     <h4>Ingredientes</h4>
     <ul>${(rec.ingredientesTexto || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
     <p class="hint">Quantidades da ficha original. A porção do cardápio pode variar.</p>
-    ${rec.preparo ? `<h4>Passo a passo</h4><ol class="passos">${passos(rec.preparo)}</ol>`
+    ${prepOf(rec) ? `<h4>Passo a passo</h4><ol class="passos">${passos(prepOf(rec))}</ol>`
       : rec.link ? `<p><a href="${esc(rec.link)}" target="_blank" rel="noopener">Abrir o passo a passo</a></p>`
       : rec.pagina ? `<p class="hint">Passo a passo: ${esc(rec.livro)}, página ${rec.pagina}.</p>` : ''}
   </details>`;
@@ -1589,8 +1598,8 @@ function bookCard(r) {
       ${state.excluded.includes('r_' + r.id) ? '<p class="hint">Fora das sugestões pelas suas preferências. Confira os ingredientes.</p>' : ''}
       <h4>Ingredientes e notas</h4>
       <ul>${r.ingredientesTexto.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
-      ${r.preparo ? `<h4>Passo a passo</h4><ol class="passos">${passos(r.preparo)}</ol>` : ''}
-      ${r.preparo ? '' : numero ? `<p class="hint">${esc(r.livro)} · página ${r.pagina}</p>`
+      ${prepOf(r) ? `<h4>Passo a passo</h4><ol class="passos">${passos(prepOf(r))}</ol>` : ''}
+      ${prepOf(r) ? '' : numero ? `<p class="hint">${esc(r.livro)} · página ${r.pagina}</p>`
         : r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir o preparo</a></p>` : r.pagina ? `<p class="hint">${esc(r.livro)} · página ${r.pagina}</p>` : ''}
     </div>` : ''}
   </section>`;
@@ -1636,7 +1645,26 @@ function resetBookView(source) {
   Object.assign(ui, { bkSource: source, bkQ: '', bkCat: '', bkLimit: 30, bookOpen: null, recipeOpen: null });
 }
 
+// Arquivo particular com passo a passo e dicas dos livros (fica só nos seus dados, não no código).
+function importPreparo(d) {
+  const preparos = d && typeof d.preparos === 'object' ? d.preparos : null;
+  const dicas = Array.isArray(d?.dicas) ? d.dicas : [];
+  if (!preparos && !dicas.length) return false;
+  const clean = {};
+  for (const [id, v] of Object.entries(preparos || {})) {
+    const st = (Array.isArray(v) ? v : [v]).map((x) => String(x).slice(0, 2000)).filter(Boolean).slice(0, 40);
+    if (st.length) clean[String(id).slice(0, 40)] = st;
+  }
+  state.preparos = { ...(state.preparos || {}), ...clean };
+  if (dicas.length) state.dicasLivros = dicas.slice(0, 50).map((g) => ({ id: String(g.id || uid()), titulo: String(g.titulo || 'Dicas'), livro: String(g.livro || ''), secoes: (g.secoes || []).map((x) => ({ t: String(x.t || ''), itens: (x.itens || []).map(String) })) }));
+  persist();
+  toast(`Passo a passo de ${fmt(Object.keys(clean).length)} receitas${dicas.length ? ` e ${dicas.length} guias de dicas` : ''} importados`);
+  return true;
+}
+const prepOf = (r) => r?.preparo || state.preparos?.[r?.id] || null;
+
 function importBooks(text) {
+  try { const d = JSON.parse(text); if (d?.tipo === 'preparo-e-dicas') { importPreparo(d); return; } } catch {}
   const r = parseBookFile(text);
   if (r.erro) { toast(r.erro); return; }
   const incoming = importedRecipes({ receitasLivros: r.receitas });

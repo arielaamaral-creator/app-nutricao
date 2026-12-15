@@ -1,5 +1,5 @@
 // Guarda os arquivos do app para abrir sem internet. Mude a versão a cada atualização.
-const CACHE = 'nutri-v39';
+const CACHE = 'nutri-v40';
 const ASSETS = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'logo.png', 'favicon.png',
   'js/app.js', 'js/acervo.js', 'acervo.css', 'js/calc.js', 'js/menu.js', 'js/foods.js', 'js/store.js', 'js/chart.js', 'js/plan.js', 'js/extras.js', 'js/shopping.js', 'js/progress.js', 'js/demo.js', 'js/coach.js', 'js/recipes.js', 'js/lookup.js', 'js/activity.js', 'js/chatcoach.js', 'js/chatapi.js', 'js/ops.js', 'js/snapshot.js', 'js/sync.js', 'js/bodymap.js', 'js/body3d.js', 'js/howto.js', 'js/planimport.js', 'js/questionario.js', 'js/health.js', 'js/lembretes.js', 'js/healthconnect.js', 'js/aprender.js', 'themes/amora.css', 'themes/matcha.css', 'themes/mare.css', 'themes/pitaya.css', 'vendor/zxing/zxing.min.js', 'vendor/anthropic/anthropic.js'];
 

@@ -4,3 +4,4 @@ receitas-livros*.json
 android-app/node_modules/
 android-app/android/
 android-app/*.keystore
+preparo-e-dicas*.json
