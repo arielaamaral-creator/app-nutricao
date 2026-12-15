@@ -17,6 +17,14 @@ const SPOTS = {
   coxa: { n: 4, y: 71, x: () => 9, z: 4 },
   pescoco: { n: -1, y: 150, x: () => 0, z: 5 },
   panturrilha: { n: -1, y: 38, x: () => -8, z: 3 },
+  // Dobras cutâneas (z negativo = costas: aparecem ao girar).
+  d_peitoral: { n: -1, y: 128, x: () => -8, z: 9 },
+  d_axilar: { n: -1, y: 117, x: (m) => (m ? 16 : 15), z: 0 },
+  d_triceps: { n: -1, y: 118, x: (m) => (m ? 21 : 20), z: -3 },
+  d_subescapular: { n: -1, y: 124, x: () => 7, z: -8 },
+  d_abdominal: { n: -1, y: 104, x: () => 4, z: 9 },
+  d_suprailiaca: { n: -1, y: 100, x: () => -13, z: 3 },
+  d_coxa: { n: -1, y: 72, x: () => -9, z: 5 },
 };
 const CENTER = [122, 130, 111, 93, 71];
 const SPREAD = [10, 8, 8, 9, 10];
@@ -52,12 +60,13 @@ let active = null; // instância visível (só uma por vez)
  * Monta o boneco dentro de `root`.
  * regions: [{ key, nome, antes, agora, delta, tom }] (antes pode ser null quando não há avaliação anterior).
  */
-export function mountBody3D(root, { sexo = 'F', regions = [], refLabel = '', curLabel = '' }) {
+export function mountBody3D(root, { sexo = 'F', regions = [], shape = null, unit = 'cm', refLabel = '', curLabel = '' }) {
   if (active) active.stop();
   const male = sexo === 'M';
   const list = regions.filter((r) => r.agora != null && SPOTS[r.key]);
   const hasRef = list.some((r) => r.antes != null);
-  let sel = Math.max(0, list.findIndex((r) => r.key === 'cintura'));
+  const shapeList = (shape || regions).filter((r) => r.agora != null && SPOTS[r.key]);
+  let sel = Math.max(0, list.findIndex((r) => r.key === 'cintura' || r.key === 'd_abdominal'));
   let angle = 0, spin = false, drag = null, last = 0, w = 1, obj = null, gpu = null, alive = true;
 
   root.innerHTML = `
@@ -71,7 +80,7 @@ export function mountBody3D(root, { sexo = 'F', regions = [], refLabel = '', cur
     ${hasRef ? `<div class="b3-mix"><span>${esc(refLabel || 'Antes')}</span><input type="range" min="0" max="100" value="100" aria-label="Transição entre as avaliações"><span>${esc(curLabel || 'Agora')}</span></div>` : ''}
     <div class="b3-table" role="table">
       <div class="b3-row b3-head" role="row"><span>Medida</span><span>${hasRef ? esc(refLabel || 'Antes') : ''}</span><span>${esc(curLabel || 'Atual')}</span><span>${hasRef ? 'Variação' : ''}</span></div>
-      ${list.map((r, i) => `<button type="button" class="b3-row" role="row" data-i="${i}"><span>${esc(r.nome)}</span><span>${r.antes != null ? fmt(r.antes) : (hasRef ? '–' : '')}</span><span><strong>${fmt(r.agora)}</strong></span><span class="b3-d ${r.tom || ''}">${r.delta != null ? `${sign(r.delta)}${fmt(Math.abs(r.delta))} cm` : ''}</span></button>`).join('')}
+      ${list.map((r, i) => `<button type="button" class="b3-row" role="row" data-i="${i}"><span>${esc(r.nome)}</span><span>${r.antes != null ? fmt(r.antes) : (hasRef ? '–' : '')}</span><span><strong>${fmt(r.agora)}</strong></span><span class="b3-d ${r.tom || ''}">${r.delta != null ? `${sign(r.delta)}${fmt(Math.abs(r.delta))} ${unit}` : ''}</span></button>`).join('')}
     </div>`;
 
   const c = root.querySelector('canvas');
@@ -89,7 +98,7 @@ export function mountBody3D(root, { sexo = 'F', regions = [], refLabel = '', cur
   const PICK = [['braco', 'bracoContraido'], ['torax'], ['cintura', 'abdomen'], ['quadril'], ['coxa']];
   function factors() {
     return PICK.map((keys, n) => {
-      const r = keys.map((k) => list.find((x) => x.key === k)).find(Boolean);
+      const r = keys.map((k) => shapeList.find((x) => x.key === k)).find(Boolean);
       if (!r) return 1;
       const val = r.antes != null ? r.antes + (r.agora - r.antes) * w : r.agora;
       return val > 0 ? Math.max(0.72, Math.min(1.32, val / REF[n])) : 1;
@@ -119,7 +128,7 @@ export function mountBody3D(root, { sexo = 'F', regions = [], refLabel = '', cur
     root.querySelectorAll('.b3-row[data-i]').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === sel));
     if (!r) { tag.innerHTML = ''; return; }
     const val = r.antes != null ? r.antes + (r.agora - r.antes) * w : r.agora;
-    tag.innerHTML = `${esc(r.nome)}<br><strong>${fmt(val)} cm</strong>${r.delta != null ? `<br>${sign(r.delta)}${fmt(Math.abs(r.delta))} cm` : ''}`;
+    tag.innerHTML = `${esc(r.nome)}<br><strong>${fmt(val)} ${unit}</strong>${r.delta != null ? `<br>${sign(r.delta)}${fmt(Math.abs(r.delta))} ${unit}` : ''}`;
   }
 
   function initRenderer() {
@@ -213,38 +222,76 @@ export function mountBody3D(root, { sexo = 'F', regions = [], refLabel = '', cur
     mark(W, H, K, A, S);
   }
 
-  // Marcadores: um ponto por medida, com a variação ao lado; o selecionado fica maior.
+  // Marcadores: um ponto por medida e uma linha de indicação até o rótulo na lateral
+  // (nome, medida e variação). O selecionado fica maior.
   function mark(W, H, K, A, S) {
     if (!marks.checked) return;
     const m = male ? 1 : 0;
     const r0 = (W / c.clientWidth) * 4.2;
+    const fs = Math.round(r0 * 2.5);
+    const items = [];
     list.forEach((r, i) => {
       const s = SPOTS[r.key];
       const X = s.x(m), Z = s.z;
       const x = W / 2 + K * (X * A + Z * S), y = H / 2 + (88 - s.y) * K;
       const front = Z * A - X * S > -3;
-      const isSel = i === sel;
-      if (!front && !isSel) return;
+      if (!front && i !== sel) return;
+      items.push({ r, i, x, y, front, side: x < W / 2 ? -1 : 1, ly: y });
+    });
+    // Empilha os rótulos de cada lado sem sobrepor.
+    const gap = fs * 2.55;
+    for (const side of [-1, 1]) {
+      const col = items.filter((it) => it.side === side).sort((p, q) => p.y - q.y);
+      for (let k = 1; k < col.length; k++) if (col[k].ly - col[k - 1].ly < gap) col[k].ly = col[k - 1].ly + gap;
+      const over = col.length ? col[col.length - 1].ly - (H - fs * 2) : 0;
+      if (over > 0) col.forEach((it) => { it.ly -= over; });
+      for (let k = col.length - 2; k >= 0; k--) if (col[k + 1].ly - col[k].ly < gap) col[k].ly = col[k + 1].ly - gap;
+    }
+    const pad = fs * 0.5;
+    for (const it of items) {
+      const { r, x, y, side, ly } = it;
+      const isSel = it.i === sel;
+      const tone = isSel ? COL.mark : (COL[r.tom] || COL.neutro);
       g.save();
-      g.globalAlpha = front ? 1 : 0.45;
+      g.globalAlpha = it.front ? 1 : 0.5;
+      // rótulo
+      const name = r.nome.replace(' relaxado', '').replace(' média', '');
+      const val = `${fmt(r.agora)} ${unit}`;
+      const dl = r.delta != null ? `${sign(r.delta)}${fmt(Math.abs(r.delta))}` : '';
+      g.font = `600 ${fs}px system-ui, sans-serif`;
+      const w1 = g.measureText(name).width;
+      g.font = `700 ${fs}px system-ui, sans-serif`;
+      const w2 = g.measureText(val + (dl ? '  ' + dl : '')).width;
+      const bw = Math.max(w1, w2) + fs * 0.8, bh = fs * 2.3;
+      const bx = side < 0 ? pad : W - pad - bw, by = ly - bh / 2;
+      const ex = side < 0 ? bx + bw : bx;
+      // linha de indicação: do ponto até a borda do rótulo, com um cotovelo
+      const elbow = x + side * Math.max(fs * 0.8, Math.abs(ex - x) * 0.35) * 1;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(side < 0 ? Math.max(elbow, ex + fs * 0.6) : Math.min(elbow, ex - fs * 0.6), ly); g.lineTo(ex, ly);
+      g.strokeStyle = isSel ? tone : 'rgba(255,255,255,.55)'; g.lineWidth = r0 * (isSel ? 0.42 : 0.28); g.stroke();
+      g.fillStyle = isSel ? 'rgba(20,18,26,.82)' : 'rgba(20,18,26,.6)';
+      if (g.roundRect) { g.beginPath(); g.roundRect(bx, by, bw, bh, fs * 0.45); g.fill(); } else g.fillRect(bx, by, bw, bh);
+      if (isSel) { g.strokeStyle = tone; g.lineWidth = r0 * 0.3; if (g.roundRect) { g.beginPath(); g.roundRect(bx, by, bw, bh, fs * 0.45); g.stroke(); } }
+      g.textAlign = side < 0 ? 'left' : 'right';
+      const tx = side < 0 ? bx + fs * 0.4 : bx + bw - fs * 0.4;
+      g.font = `500 ${Math.round(fs * 0.9)}px system-ui, sans-serif`; g.fillStyle = '#e9e2ee';
+      g.fillText(name, tx, by + fs * 1.0);
+      g.font = `700 ${fs}px system-ui, sans-serif`;
+      const dcol = r.tom === 'bom' ? '#bff0dc' : r.tom === 'atencao' ? '#ffd9a8' : '#f1ecf6';
+      if (side < 0) {
+        g.fillStyle = '#fff'; g.fillText(val, tx, by + fs * 2.0);
+        if (dl) { g.fillStyle = dcol; g.fillText(dl, tx + g.measureText(val + '  ').width, by + fs * 2.0); }
+      } else {
+        if (dl) { g.fillStyle = dcol; g.fillText(dl, tx, by + fs * 2.0); }
+        g.fillStyle = '#fff'; g.fillText(val, tx - (dl ? g.measureText(dl + '  ').width : 0), by + fs * 2.0);
+      }
+      // ponto
       const rad = isSel ? r0 : r0 * 0.62;
       g.beginPath(); g.arc(x, y, rad, 0, 7);
-      g.fillStyle = isSel ? COL.mark : (COL[r.tom] || COL.neutro);
-      g.shadowColor = g.fillStyle; g.shadowBlur = isSel ? 14 : 6; g.fill();
+      g.fillStyle = tone; g.shadowColor = tone; g.shadowBlur = isSel ? 14 : 6; g.fill();
       g.shadowBlur = 0; g.strokeStyle = 'white'; g.lineWidth = rad * 0.36; g.stroke();
-      if (r.delta != null || isSel) {
-        const txt = r.delta != null ? `${sign(r.delta)}${fmt(Math.abs(r.delta))}` : fmt(r.agora);
-        const fs = Math.round(r0 * 2.6);
-        g.font = `600 ${fs}px system-ui, sans-serif`;
-        const right = x < W / 2 ? -1 : 1;
-        const tw = g.measureText(txt).width, px = x + right * (rad + r0 * 1.2) - (right < 0 ? tw + fs * 0.6 : 0), py = y - fs * 0.7;
-        g.fillStyle = 'rgba(20,18,26,.62)';
-        if (g.roundRect) { g.beginPath(); g.roundRect(px, py, tw + fs * 0.6, fs * 1.4, fs * 0.4); g.fill(); } else g.fillRect(px, py, tw + fs * 0.6, fs * 1.4);
-        g.fillStyle = r.tom === 'bom' ? '#bff0dc' : r.tom === 'atencao' ? '#ffd9a8' : '#f1ecf6';
-        g.fillText(txt, px + fs * 0.3, py + fs * 1.05);
-      }
       g.restore();
-    });
+    }
   }
 
   function resize() {

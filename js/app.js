@@ -12,7 +12,7 @@ import { coachMessages } from './coach.js';
 import { searchLocal, searchOFF, productOFF, findByBarcode, startScanner } from './lookup.js';
 import { lineChart } from './chart.js';
 import { mountBody3D, activeBody3D } from './body3d.js';
-import { compareRegions, bodySvg, compositionDelta } from './bodymap.js';
+import { compareRegions, compositionDelta } from './bodymap.js';
 import { buildContext, summarizeDay, applyProposal, bridgePrompt, parseBridge } from './chatcoach.js';
 import { sendChat, errorText } from './chatapi.js';
 import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
@@ -506,9 +506,12 @@ function renderBodyMap() {
     const cls = d == null || Math.abs(d) < 0.05 ? '' : (d < 0) === goodDown ? 'good' : 'bad';
     return `<div class="tile"><small>${label}</small><strong>${val == null ? '–' : `${fmt(val, dec)} ${unit}`}</strong>${d != null ? `<small class="delta ${cls}">${d > 0 ? '+' : d < 0 ? '−' : '±'}${fmt(Math.abs(d), dec)} ${unit}</small>` : ''}</div>`;
   };
-  ui.body3d = mode === 'circ' && regions.length ? {
+  const to3d = (rs, pre = '') => rs.map((r) => ({ key: pre + r.key, nome: r.nome, agora: r.valor, antes: r.delta != null ? Math.round((r.valor - r.delta) * 10) / 10 : null, delta: r.delta, tom: r.tom }));
+  ui.body3d = regions.length ? {
     sexo: state.profile.sexo === 'M' ? 'M' : 'F',
-    regions: regions.map((r) => ({ key: r.key, nome: r.nome, agora: r.valor, antes: r.delta != null ? Math.round((r.valor - r.delta) * 10) / 10 : null, delta: r.delta, tom: r.tom })),
+    regions: to3d(regions, mode === 'dobras' ? 'd_' : ''),
+    shape: mode === 'dobras' ? to3d(compareRegions(ref, cur, 'circ')) : null,
+    unit: mode === 'dobras' ? 'mm' : 'cm',
     refLabel: ref ? dateBR(ref.data) : '', curLabel: dateBR(cur.data),
   } : null;
   const refSel = ui.mapRef && ui.mapRef !== 'anterior' && ui.mapRef !== 'primeira' ? ui.mapRef : (ref?.id || '');
@@ -531,9 +534,9 @@ function renderBodyMap() {
       <button class="${mode === 'circ' ? 'on' : ''}" data-act="map-mode" data-v="circ">Medidas (cm)</button>
       <button class="${mode === 'dobras' ? 'on' : ''}" data-act="map-mode" data-v="dobras">Dobras (mm)</button>
     </div>
-    ${!regions.length ? `<p class="muted">Esta avaliação não tem ${mode === 'dobras' ? 'dobras' : 'medidas'} registradas.</p>` : mode === 'circ' ? '<div id="body3d" class="body3d"></div>' : bodySvg(regions, mode, state.profile.sexo)}
+    ${!regions.length ? `<p class="muted">Esta avaliação não tem ${mode === 'dobras' ? 'dobras' : 'medidas'} registradas.</p>` : '<div id="body3d" class="body3d"></div>'}
     ${regions.length && ref ? `<p class="hint legend"><span class="bm-key bom"></span> diminuiu <span class="bm-key atencao"></span> aumentou <span class="bm-key neutro"></span> aumento que pode ser músculo</p>` : ''}
-    ${mode === 'circ' && regions.length ? '<p class="hint">O boneco muda de forma conforme as suas medidas. É uma ilustração: não mostra ganho de músculo nem composição corporal.</p>' : ''}
+    ${regions.length ? `<p class="hint">${mode === 'dobras' ? 'Os pontos mostram onde cada dobra é medida; gire o boneco para ver as das costas. ' : ''}O boneco muda de forma conforme as suas medidas. É uma ilustração: não mostra ganho de músculo nem composição corporal.</p>` : ''}
     ${mode === 'dobras' && comp?.somaDobras != null ? `<p class="hint">Soma das dobras: ${fmt(evCur.somaDobras, 1)} mm (${comp.somaDobras > 0 ? '+' : '−'}${fmt(Math.abs(comp.somaDobras), 1)} mm).</p>` : ''}
   </section>`;
 }
