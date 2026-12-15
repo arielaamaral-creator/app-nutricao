@@ -857,3 +857,12 @@ button.act-thumb.sm { width: 28px !important; height: 28px !important; flex-basi
 ol.passos { padding-left: 1.3rem; margin: .3rem 0 .6rem; }
 ol.passos li { margin: .35rem 0; line-height: 1.45; }
 .bk-meal h4 { margin: .7rem 0 .3rem; }
+
+.aprender h4 { margin: 1rem 0 .35rem; }
+.aprender > p { margin: .4rem 0; }
+table.prazos { width: 100%; border-collapse: collapse; font-size: .92rem; }
+table.prazos td { padding: .45rem .3rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.prazos td:last-child { text-align: right; white-space: nowrap; font-weight: 600; }
+.aprender { padding: 0 1rem 1rem; }
+table.prazos td:first-child { width: 58%; }
+table.prazos td:last-child { white-space: normal; }

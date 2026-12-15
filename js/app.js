@@ -22,6 +22,7 @@ import { sendChat, errorText } from './chatapi.js';
 import { DIAS, describe as descLembrete, checkinDue, syncReminders, askPermission, permissionState, tick as tickLembrete } from './lembretes.js';
 import { hcAvailable, hcConnect, hcPull } from './healthconnect.js';
 import { applyOp } from './ops.js';
+import { APRENDER } from './aprender.js';
 import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
 import { ACTIVITY_TYPES, INTENSITY, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK } from './activity.js';
 
@@ -1141,6 +1142,17 @@ function renderGuide() {
   return `
     <a class="back" href="#hoje">‹ Voltar</a>
     <section class="card">
+      <h2>Aprender</h2>
+      <p class="hint">Guias rápidos para cozinhar, congelar e organizar a semana. Toque no assunto.</p>
+    </section>
+    ${APRENDER.map((g) => { const open = ui.guideOpen === g.id; return `<section class="card guide ${open ? 'open' : ''}">
+      <button class="guide-head" data-act="guide" data-id="${g.id}"><span>${g.emoji}</span><strong>${g.nome}</strong><span class="chev">${open ? '▾' : '▸'}</span></button>
+      ${open ? `<div class="aprender"><p>${esc(g.intro)}</p>${g.blocos.map((b) => `<h4>${esc(b.t)}</h4>${
+        b.passos ? `<ol class="passos">${b.passos.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`
+        : b.tabela ? `<table class="prazos">${b.tabela.map(([a, c]) => `<tr><td>${esc(a)}</td><td>${esc(c)}</td></tr>`).join('')}</table>`
+        : `<ul class="tips">${b.dicas.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`}`).join('')}</div>` : ''}
+    </section>`; }).join('')}
+    <section class="card">
       <h2>Vou comer fora</h2>
       <p class="hint">Sem culpa: dá para fazer boas escolhas em qualquer lugar. Toque na situação. Depois, lance o que comeu em "Fora do plano" ou marque a refeição como trocada.</p>
     </section>
@@ -2074,7 +2086,7 @@ function scrollChat() { if (route() === 'conversar') window.scrollTo({ top: docu
 const ROUTES = { hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
 const NAV_OF = { guia: 'plano', compras: 'plano', plano: 'plano', receitas: 'plano', alimentos: 'plano', importar: 'plano', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
 const SUBNAV = {
-  plano: [['plano', 'Meu plano'], ['receitas', 'Receitas'], ['alimentos', 'Alimentos'], ['compras', 'Compras'], ['guia', 'Comer fora']],
+  plano: [['plano', 'Meu plano'], ['receitas', 'Receitas'], ['alimentos', 'Alimentos'], ['compras', 'Compras'], ['guia', 'Guias']],
   corpo: [['corpo', 'Resumo'], ['avaliacao', 'Nova avaliação'], ['evolucao', 'Check-in']],
 };
 function subnav(r) {
