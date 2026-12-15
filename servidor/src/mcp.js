@@ -61,7 +61,7 @@ export async function executar(nome, args, env) {
   const hoje = hojeSP();
   if (nome === 'link_de_conexao') {
     if (!env.SYNC_SENHA || !env.ORIGEM) return 'Erro: o servidor não tem a senha de sincronização configurada.';
-    const link = linkConexao(env.ORIGEM, env.SYNC_SENHA, env.APP_URL || undefined);
+    const link = linkConexao(env.ORIGEM, String(env.SYNC_SENHA).trim(), env.APP_URL || undefined);
     return `Link para conectar o app (entregue exatamente assim, como link clicável, e avise que leva a senha dela, então não deve ser compartilhado):\n${link}\n\nComo usar: no celular, toque no link (abre o app no navegador e conecta sozinho). No app Android instalado (APK), copie o link e cole em 👤 → Conexões → "Ou cole o link de conexão".`;
   }
   const { state, pendentes, vazio } = await estadoEfetivo(env);

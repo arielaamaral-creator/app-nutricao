@@ -2308,7 +2308,7 @@ function lerConexao(texto) {
   if (!m) return null;
   try {
     const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))));
-    return /^https:\/\//.test(j.u) && j.t ? { url: j.u.replace(/\/+$/, ''), token: String(j.t) } : null;
+    return /^https:\/\//.test(j.u) && j.t ? { url: j.u.replace(/\/+$/, ''), token: String(j.t).trim() } : null;
   } catch { return null; }
 }
 function conectarCom(cfg) {

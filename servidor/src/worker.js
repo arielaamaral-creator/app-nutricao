@@ -13,8 +13,9 @@ const CORS = {
 };
 
 function igual(a, b) {
-  const x = new TextEncoder().encode(String(a || ''));
-  const y = new TextEncoder().encode(String(b || ''));
+  // trim: a senha gravada pelo PowerShell pode vir com quebra de linha no fim.
+  const x = new TextEncoder().encode(String(a || '').trim());
+  const y = new TextEncoder().encode(String(b || '').trim());
   if (!x.length || x.length !== y.length) return false;
   let d = 0;
   for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
