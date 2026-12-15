@@ -1671,7 +1671,7 @@ const PERFIL_TABS = [['dados', 'Meus dados'], ['gostos', 'Gostos e restrições'
 function renderProfile() {
   const p = state.profile;
   const tab = PERFIL_TABS.some(([k]) => k === routeParam()) ? routeParam() : 'dados';
-  const nav = `<nav class="subtabs" aria-label="Seções do perfil">${PERFIL_TABS.map(([k, l]) => `<a href="#perfil/${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</nav>`;
+  const nav = `<div class="subnav" role="tablist" aria-label="Seções do perfil">${PERFIL_TABS.map(([k, l]) => `<a href="#perfil/${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</div>`;
   const pend = !state.questionario?.respondido && tab !== 'gostos'
     ? '<section class="card callout"><strong>Conte seus gostos</strong><p class="hint">Alergias, restrições, se prefere doce ou salgado, lanche à noite… O cardápio fica com a sua cara.</p><a class="button primary" href="#perfil/gostos">Responder o questionário</a></section>' : '';
   const body = {
