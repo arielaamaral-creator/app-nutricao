@@ -958,3 +958,12 @@ button.in-water { cursor: pointer; font: inherit; font-size: .9rem; font-weight:
 .ciclo-dicas li { margin: .25rem 0; }
 .ciclo-hist { margin-top: .6rem; font-size: .85rem; }
 .ciclo-hist summary { cursor: pointer; color: var(--muted); }
+
+/* Bateu vontade */
+.vont-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; margin-top: .6rem; }
+.vont { display: flex; flex-direction: column; align-items: center; gap: .2rem; padding: .6rem .3rem; border-radius: var(--radius); min-height: 0; }
+.vont span { font-size: 1.5rem; }
+.vont small { font-size: .74rem; line-height: 1.15; text-align: center; font-weight: 600; }
+.vont.on { border-color: var(--brand); background: var(--brand-soft); }
+.vont-qtd { display: flex; align-items: center; justify-content: center; gap: 1rem; margin: .4rem 0; }
+.vont-qtd strong { min-width: 9rem; text-align: center; }

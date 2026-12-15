@@ -23,6 +23,7 @@ import { sendChat, errorText } from './chatapi.js';
 import { DIAS, describe as descLembrete, checkinDue, syncReminders, askPermission, permissionState, tick as tickLembrete } from './lembretes.js';
 import { hcAvailable, hcConnect, hcPull } from './healthconnect.js';
 import { applyOp } from './ops.js';
+import { VONTADES, vontadeMacros, dicasDanos } from './vontades.js';
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
 import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
@@ -129,7 +130,7 @@ function renderInicio() {
   const ringBox = (p, cls, big, label, href) => `<a class="in-ring" href="${href}"><span class="in-ring-svg">${ringSvg(p, cls, 74, 8)}<b>${big}</b></span><small>${label}</small></a>`;
 
   const atalhos = [
-    ['🍽️', 'Plano do dia', '#hoje'], ['🍕', 'Comer fora', '#guia/fora'], ['📊', 'Relatório', '#evolucao'], ['🏅', 'Medalhas', '#evolucao'],
+    ['🍫', 'Bateu vontade', '#vontade'], ['🍕', 'Comer fora', '#guia/fora'], ['📊', 'Relatório', '#evolucao'], ['🏅', 'Medalhas', '#evolucao'],
   ];
 
   return `
@@ -170,6 +171,41 @@ function avaliacaoMesCard() {
     <p class="hint">Não tem como medir agora? Tudo bem: o plano continua se ajustando pelo peso e pelas respostas dos check-ins, com proteína alta para proteger a massa magra.</p>
     <div class="row"><a class="button primary" href="#avaliacao">Fazer avaliação</a><button data-act="aval-depois">Este mês não</button></div>
   </section>`;
+}
+
+// ---------- Bateu vontade (redução de danos) ----------
+function renderVontade() {
+  const V = ui.vont || (ui.vont = { id: '', qtd: 1, ref: 'extra', feito: null });
+  const day = getDay(viewDate);
+  const { plan } = dayPlan(day);
+  const v = VONTADES.find((x) => x.id === V.id);
+  const pend = plan ? plan.meals.filter((m) => m.status === 'pendente') : [];
+  if (V.feito) {
+    const { targets } = dayPlan(day);
+    const rest = plan ? Math.max(0, targets.kcal - plan.consumed.kcal) : null;
+    return `<a class="back" href="#hoje">‹ Voltar</a>
+    <section class="card callout"><h2>Registrado, sem culpa 💛</h2>
+      <p>${esc(V.feito.nome)}: ${fmt(V.feito.kcal)} kcal.${rest != null ? ` O resto do dia já foi ajustado: faltam <strong>${fmt(rest)} kcal</strong>, com a proteína mantida nas próximas refeições.` : ''}</p>
+      <ul class="ciclo-dicas">${V.feito.dicas.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>
+      <div class="row"><a class="button primary" href="#hoje">Ver o plano do dia</a><button data-act="vont-novo">Registrar outra coisa</button></div></section>`;
+  }
+  return `<a class="back" href="#hoje">‹ Voltar</a>
+    <section class="card"><h2>Bateu vontade? 🍫</h2>
+      <p class="hint">Se a vontade veio, coma o que quer, com equilíbrio. Registre aqui que o app ajusta o resto do dia para reduzir os danos, sem pular refeição e sem compensar amanhã.</p>
+      <div class="vont-grid">${VONTADES.map((x) => `<button class="vont ${x.id === V.id ? 'on' : ''}" data-act="vont-pick" data-v="${x.id}"><span>${x.emoji}</span><small>${esc(x.nome)}</small></button>`).join('')}</div>
+    </section>
+    ${v ? `<section class="card">
+      <h3>${v.emoji} ${esc(v.nome)}</h3>
+      <div class="vont-qtd"><button class="icon" data-act="vont-qtd" data-v="-1" aria-label="Menos">−</button><strong>${fmt(V.qtd, V.qtd % 1 ? 1 : 0)} ${esc(v.un)}${V.qtd > 1 && !v.un.includes('(') ? 's' : ''}</strong><button class="icon" data-act="vont-qtd" data-v="1" aria-label="Mais">+</button></div>
+      <p class="goal">≈ ${fmt(v.kcal * V.qtd)} kcal · P ${fmt(v.p * V.qtd)} · C ${fmt(v.c * V.qtd)} · G ${fmt(v.f * V.qtd)} g</p>
+      <label>Quando?
+        <select data-act="vont-ref">
+          <option value="extra" ${V.ref === 'extra' ? 'selected' : ''}>Além das refeições (o app tira das próximas)</option>
+          ${pend.map((m) => `<option value="${m.meal.id}" ${V.ref === m.meal.id ? 'selected' : ''}>No lugar do ${esc(m.meal.nome.toLowerCase())}</option>`).join('')}
+        </select></label>
+      <ul class="ciclo-dicas">${dicasDanos(v, V.qtd).slice(0, 3).map((d) => `<li>${esc(d)}</li>`).join('')}</ul>
+      <button class="primary" data-act="vont-save">Vou comer e registrar</button>
+    </section>` : ''}`;
 }
 
 // ---------- Plano do dia ----------
@@ -222,7 +258,7 @@ function renderToday() {
       <button class="primary demo-btn" data-act="demo-on">👀 Ver o app com dados de exemplo</button>
     </section>`;
 
-  return head + summary + mealsHtml + renderExtras(day);
+  return head + summary + mealsHtml + (plan ? '<a class="card hint-card" href="#vontade"><span>🍫</span><span>Bateu vontade de uma besteira? Registre e o dia se ajusta</span><span class="chev">›</span></a>' : '') + renderExtras(day);
 }
 
 // PDF do plano: cardápio do dia e, no meu plano, todas as opções de cada refeição.
@@ -2280,8 +2316,8 @@ async function sendChatMessage(text) {
 function scrollChat() { if (route() === 'conversar') window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
 
 // ---------- Render e eventos ----------
-const ROUTES = { inicio: renderInicio, hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
-const NAV_OF = { hoje: 'hoje', guia: 'hoje', compras: 'hoje', plano: 'hoje', receitas: 'hoje', alimentos: 'hoje', importar: 'hoje', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
+const ROUTES = { inicio: renderInicio, vontade: renderVontade, hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
+const NAV_OF = { hoje: 'hoje', vontade: 'hoje', guia: 'hoje', compras: 'hoje', plano: 'hoje', receitas: 'hoje', alimentos: 'hoje', importar: 'hoje', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
 const SUBNAV = {
   hoje: [['hoje', 'Do dia'], ['plano', 'Meu plano'], ['receitas', 'Receitas'], ['alimentos', 'Alimentos'], ['compras', 'Compras'], ['guia', 'Guias']],
   corpo: [['corpo', 'Resumo'], ['avaliacao', 'Nova avaliação'], ['evolucao', 'Check-in']],
@@ -2731,6 +2767,18 @@ document.addEventListener('click', (e) => {
     case 'ciclo-fim': { const r = cicloInfo(todayStr())?.registro; if (r) r.fim = todayStr(); return persist(); }
     case 'ciclo-del': state.ciclo.registros = state.ciclo.registros.filter((r) => r.inicio !== el.dataset.v); return persist();
     case 'sintoma': { const d = getDay(ui.sintDia || todayStr()); const set = new Set(d.sintomas || []); set.has(el.dataset.v) ? set.delete(el.dataset.v) : set.add(el.dataset.v); d.sintomas = [...set]; return persist(); }
+    case 'vont-pick': ui.vont = { ...(ui.vont || {}), id: el.dataset.v, qtd: 1, feito: null }; return render();
+    case 'vont-qtd': { const v = VONTADES.find((x) => x.id === ui.vont.id); ui.vont.qtd = Math.min(v.max, Math.max(0.5, ui.vont.qtd + Number(el.dataset.v) * (ui.vont.qtd < 1 || (ui.vont.qtd === 1 && el.dataset.v === '-1') ? 0.5 : 1))); return render(); }
+    case 'vont-novo': ui.vont = null; return render();
+    case 'vont-save': {
+      const V = ui.vont, v = VONTADES.find((x) => x.id === V.id);
+      const nome = `${v.nome} (${fmt(V.qtd, V.qtd % 1 ? 1 : 0)} ${v.un})`;
+      const m = vontadeMacros(v, V.qtd);
+      day.extras.push({ id: uid(), nome, tipo: 'comida', refeicao: V.ref, vontade: v.id, ...m });
+      if (V.ref !== 'extra' && !day.meals[V.ref]) day.meals[V.ref] = { status: 'fora', diario: true, eaten: { kcal: 0, p: 0, c: 0, f: 0 } };
+      ui.vont = { ...V, feito: { nome, kcal: m.kcal, dicas: dicasDanos(v, V.qtd) } };
+      return persist();
+    }
     case 'import-pick': return document.getElementById('import-file')?.click();
     case 'water-open': ui.waterOpen = !ui.waterOpen; return render();
     case 'plan-pdf': return printPlan();
@@ -2822,6 +2870,7 @@ document.addEventListener('change', (e) => {
   if (el.dataset.act === 'imp-mhora') { ui.imp.plano.refeicoes[Number(el.dataset.m)].hora = el.value; return; }
   if (el.dataset.act === 'food-group') return filterFoods();
   const act = el.dataset.act;
+  if (act === 'vont-ref') { ui.vont.ref = el.value; return; }
   if (act === 'ciclo-data') { if (el.value) { cicloInicio(el.value); persist(); toast('Registrado.'); } return; }
   if (act === 'act-tipo') {
     const f = el.form, outro = el.value === 'outro';
