@@ -11,6 +11,7 @@ import { allRecipes, recipeTotals, normalizeRecipe, recipeFoods, parseBookFile, 
 import { coachMessages } from './coach.js';
 import { searchLocal, searchOFF, productOFF, findByBarcode, startScanner } from './lookup.js';
 import { lineChart } from './chart.js';
+import { mountBody3D, activeBody3D } from './body3d.js';
 import { compareRegions, bodySvg, compositionDelta } from './bodymap.js';
 import { buildContext, summarizeDay, applyProposal, bridgePrompt, parseBridge } from './chatcoach.js';
 import { sendChat, errorText } from './chatapi.js';
@@ -483,13 +484,21 @@ function renderWeek(wk) {
     </div>`;
 }
 
-function renderBodyMap() {
+function bodyMapPair() {
   const list = sortedAssessments();
-  if (!list.length) return '';
-  const mode = ui.mapMode || 'circ';
+  if (!list.length) return {};
+  const cur = list.find((a) => a.id === ui.mapCur) || list[list.length - 1];
+  const before = list.filter((a) => a.data < cur.data || (a.data === cur.data && list.indexOf(a) < list.indexOf(cur)));
   const refMode = ui.mapRef || 'anterior';
-  const cur = list[list.length - 1];
-  const ref = list.length > 1 ? (refMode === 'primeira' ? list[0] : list[list.length - 2]) : null;
+  let ref = null;
+  if (before.length) ref = refMode === 'primeira' ? before[0] : before.find((a) => a.id === refMode) || before[before.length - 1];
+  return { list, cur, ref, before };
+}
+
+function renderBodyMap() {
+  const { list, cur, ref, before } = bodyMapPair();
+  if (!cur) return '';
+  const mode = ui.mapMode || 'circ';
   const regions = compareRegions(ref, cur, mode);
   const comp = ref ? compositionDelta(evaluate(state.profile, ref), evaluate(state.profile, cur)) : null;
   const evCur = evaluate(state.profile, cur);
@@ -497,11 +506,21 @@ function renderBodyMap() {
     const cls = d == null || Math.abs(d) < 0.05 ? '' : (d < 0) === goodDown ? 'good' : 'bad';
     return `<div class="tile"><small>${label}</small><strong>${val == null ? '–' : `${fmt(val, dec)} ${unit}`}</strong>${d != null ? `<small class="delta ${cls}">${d > 0 ? '+' : d < 0 ? '−' : '±'}${fmt(Math.abs(d), dec)} ${unit}</small>` : ''}</div>`;
   };
+  ui.body3d = mode === 'circ' && regions.length ? {
+    sexo: state.profile.sexo === 'M' ? 'M' : 'F',
+    regions: regions.map((r) => ({ key: r.key, nome: r.nome, agora: r.valor, antes: r.delta != null ? Math.round((r.valor - r.delta) * 10) / 10 : null, delta: r.delta, tom: r.tom })),
+    refLabel: ref ? dateBR(ref.data) : '', curLabel: dateBR(cur.data),
+  } : null;
+  const refSel = ui.mapRef && ui.mapRef !== 'anterior' && ui.mapRef !== 'primeira' ? ui.mapRef : (ref?.id || '');
   return `<section class="card bodymap-card">
     <div class="row-between"><h2>Mapa do corpo</h2>
-      ${ref ? `<select data-act="map-ref" aria-label="Comparar com"><option value="anterior" ${refMode === 'anterior' ? 'selected' : ''}>vs. anterior</option><option value="primeira" ${refMode === 'primeira' ? 'selected' : ''}>vs. primeira</option></select>` : ''}
+      <button class="small" data-act="map-pdf">Baixar PDF</button>
     </div>
-    <p class="hint">${ref ? `Avaliação de ${dateBR(cur.data)} comparada com ${dateBR(ref.data)}.` : `Avaliação de ${dateBR(cur.data)}. Na próxima avaliação aparecem as diferenças.`}</p>
+    ${list.length > 1 ? `<div class="grid2 map-pick">
+      <label>Avaliação atual<select data-act="map-cur">${[...list].reverse().map((a) => `<option value="${a.id}" ${a.id === cur.id ? 'selected' : ''}>${dateBR(a.data)}</option>`).join('')}</select></label>
+      <label>Comparar com<select data-act="map-ref">${before.length ? [...before].reverse().map((a) => `<option value="${a.id}" ${a.id === refSel ? 'selected' : ''}>${dateBR(a.data)}</option>`).join('') : '<option>sem avaliação anterior</option>'}</select></label>
+    </div>` : ''}
+    <p class="hint">${ref ? `Avaliação de ${dateBR(cur.data)} comparada com ${dateBR(ref.data)}.` : `Avaliação de ${dateBR(cur.data)}. ${list.length > 1 ? '' : 'Na próxima avaliação aparecem as diferenças.'}`}</p>
     <div class="tiles">
       ${tile('Peso', evCur.peso, comp?.peso, 'kg')}
       ${tile('% gordura', evCur.percGordura, comp?.percGordura, '%')}
@@ -512,10 +531,47 @@ function renderBodyMap() {
       <button class="${mode === 'circ' ? 'on' : ''}" data-act="map-mode" data-v="circ">Medidas (cm)</button>
       <button class="${mode === 'dobras' ? 'on' : ''}" data-act="map-mode" data-v="dobras">Dobras (mm)</button>
     </div>
-    ${regions.length ? bodySvg(regions, mode, state.profile.sexo) : `<p class="muted">Esta avaliação não tem ${mode === 'dobras' ? 'dobras' : 'medidas'} registradas.</p>`}
+    ${!regions.length ? `<p class="muted">Esta avaliação não tem ${mode === 'dobras' ? 'dobras' : 'medidas'} registradas.</p>` : mode === 'circ' ? '<div id="body3d" class="body3d"></div>' : bodySvg(regions, mode, state.profile.sexo)}
     ${regions.length && ref ? `<p class="hint legend"><span class="bm-key bom"></span> diminuiu <span class="bm-key atencao"></span> aumentou <span class="bm-key neutro"></span> aumento que pode ser músculo</p>` : ''}
+    ${mode === 'circ' && regions.length ? '<p class="hint">O boneco muda de forma conforme as suas medidas. É uma ilustração: não mostra ganho de músculo nem composição corporal.</p>' : ''}
     ${mode === 'dobras' && comp?.somaDobras != null ? `<p class="hint">Soma das dobras: ${fmt(evCur.somaDobras, 1)} mm (${comp.somaDobras > 0 ? '+' : '−'}${fmt(Math.abs(comp.somaDobras), 1)} mm).</p>` : ''}
   </section>`;
+}
+
+// Relatório para imprimir ou salvar em PDF, com a imagem do boneco de frente.
+async function bodyMapPdf() {
+  const { cur, ref } = bodyMapPair();
+  if (!cur) return;
+  let img = null;
+  const live = activeBody3D();
+  if (live) { try { await live.ready; img = live.snapshot(); } catch { img = null; } }
+  const evCur = evaluate(state.profile, cur);
+  const evRef = ref ? evaluate(state.profile, ref) : null;
+  const circ = compareRegions(ref, cur, 'circ');
+  const dob = compareRegions(ref, cur, 'dobras');
+  const row = (label, a, b, unit, dec = 1) => `<tr><td>${label}</td>${ref ? `<td>${a == null ? '–' : fmt(a, dec)}</td>` : ''}<td><strong>${b == null ? '–' : fmt(b, dec)}</strong></td>${ref ? `<td>${a != null && b != null ? `${b - a > 0 ? '+' : b - a < 0 ? '−' : '±'}${fmt(Math.abs(b - a), dec)} ${unit}` : ''}</td>` : ''}</tr>`;
+  const head = `<tr><th></th>${ref ? `<th>${dateBR(ref.data)}</th>` : ''}<th>${dateBR(cur.data)}</th>${ref ? '<th>Variação</th>' : ''}</tr>`;
+  const regRows = (rs) => rs.map((r) => row(r.nome, r.delta != null ? r.valor - r.delta : null, r.valor, r.unidade)).join('');
+  const box = document.createElement('div');
+  box.id = 'print-report';
+  box.innerHTML = `<h1>Relatório de antropometria</h1>
+    <p>${esc(state.profile.nome || '')} · ${ref ? `${dateBR(ref.data)} → ${dateBR(cur.data)}` : dateBR(cur.data)}</p>
+    <div class="pr-grid">
+      ${img ? `<img src="${img}" alt="Boneco com as medidas">` : ''}
+      <div>
+        <h2>Composição</h2><table>${head}
+          ${row('Peso', evRef?.peso, evCur.peso, 'kg')}${row('% gordura', evRef?.percGordura, evCur.percGordura, '%')}
+          ${row('Massa gorda', evRef?.massaGorda, evCur.massaGorda, 'kg')}${row('Massa magra', evRef?.massaMagra, evCur.massaMagra, 'kg')}</table>
+        ${circ.length ? `<h2>Medidas (cm)</h2><table>${head}${regRows(circ)}</table>` : ''}
+        ${dob.length ? `<h2>Dobras (mm)</h2><table>${head}${regRows(dob)}</table>` : ''}
+      </div>
+    </div>
+    <p class="pr-foot">Gerado pelo app Nutri em ${dateBR(todayStr())}. A figura é ilustrativa.</p>`;
+  document.getElementById('print-report')?.remove();
+  document.body.append(box);
+  const done = () => { box.remove(); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => window.print(), 50);
 }
 
 function renderProgress() {
@@ -1323,6 +1379,8 @@ function render() {
   const name = state.profile.nome && !isDemo() ? `Olá, ${esc(state.profile.nome)}` : 'Nutri';
   $('#hello').innerHTML = name;
   $('#demo-bar').hidden = !isDemo();
+  const b3 = document.getElementById('body3d');
+  if (b3 && ui.body3d) mountBody3D(b3, ui.body3d);
 }
 
 function num(v) { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : undefined; }
@@ -1378,6 +1436,7 @@ document.addEventListener('click', (e) => {
       if (confirm('Limpar a conversa? O que o nutri anotou e os ajustes aplicados continuam valendo.')) { state.chat = { messages: [], view: [], ctx: '' }; persist(); }
       return;
     case 'map-mode': ui.mapMode = el.dataset.v; return render();
+    case 'map-pdf': bodyMapPdf(); return;
     case 'theme': applyTheme(el.dataset.id); return render();
     case 'sync-now': runSync(false).then(render); return;
     case 'sync-off':
@@ -1591,6 +1650,7 @@ document.addEventListener('change', (e) => {
   }
   if (act === 'month') { ui.month = el.value; return render(); }
   if (act === 'map-ref') { ui.mapRef = el.value; return render(); }
+  if (act === 'map-cur') { ui.mapCur = el.value; ui.mapRef = 'anterior'; return render(); }
   if (act === 'add-meal') { history.replaceState(null, '', '#adicionar/' + el.value); return; }
   if (act === 'bk-pordia') { state.prefs = { ...(state.prefs || {}), receitasPorDia: Number(el.value) }; save(state); toast(Number(el.value) ? 'Receitas no cardápio' : 'Cardápio sem receitas dos livros'); return; }
   if (act === 'bk-livro' || act === 'bk-cat') { ui[act === 'bk-livro' ? 'bkLivro' : 'bkCat'] = el.value; ui.bkLimit = 30; $('#bk-results').innerHTML = bookResults(); return; }
