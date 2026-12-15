@@ -81,19 +81,21 @@ function fill(t, vars) {
 
 /**
  * Analisa os últimos 7 dias e devolve mensagens em ordem de prioridade.
- * ctx: { days, checkins, weights:[{x,y}], objetivo, waterGoalMl, today, tom, semAnimo }
+ * ctx: { days, checkins, weights:[{x,y}], objetivo, waterGoalMl, today, semAnimo }
+ * O tom se adapta ao momento (ver adaptiveTone); ctx.tom só serve para forçar um tom nos testes.
  */
 export function coachMessages(ctx) {
-  const tom = ctx.tom === 'firme' ? 'firme' : 'gentil';
   const seed = Number(ctx.today.replace(/-/g, ''));
   const out = [];
-  const say = (key, tipo, vars = {}) => out.push({ tipo, key, texto: fill(pick(TEXTS[key][tom], seed + out.length), vars) });
+  // Junta as mensagens e só escolhe o texto no fim, depois de decidir o tom.
+  const say = (key, tipo, vars = {}) => out.push({ tipo, key, vars });
+  const finish = (tom) => out.map((m, i) => ({ tipo: m.tipo, key: m.key, tom, texto: fill(pick(TEXTS[m.key][tom], seed + i), m.vars) }));
 
   if (ctx.semAnimo) say('consolo', 'consolo');
 
   const last7 = Array.from({ length: 7 }, (_, i) => ctx.days[shift(ctx.today, -(i + 1))]).filter(Boolean);
   const anyData = Object.keys(ctx.days).length || ctx.checkins.length;
-  if (!anyData) { say('inicio', 'dica'); return out; }
+  if (!anyData) { say('inicio', 'dica'); return finish('gentil'); }
 
   // Dias recentes sem registro nenhum.
   let gap = 0;
@@ -157,7 +159,26 @@ export function coachMessages(ctx) {
   if (streak >= 3) say('sequencia', 'parabens', { n: streak });
 
   if (!out.length) say('inicio', 'dica');
-  return out;
+
+  // Semana anterior (8 a 14 dias atrás), para saber se o deslize é repetido.
+  let feitasAnt = 0, totalAnt = 0;
+  for (let i = 8; i <= 14; i++) for (const m of Object.values(ctx.days[shift(ctx.today, -i)]?.meals || {})) { totalAnt++; if (m.status === 'feita') feitasAnt++; }
+  const pctAnt = totalAnt >= 6 ? Math.round((feitasAnt / totalAnt) * 100) : null;
+  const recent3 = Array.from({ length: 3 }, (_, i) => ctx.days[shift(ctx.today, -i)]).filter(Boolean);
+  const estressada = recent3.some((d) => d.estresse >= 4);
+  const tom = ctx.tom || adaptiveTone({ semAnimo: ctx.semAnimo, estressada, sonoRuim, pct, pctAnt, gap, extraKcal, alcool });
+  return finish(tom);
+}
+
+/**
+ * Escolhe o tom pelo momento: acolhe quando ela está mal (sem ânimo, estresse,
+ * sono ruim) e fica firme só quando o deslize se repete.
+ */
+export function adaptiveTone({ semAnimo, estressada, sonoRuim = 0, pct, pctAnt, gap = 0, extraKcal = 0, alcool = 0 }) {
+  if (semAnimo || estressada || sonoRuim >= 3) return 'gentil';
+  const repetido = pct != null && pct < 60 && pctAnt != null && pctAnt < 60;
+  if (repetido || gap >= 4 || extraKcal >= 2000 || alcool >= 6) return 'firme';
+  return 'gentil';
 }
 
 function i_registeredBefore(ctx) {

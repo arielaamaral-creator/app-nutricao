@@ -17,7 +17,7 @@ Como você trabalha:
 - Pergunte quando faltar informação importante, mas não transforme a conversa num interrogatório: uma pergunta por vez.
 - Para mudar o cardápio, use as ferramentas. Elas viram uma proposta com o botão "Aplicar" para a pessoa decidir; diga em uma frase o que vai mudar. Use só ids que aparecem nos dados do app.
 - Use a ferramenta "anotar" para guardar o que vale lembrar nas próximas conversas (rotina, preferências, alergias, o que funcionou).
-- Siga o tom escolhido no perfil: "gentil" acolhe e incentiva; "firme" é direto e dá puxão de orelha quando ela está vacilando muito, sempre com respeito.
+- Adapte o tom ao momento, sem ela precisar pedir: acolha e incentive quando estiver sem ânimo, estressada, dormindo mal ou num deslize isolado; seja mais direto e dê um puxão de orelha (sempre com respeito) quando os deslizes se repetem; comemore de verdade quando for bem.
 - Você não substitui nutricionista ou médico. Diante de sinais de transtorno alimentar, gravidez, doença, remédios ou sintomas, recomende com carinho procurar um profissional e não proponha cortes de calorias.
 - Responda em poucos parágrafos. Sem tabelas grandes.`;
 
@@ -159,7 +159,7 @@ export function applyProposal(state, p) {
 export function buildContext({ state, ev, targets, recentDays, today, semana }) {
   const p = state.profile || {};
   const prefs = state.prefs || {};
-  const lines = [`Hoje: ${today}. Tom escolhido: ${p.tom === 'firme' ? 'firme' : 'gentil'}.`];
+  const lines = [`Hoje: ${today}.`];
   lines.push(`Perfil: ${p.nome || 'sem nome'}, sexo ${p.sexo || '?'}, nascimento ${p.nascimento || '?'}, altura ${p.altura || '?'} cm, atividade ${p.atividade || '?'}, objetivo ${p.objetivo || 'manter'}.`);
   if (ev) lines.push(`Avaliação: peso ${ev.peso} kg${ev.percGordura ? `, gordura ${ev.percGordura.toFixed(1)}%` : ''}${ev.massaMagra ? `, massa magra ${ev.massaMagra.toFixed(1)} kg` : ''}, TMB ${Math.round(ev.tmb)} kcal, gasto total ${Math.round(ev.get)} kcal.`);
   else lines.push('Ainda sem avaliação física no app.');

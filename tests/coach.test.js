@@ -18,7 +18,7 @@ function week(mealsFn, extra = () => ({})) {
   return days;
 }
 
-const base = { checkins: [], weights: [], objetivo: 'perder', waterGoalMl: 2500, today, tom: 'gentil' };
+const base = { checkins: [], weights: [], objetivo: 'perder', waterGoalMl: 2500, today };
 
 test('sem dados: mensagem de boas-vindas', () => {
   const m = coachMessages({ ...base, days: {} });
@@ -93,4 +93,18 @@ test('produto do Open Food Facts vira alimento', () => {
   assert.deepEqual([f.nome, f.marca, f.codigo, f.kcal, f.p, f.unidade.g], ['Iogurte X', 'Marca Y', '789', 61, 3.2, 170]);
   assert.equal(offToFood({ product_name: 'Sem dados', nutriments: {} }), null);
   assert.equal(offToFood({ product_name: 'Kj', nutriments: { energy_100g: 418.4 } }).kcal, 100);
+});
+
+test('o tom se adapta ao momento', async () => {
+  const { adaptiveTone } = await import('../js/coach.js');
+  assert.equal(adaptiveTone({ pct: 40, pctAnt: 90 }), 'gentil'); // deslize isolado
+  assert.equal(adaptiveTone({ pct: 40, pctAnt: 45 }), 'firme'); // deslize repetido
+  assert.equal(adaptiveTone({ pct: 40, pctAnt: 45, semAnimo: true }), 'gentil');
+  assert.equal(adaptiveTone({ pct: 40, pctAnt: 45, estressada: true }), 'gentil');
+  assert.equal(adaptiveTone({ gap: 5 }), 'firme');
+  // Duas semanas ruins seguidas deixam o nutri firme sem ninguém escolher.
+  const days = {};
+  for (let i = 1; i <= 14; i++) days[shift(-i)] = { meals: { a: skip, b: skip, c: done } };
+  const m = coachMessages({ ...base, days });
+  assert.equal(m[0].tom, 'firme');
 });

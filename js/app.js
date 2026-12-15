@@ -133,7 +133,7 @@ function renderToday() {
 function renderCoach(day) {
   const msgs = coachMessages({
     days: state.days, checkins: state.checkins, weights: weightPoints(), objetivo: state.profile.objetivo,
-    waterGoalMl: waterGoal(currentWeight()), today: todayStr(), tom: state.profile.tom, semAnimo: day.semAnimo,
+    waterGoalMl: waterGoal(currentWeight()), today: todayStr(), semAnimo: day.semAnimo,
     streak: weekStreak(state.checkins, todayStr()),
   });
   const icon = { parabens: '👏', puxao: '👀', consolo: '🤗', dica: '💡' };
@@ -959,10 +959,7 @@ function renderProfile() {
         <label>Objetivo <select name="objetivo">
           ${Object.entries(GOALS).map(([k, v]) => `<option value="${k}" ${p.objetivo === k ? 'selected' : ''}>${v.nome}</option>`).join('')}
         </select></label>
-        <label>Tom do nutri de bolso <select name="tom">
-          <option value="gentil" ${p.tom !== 'firme' ? 'selected' : ''}>Gentil: incentiva e acolhe</option>
-          <option value="firme" ${p.tom === 'firme' ? 'selected' : ''}>Firme: puxão de orelha sem rodeios</option>
-        </select></label>
+
         <button class="primary">Salvar</button>
       </form>
     </section>
@@ -1525,7 +1522,7 @@ document.addEventListener('submit', (e) => {
   }
   if (kind === 'profile') {
     const fd = new FormData(form);
-    state.profile = { nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: fd.get('nascimento'), altura: num(fd.get('altura')), atividade: fd.get('atividade'), objetivo: fd.get('objetivo'), tom: fd.get('tom') };
+    state.profile = { nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: fd.get('nascimento'), altura: num(fd.get('altura')), atividade: fd.get('atividade'), objetivo: fd.get('objetivo') };
     persist();
     toast('Perfil salvo');
   } else if (kind === 'assessment') {
