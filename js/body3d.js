@@ -60,16 +60,26 @@ let active = null; // instância visível (só uma por vez)
  * Monta o boneco dentro de `root`.
  * regions: [{ key, nome, antes, agora, delta, tom }] (antes pode ser null quando não há avaliação anterior).
  */
-export function mountBody3D(root, { sexo = 'F', regions = [], shape = null, unit = 'cm', refLabel = '', curLabel = '' }) {
+// Largura (metade, em cm da malha) da fita em cada circunferência, para o modo de instrução.
+const TAPE = { pescoco: [0, 6.5], torax: [0, 17.5], braco: [-1, 5.2], bracoContraido: [1, 5.2], cintura: [0, 14.5], abdomen: [0, 15.5], quadril: [0, 18.5], coxa: [-1, 8.2], panturrilha: [-1, 5.6] };
+
+export function mountBody3D(root, { sexo = 'F', regions = [], shape = null, unit = 'cm', refLabel = '', curLabel = '', guide = null }) {
   if (active) active.stop();
   const male = sexo === 'M';
+  if (guide) regions = [{ key: guide, nome: '', agora: 0 }];
   const list = regions.filter((r) => r.agora != null && SPOTS[r.key]);
   const hasRef = list.some((r) => r.antes != null);
   const shapeList = (shape || regions).filter((r) => r.agora != null && SPOTS[r.key]);
   let sel = Math.max(0, list.findIndex((r) => r.key === 'cintura' || r.key === 'd_abdominal'));
-  let angle = 0, spin = false, drag = null, last = 0, w = 1, obj = null, gpu = null, alive = true;
+  let angle = guide && SPOTS[guide] && SPOTS[guide].z < 0 ? Math.PI : 0, spin = false, drag = null, last = 0, w = 1, obj = null, gpu = null, alive = true;
 
-  root.innerHTML = `
+  root.innerHTML = guide ? `
+    <div class="b3-stage b3-guide">
+      <canvas aria-label="Boneco 3D mostrando onde medir. Arraste para girar."></canvas>
+      <span class="b3-tag"></span>
+      <span class="b3-load">Carregando o boneco…</span>
+      <div class="b3-views"><button type="button">Frente</button><button type="button">Perfil</button><button type="button">Costas</button><button type="button" class="b3-spin">▶ Girar</button></div>
+    </div>` : `
     <div class="b3-stage">
       <canvas aria-label="Boneco 3D com suas medidas. Arraste para girar."></canvas>
       <span class="b3-tag"></span>
@@ -86,7 +96,7 @@ export function mountBody3D(root, { sexo = 'F', regions = [], shape = null, unit
   const c = root.querySelector('canvas');
   const g = c.getContext('2d');
   const tag = root.querySelector('.b3-tag');
-  const marks = root.querySelector('.b3-marks');
+  const marks = root.querySelector('.b3-marks') || { checked: true };
   const spinBtn = root.querySelector('.b3-spin');
   const css = getComputedStyle(root);
   const color = (v, fb) => (css.getPropertyValue(v) || '').trim() || fb;
@@ -126,7 +136,7 @@ export function mountBody3D(root, { sexo = 'F', regions = [], shape = null, unit
   function updateTag() {
     const r = list[sel];
     root.querySelectorAll('.b3-row[data-i]').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === sel));
-    if (!r) { tag.innerHTML = ''; return; }
+    if (!r || guide) { tag.innerHTML = ''; return; }
     const val = r.antes != null ? r.antes + (r.agora - r.antes) * w : r.agora;
     tag.innerHTML = `${esc(r.nome)}<br><strong>${fmt(val)} ${unit}</strong>${r.delta != null ? `<br>${sign(r.delta)}${fmt(Math.abs(r.delta))} ${unit}` : ''}`;
   }
@@ -228,6 +238,7 @@ export function mountBody3D(root, { sexo = 'F', regions = [], shape = null, unit
     if (!marks.checked) return;
     const m = male ? 1 : 0;
     const r0 = (W / c.clientWidth) * 4.2;
+    if (guide) return markGuide(W, H, K, A, S, m, r0);
     const fs = Math.round(r0 * 2.5);
     const items = [];
     list.forEach((r, i) => {
@@ -292,6 +303,41 @@ export function mountBody3D(root, { sexo = 'F', regions = [], shape = null, unit
       g.shadowBlur = 0; g.strokeStyle = 'white'; g.lineWidth = rad * 0.36; g.stroke();
       g.restore();
     }
+  }
+
+  // Modo instrução: só o ponto da dobra (com a direção da pinça) ou a fita em volta da circunferência.
+  function markGuide(W, H, K, A, S, m, r0) {
+    const s = SPOTS[guide];
+    const proj = (X, Y, Z) => [W / 2 + K * (X * A + Z * S), H / 2 + (88 - Y) * K, Z * A - X * S];
+    g.save();
+    g.strokeStyle = COL.mark; g.fillStyle = COL.mark; g.lineCap = 'round';
+    if (TAPE[guide]) {
+      const [side, half] = TAPE[guide];
+      const cx = side ? side * Math.abs(s.x(m)) : 0;
+      // Leve inclinação (como se a câmera estivesse um pouco acima) para a fita aparecer dando a volta.
+      const pts = Array.from({ length: 73 }, (_, i) => { const t = (i / 72) * Math.PI * 2; const p = proj(cx + Math.cos(t) * half, s.y, Math.sin(t) * half * 0.78); p[1] += p[2] * K * 0.16; return p; });
+      for (const back of [true, false]) {
+        g.beginPath(); g.lineWidth = r0 * (back ? 0.45 : 0.8); g.globalAlpha = back ? 0.35 : 1;
+        g.setLineDash(back ? [r0, r0] : []);
+        for (let i = 0; i < pts.length - 1; i++) {
+          const behind = pts[i][2] < 0;
+          if (behind !== back) continue;
+          g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[i + 1][0], pts[i + 1][1]);
+        }
+        g.stroke();
+      }
+    } else {
+      const [x, y, z] = proj(s.x(m), s.y, s.z);
+      const vis = z > -3;
+      g.globalAlpha = vis ? 1 : 0.35;
+      g.shadowColor = COL.mark; g.shadowBlur = 18;
+      g.beginPath(); g.arc(x, y, r0 * 1.6, 0, 7); g.globalAlpha *= 0.25; g.fill(); g.globalAlpha = vis ? 1 : 0.35;
+      const diag = ['d_peitoral', 'd_subescapular', 'd_suprailiaca'].includes(guide);
+      const L = r0 * 2.2, dx = diag ? L * 0.7 * (s.x(m) < 0 ? 1 : -1) * (guide === 'd_subescapular' ? -1 : 1) : 0, dy = diag ? L * 0.7 : L;
+      g.shadowBlur = 0; g.lineWidth = r0 * 0.6; g.beginPath(); g.moveTo(x - dx, y - dy); g.lineTo(x + dx, y + dy); g.stroke();
+      g.beginPath(); g.arc(x, y, r0 * 0.7, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = r0 * 0.25; g.stroke();
+    }
+    g.restore();
   }
 
   function resize() {

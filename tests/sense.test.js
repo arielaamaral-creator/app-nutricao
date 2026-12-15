@@ -65,3 +65,29 @@ test('questionário tira alérgenos, ajusta refeições e não apaga exclusões 
   applyQuestionario(st, { ...emptyQuestionario(), alergias: ['ovo'] });
   assert.ok(!st.excluded.includes('iogurte') && st.excluded.includes('quiabo') && st.excluded.includes('r_l_x'));
 });
+
+test('treinos e passos do relógio pelo Health Webhook viram registros do dia', async () => {
+  const { healthOps } = await import('../js/health.js');
+  const { applyOps } = await import('../js/ops.js');
+  const body = {
+    timestamp: '2026-12-15T12:00:00-03:00', app_version: '1', timezone: 'America/Sao_Paulo',
+    exercise: [{ type: 'RUNNING', start_time: '2026-12-15T07:00:00-03:00', end_time: '2026-12-15T07:40:00-03:00', duration_seconds: 2400, distance_meters: 5230, metadata: { id: 'ex1' } },
+      { type: '70', start_time: '2026-12-15T18:00:00-03:00', end_time: '2026-12-15T19:00:00-03:00', duration_seconds: 3600, metadata: { id: 'ex2' } }],
+    active_calories: [{ calories: 300, start_time: '2026-12-15T07:00:00-03:00', end_time: '2026-12-15T07:40:00-03:00' }],
+    steps: [{ count: 4000, start_time: '2026-12-15T06:00:00-03:00', end_time: '2026-12-15T09:00:00-03:00', metadata: { id: 's1' } }, { count: 2500, start_time: '2026-12-15T10:00:00-03:00', end_time: '2026-12-15T11:00:00-03:00', metadata: { id: 's2' } }],
+  };
+  const ops = healthOps(body);
+  assert.equal(ops.filter((o) => o.tipo === 'treino').length, 2);
+  const st = { days: {}, checkins: [{ data: '2026-12-01', peso: 68 }] };
+  applyOps(st, ops.map((op) => ({ op })));
+  applyOps(st, healthOps(body).map((op) => ({ op }))); // repetir não duplica
+  const days = Object.values(st.days);
+  const acts = days.flatMap((d) => d.atividades || []);
+  assert.equal(acts.length, 2);
+  assert.equal(acts.find((a) => a.tipo === 'corrida').kcal, 300);
+  assert.equal(acts.find((a) => a.tipo === 'corrida').distanciaKm, 5.2);
+  assert.equal(acts.find((a) => a.tipo === 'musculacao').minutos, 60);
+  assert.equal(days.reduce((a, d) => a + (d.passos || 0), 0), 6500);
+  applyOps(st, healthOps({ deleted: [{ type: 'exercise', id: 'ex2' }] }).map((op) => ({ op })));
+  assert.equal(Object.values(st.days).flatMap((d) => d.atividades || []).length, 1);
+});

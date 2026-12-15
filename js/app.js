@@ -224,13 +224,13 @@ function renderActivity(day) {
   const total = list.reduce((a, x) => a + (x.kcal || 0), 0);
   return `<section class="card">
     <header class="row-between"><h3>🏃‍♀️ Atividade</h3>${total ? `<small>${fmt(total)} kcal gastas</small>` : ''}</header>
-    ${list.length ? `<ul class="items done">${list.map((x) => `<li><span>${ACTIVITY_TYPES[x.tipo]?.emoji || '⚡'} ${esc(x.nome)}<small class="block">${fmt(x.minutos)} min${x.distanciaKm ? ` · ${fmt(x.distanciaKm, 1)} km` : ''}${x.fonte === 'strava' ? ' · Strava' : ''}</small></span><span>${fmt(x.kcal)} kcal <button class="link danger" data-act="del-act" data-id="${x.id}" aria-label="Remover">✕</button></span></li>`).join('')}</ul>` : `<p class="muted">Registre seus treinos: ${Math.round(EAT_BACK * 100)}% das calorias gastas voltam para a meta do dia.</p>`}
+    ${list.length ? `<ul class="items done">${list.map((x) => `<li><span>${ACTIVITY_TYPES[x.tipo]?.emoji || '⚡'} ${esc(x.nome)}<small class="block">${fmt(x.minutos)} min${x.distanciaKm ? ` · ${fmt(x.distanciaKm, 1)} km` : ''}${x.fonte === 'strava' ? ' · Strava' : x.fonte === 'relogio' ? ' · Relógio' : ''}</small></span><span>${fmt(x.kcal)} kcal <button class="link danger" data-act="del-act" data-id="${x.id}" aria-label="Remover">✕</button></span></li>`).join('')}</ul>` : `<p class="muted">Registre seus treinos: ${Math.round(EAT_BACK * 100)}% das calorias gastas voltam para a meta do dia.</p>`}
     <label class="inline-label">Passos <input type="number" min="0" max="100000" step="100" inputmode="numeric" data-act="steps" value="${day.passos ?? ''}" placeholder="ex.: 8000"></label>
     <div class="row actions">
       <button data-act="act-open" class="${open ? 'on' : 'primary'}">${open ? 'Fechar' : '+ Registrar treino'}</button>
       ${connected ? `<button data-act="strava-sync" ${ui.syncing ? 'disabled' : ''}>${ui.syncing ? 'Sincronizando…' : '🔄 Puxar do Strava'}</button>` : ''}
     </div>
-    ${connected ? '' : '<p class="hint">Não precisa de Strava: registre aqui o que treinou. Se quiser, copie as calorias que o Amazfit mostrou. Para puxar os treinos sozinho, dá para ligar o Strava em <a href="#perfil/conexoes">Perfil → Conexões</a> (opcional).</p>'}
+    ${connected ? '' : '<p class="hint">Não precisa de Strava: registre aqui o que treinou. Se quiser, copie as calorias que o Amazfit mostrou. Para os treinos do Amazfit entrarem sozinhos, veja <a href="#perfil/conexoes">Perfil → Conexões</a> (opcional, com ou sem Strava).</p>'}
     ${ui.syncMsg ? `<p class="hint">${esc(ui.syncMsg)}</p>` : ''}
     ${open ? `<form class="inline" data-form="activity">
       <div class="grid2">
@@ -473,6 +473,8 @@ function openHowto(key) {
   }
   d.innerHTML = `<div class="howto-body">${howtoHtml(key, esc)}</div><button class="primary" data-act="howto-close">Entendi</button>`;
   if (!d.open) d.showModal();
+  const host = d.querySelector('.ht-3d');
+  if (host) mountBody3D(host, { sexo: state.profile.sexo || 'F', guide: key });
 }
 
 function renderResults(r, a) {
@@ -1111,6 +1113,26 @@ function renderRecipeForm(D) {
   </section>`;
 }
 
+// Relógio sem Strava: Zepp → Health Connect (Android) ou Apple Saúde (iPhone) → app "Health Webhook" → seu servidor.
+function renderWatchAuto() {
+  const cfg = syncConfig();
+  const url = cfg?.url ? cfg.url.replace(/\/+$/, '') + '/api/saude' : 'https://nutri.SEU-USUARIO.workers.dev/api/saude';
+  const open = ui.watchHelp;
+  return `<section class="card">
+    <h2>Relógio automático (sem Strava)</h2>
+    <p class="hint">O Zepp manda seus treinos e passos para o Health Connect (Android) ou para o Saúde (iPhone). Um app gratuito, o Health Webhook, pega de lá e manda para o seu servidor, e o app Nutri recebe sozinho ao abrir.</p>
+    <button data-act="watch-help">${open ? 'Fechar o passo a passo' : 'Ver o passo a passo'}</button>
+    ${open ? `<ol class="steps">
+      <li>No <strong>Zepp</strong>: Perfil → Adicionar contas → <strong>Health Connect</strong> (Android) ou <strong>Apple Saúde</strong> (iPhone). Ative treinos, passos, calorias e frequência cardíaca.</li>
+      <li>Instale o <strong>Health Webhook</strong> (Play Store ou App Store) e dê permissão para <em>Exercício, Passos, Calorias ativas e Frequência cardíaca</em>.</li>
+      <li>No Health Webhook, adicione um webhook com este endereço:<br><code class="copy">${esc(url)}</code></li>
+      <li>Ainda no webhook, adicione o cabeçalho <code>Authorization</code> com o valor <code>Bearer</code> + espaço + a sua senha de sincronização (a mesma de "Conectar ao Claude", que está no arquivo nutri-conector.txt).</li>
+      <li>Escolha sincronizar a cada 15 ou 30 minutos e toque em <strong>Testar</strong>. Depois é só abrir o Nutri: os treinos entram no Hoje com a etiqueta "Relógio".</li>
+    </ol>
+    ${cfg?.url ? '' : '<p class="hint">Primeiro conecte o app ao seu servidor em "Conectar ao Claude", acima.</p>'}` : ''}
+  </section>`;
+}
+
 function renderStravaSettings() {
   const st = state.strava || {};
   if (st.refreshToken) {
@@ -1224,7 +1246,7 @@ function renderProfile() {
     </section>
 `,
     aparencia: () => renderThemes(),
-    conexoes: () => `<p class="hint pad">Tudo aqui é opcional. O app funciona sem nenhuma conexão.</p>${renderSyncSettings()}${renderStravaSettings()}${renderChatSettings()}`,
+    conexoes: () => `<p class="hint pad">Tudo aqui é opcional. O app funciona sem nenhuma conexão.</p>${renderSyncSettings()}${renderWatchAuto()}${renderStravaSettings()}${renderChatSettings()}`,
     app: () => `
     <section class="card">
       <h2>Modo exemplo</h2>
@@ -1522,6 +1544,7 @@ document.addEventListener('click', (e) => {
   switch (act) {
     case 'howto': e.preventDefault(); return openHowto(el.dataset.key);
     case 'howto-close': return $('#howto-dlg')?.close();
+    case 'watch-help': ui.watchHelp = !ui.watchHelp; return render();
     case 'act-open': ui.actOpen = !ui.actOpen; return render();
     case 'del-act': day.atividades = (day.atividades || []).filter((x) => x.id !== el.dataset.id); return persist();
     case 'strava-sync': return syncStrava();

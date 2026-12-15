@@ -2,6 +2,8 @@
 // no estado local (que é o mais atual) e avisa o servidor que aplicou.
 import { applyProposal } from './chatcoach.js';
 import { emptyDay } from './snapshot.js';
+import { localDate } from './health.js';
+import { ACTIVITY_TYPES, estimateKcal } from './activity.js';
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -31,6 +33,37 @@ export function applyOp(state, op) {
     const o = { id: m.opcoes[op.numero - 1]?.id || uid(), nome: op.nome, itens: op.itens };
     if (op.numero >= 1 && op.numero <= m.opcoes.length) m.opcoes[op.numero - 1] = o; else m.opcoes.push(o);
     return `${m.nome}: ${op.nome}`;
+  }
+  // Do relógio (Health Connect / Apple Saúde pelo app Health Webhook).
+  if (op.tipo === 'treino') {
+    state.days ||= {};
+    const data = localDate(op.inicio);
+    for (const d of Object.values(state.days)) if (d.atividades?.some((x) => x.hcId === op.id)) d.atividades = d.atividades.filter((x) => x.hcId !== op.id);
+    const d = (state.days[data] ||= emptyDay(data));
+    const peso = [...(state.checkins || []), ...(state.assessments || [])].sort((a, b) => (a.data < b.data ? -1 : 1)).pop()?.peso;
+    const t = ACTIVITY_TYPES[op.atividade] ? op.atividade : 'outro';
+    const kcal = op.kcal ?? estimateKcal(t, op.minutos, peso);
+    d.atividades = [...(d.atividades || []), { id: uid(), hcId: op.id, fonte: 'relogio', tipo: t, nome: ACTIVITY_TYPES[t].nome, minutos: op.minutos, kcal, distanciaKm: op.distanciaKm || undefined }];
+    return `Treino do relógio: ${ACTIVITY_TYPES[t].nome}, ${op.minutos} min`;
+  }
+  if (op.tipo === 'passos') {
+    state.days ||= {};
+    const mexidos = new Set();
+    for (const r of op.lista || []) {
+      const data = localDate(r.inicio);
+      const d = (state.days[data] ||= emptyDay(data));
+      d.passosRelogio = { ...(d.passosRelogio || {}), [r.id]: r.n };
+      mexidos.add(data);
+    }
+    for (const data of mexidos) { const d = state.days[data]; d.passos = Object.values(d.passosRelogio).reduce((a, b) => a + b, 0); }
+    return mexidos.size ? `Passos do relógio atualizados` : '';
+  }
+  if (op.tipo === 'apagar') {
+    for (const d of Object.values(state.days || {})) {
+      if (op.de === 'exercise') d.atividades = (d.atividades || []).filter((x) => x.hcId !== op.id);
+      if (op.de === 'steps' && d.passosRelogio?.[op.id] != null) { delete d.passosRelogio[op.id]; d.passos = Object.values(d.passosRelogio).reduce((a, b) => a + b, 0); }
+    }
+    return '';
   }
   if (op.tipo === 'proposta') {
     applyProposal(state, op.proposta);

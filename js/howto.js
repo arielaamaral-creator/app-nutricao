@@ -94,6 +94,6 @@ export function howtoHtml(key, esc) {
   if (!h) return '';
   const geral = key.startsWith('d_') ? 'dobras' : 'circ';
   return `<h3>${esc(h.titulo)}</h3>
-    <div class="ht-wrap">${howtoSvg(key)}<ol class="ht-steps">${h.passos.map((p) => `<li>${esc(p)}</li>`).join('')}</ol></div>
+    <div class="ht-wrap"><div class="ht-3d" data-guide="${key}"></div><ol class="ht-steps">${h.passos.map((p) => `<li>${esc(p)}</li>`).join('')}</ol></div>
     <button class="link" data-act="howto" data-key="${geral}">${geral === 'dobras' ? 'Dicas gerais para medir dobras' : 'Dicas gerais para usar a fita'}</button>`;
 }

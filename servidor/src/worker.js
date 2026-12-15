@@ -2,7 +2,8 @@
 // - /api/sync: o app do celular guarda e busca os dados (senha SYNC_SENHA).
 // - /mcp/<MCP_SEGREDO>: conector para o Claude conversar e ajustar o cardápio.
 import { mcp } from './mcp.js';
-import { lerTudo } from './db.js';
+import { lerTudo, enfileirar } from './db.js';
+import { healthOps } from '../../js/health.js';
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -42,10 +43,24 @@ async function sync(req, env) {
   return json({ erro: 'método' }, 405);
 }
 
+// Treinos e passos do relógio, mandados pelo app "Health Webhook" do celular.
+// Cabeçalho: authorization: Bearer <SYNC_SENHA>  (ou x-api-key: <SYNC_SENHA>)
+async function saude(req, env) {
+  if (req.method !== 'POST') return json({ erro: 'método' }, 405);
+  const auth = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || req.headers.get('x-api-key') || '';
+  if (!env.SYNC_SENHA || !igual(auth, env.SYNC_SENHA)) return json({ erro: 'senha' }, 401);
+  let body;
+  try { body = await req.json(); } catch { return json({ erro: 'JSON inválido' }, 400); }
+  const ops = healthOps(body);
+  for (const op of ops) await enfileirar(env, op);
+  return json({ ok: true, recebidos: ops.length });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/api/sync') return sync(req, env);
+    if (url.pathname === '/api/saude') return saude(req, env);
     const m = url.pathname.match(/^\/mcp\/([^/]+)\/?$/);
     if (m) {
       if (!env.MCP_SEGREDO || !igual(m[1], env.MCP_SEGREDO)) return new Response('Não encontrado', { status: 404 });
