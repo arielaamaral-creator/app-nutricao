@@ -142,7 +142,7 @@ function renderCoach(day) {
     <header class="row-between"><h3>Seu nutri de bolso</h3>${msgs.length > 2 ? `<button class="link" data-act="coach-all">${ui.coachAll ? 'Menos' : `Ver todas (${msgs.length})`}</button>` : ''}</header>
     ${shown.map((m) => `<p class="coach-msg ${m.tipo}"><span>${icon[m.tipo]}</span>${esc(m.texto)}</p>`).join('')}
     <div class="row-between">
-      <a class="button primary small" href="#conversar">💬 Conversar com o nutri</a>
+      <a class="button primary small" href="${syncConfig() ? 'https://claude.ai/projects" target="_blank" rel="noopener' : '#conversar'}">💬 Conversar com o nutri</a>
       <button class="link" data-act="mood">${day.semAnimo ? 'Já estou melhor' : 'Estou sem ânimo hoje'}</button>
     </div>
   </section>`;
@@ -1055,10 +1055,10 @@ function renderChat() {
       <button class="primary" ${ui.chatBusy ? 'disabled' : ''}>Enviar</button>
     </form>` : '<p class="hint">Prefere conversar aqui dentro do app? Dá para colocar uma chave da Anthropic em <a href="#perfil">Perfil</a>, mas aí cada mensagem tem um custinho.</p>';
   return `<div class="row-between page-head"><h2>Nutri de bolso</h2>${chat.view.length ? '<button class="link" data-act="chat-new">Limpar conversa</button>' : ''}</div>
-    ${key ? '' : bridge}
+    ${syncConfig() ? `<section class="card"><h3>Seu nutri está no Claude</h3><p>Abra o projeto <strong>Nutri de bolso</strong> no app do Claude e converse à vontade. Ele vê seu cardápio e seus últimos dias, e o que vocês combinarem aparece aqui sozinho.</p><a class="button primary small" href="https://claude.ai/projects" target="_blank" rel="noopener">Abrir o Claude</a></section>` : key ? '' : bridge}
     ${chat.view.length || key ? `<section class="chat ${key ? 'live' : ''}">${key ? '<p class="bubble ai">Oi! Me conta o que não está funcionando: um alimento que você não curte, um horário que não dá, fome em algum momento, a rotina que mudou... Eu ajusto o cardápio com você, sem dieta maluca e cuidando dos nutrientes.</p>' : ''}${bubbles}${ui.chatBusy ? '<p class="bubble ai typing">Pensando…</p>' : ''}</section>` : ''}
     ${chat.view.length > 40 ? '<p class="hint">A conversa está longa. Começar uma nova deixa as respostas mais rápidas e baratas; o que eu anotei continua valendo.</p>' : ''}
-    ${key ? `<details class="card"><summary>Ou converse no app do Claude, sem custo</summary>${bridge}</details>` : ''}
+    ${key && !syncConfig() ? `<details class="card"><summary>Ou converse no app do Claude, sem custo</summary>${bridge}</details>` : ''}
     ${live}`;
 }
 
