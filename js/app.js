@@ -11,6 +11,7 @@ import { allRecipes, recipeFood, recipeTotals, normalizeRecipe } from './recipes
 import { coachMessages } from './coach.js';
 import { searchLocal, searchOFF, productOFF, findByBarcode, startScanner } from './lookup.js';
 import { lineChart } from './chart.js';
+import { sendChat, buildContext, summarizeDay, applyProposal, errorText, bridgePrompt, parseBridge } from './chatcoach.js';
 import { ACTIVITY_TYPES, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK } from './activity.js';
 
 let state = load();
@@ -78,8 +79,8 @@ function renderToday() {
     targets = planAverage(state.plan);
     mealsHtml = plan.meals.map(renderPlanMeal).join('');
   } else if (ev) {
-    targets = withBonus(dailyTargets(ev, state.profile.objetivo, day.tipo), day);
-    plan = planDay(targets, day, state.excluded);
+    targets = withBonus(targetsFor(ev, day.tipo), day);
+    plan = planDay(targets, day, state.excluded, state.prefs);
     mealsHtml = plan.meals.map((r) => renderMeal(r, targets)).join('');
   }
 
@@ -123,6 +124,7 @@ function renderToday() {
       <a class="button" href="#compras">🛒 Lista de compras</a>
       <a class="button" href="#plano">📝 Meu plano</a>
       <a class="button" href="#receitas">📖 Receitas</a>
+      <a class="button" href="#conversar">💬 Conversar com o nutri</a>
     </div>`;
 }
 
@@ -137,7 +139,10 @@ function renderCoach(day) {
   return `<section class="card coach">
     <header class="row-between"><h3>Seu nutri de bolso</h3>${msgs.length > 2 ? `<button class="link" data-act="coach-all">${ui.coachAll ? 'Menos' : `Ver todas (${msgs.length})`}</button>` : ''}</header>
     ${shown.map((m) => `<p class="coach-msg ${m.tipo}"><span>${icon[m.tipo]}</span>${esc(m.texto)}</p>`).join('')}
-    <button class="link" data-act="mood">${day.semAnimo ? 'Já estou melhor' : 'Estou sem ânimo hoje'}</button>
+    <div class="row-between">
+      <a class="button primary small" href="#conversar">💬 Conversar com o nutri</a>
+      <button class="link" data-act="mood">${day.semAnimo ? 'Já estou melhor' : 'Estou sem ânimo hoje'}</button>
+    </div>
   </section>`;
 }
 
@@ -567,8 +572,8 @@ function weekItems(startDate, days = 7) {
         for (const it of opt?.itens || []) items.push({ foodId: it.foodId, g: it.g });
       }
     } else if (ev) {
-      const t = dailyTargets(ev, state.profile.objetivo, day.tipo);
-      const plan = planDay(t, { ...day, meals: {}, extras: [] }, state.excluded);
+      const t = targetsFor(ev, day.tipo);
+      const plan = planDay(t, { ...day, meals: {}, extras: [] }, state.excluded, state.prefs);
       for (const m of plan.meals) for (const it of m.plan?.items || []) items.push({ foodId: it.food.id, g: it.g });
     }
   }
@@ -934,6 +939,7 @@ function renderProfile() {
       <p class="hint">${usingOwnPlan() ? 'Você está usando o seu plano.' : 'Você está usando o cardápio automático, montado a partir da avaliação.'}</p>
       <a class="button" href="#plano">📝 Meu plano</a>
     </section>
+    ${renderChatSettings()}
     ${renderStravaSettings()}
     <section class="card">
       <h2>Modo exemplo</h2>
@@ -956,9 +962,130 @@ function renderProfile() {
     </section>`;
 }
 
+// ---------- Conversar com o nutri ----------
+const KEY_STORE = 'nutri:anthropicKey';
+const apiKey = () => localStorage.getItem(KEY_STORE) || '';
+
+function chatState() {
+  state.chat ||= { messages: [], view: [], ctx: '' };
+  return state.chat;
+}
+
+function richText(t) {
+  return esc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+}
+
+function renderChat() {
+  const chat = chatState();
+  const key = apiKey();
+  const bubbles = chat.view.map((m, i) => {
+    if (m.role === 'user') return `<p class="bubble me">${richText(m.text)}</p>`;
+    const props = (m.propostas || []).map((p, j) => `
+      <div class="proposal ${p.status || ''}">
+        <span>${esc(p.texto)}</span>
+        ${p.status === 'aplicada' ? '<small>✓ Aplicado</small>' : p.status === 'ignorada' ? '<small>Ignorado</small>'
+          : `<div class="row"><button class="primary small" data-act="prop-apply" data-i="${i}" data-j="${j}">Aplicar</button><button class="small" data-act="prop-skip" data-i="${i}" data-j="${j}">Agora não</button></div>`}
+      </div>`).join('');
+    return `<div class="bubble ai ${m.erro ? 'err' : ''}">${richText(m.text || '')}${props}${(m.notas || []).map((n) => `<small class="note">📝 Anotei: ${esc(n)}</small>`).join('')}</div>`;
+  }).join('');
+  const bridge = `<section class="card bridge">
+      <h3>Conversar no app do Claude <small>(sem custo extra)</small></h3>
+      <ol class="steps-list">
+        <li>Copie seus dados e cole numa conversa nova no Claude.
+          <div class="row"><button class="primary small" data-act="bridge-copy">📋 Copiar meus dados</button><a class="button small" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir o Claude</a></div></li>
+        <li>Converse à vontade: conte o que não deu certo. Quando combinarem mudanças, o Claude te dá um <strong>código de ajuste</strong>.</li>
+        <li>Cole o código aqui e toque em Aplicar no que fizer sentido.
+          <form data-form="bridge"><textarea name="code" rows="3" placeholder="Cole aqui o código de ajuste" required></textarea><button class="small">Ler código</button></form></li>
+      </ol>
+    </section>`;
+  const live = key ? `
+    <form data-form="chat" class="chat-form">
+      <textarea name="msg" rows="2" placeholder="Ex.: não consigo comer no café da manhã, só sinto fome às 10h" required></textarea>
+      <button class="primary" ${ui.chatBusy ? 'disabled' : ''}>Enviar</button>
+    </form>` : '<p class="hint">Prefere conversar aqui dentro do app? Dá para colocar uma chave da Anthropic em <a href="#perfil">Perfil</a>, mas aí cada mensagem tem um custinho.</p>';
+  return `<div class="row-between page-head"><h2>Nutri de bolso</h2>${chat.view.length ? '<button class="link" data-act="chat-new">Limpar conversa</button>' : ''}</div>
+    ${key ? '' : bridge}
+    ${chat.view.length || key ? `<section class="chat ${key ? 'live' : ''}">${key ? '<p class="bubble ai">Oi! Me conta o que não está funcionando: um alimento que você não curte, um horário que não dá, fome em algum momento, a rotina que mudou... Eu ajusto o cardápio com você, sem dieta maluca e cuidando dos nutrientes.</p>' : ''}${bubbles}${ui.chatBusy ? '<p class="bubble ai typing">Pensando…</p>' : ''}</section>` : ''}
+    ${chat.view.length > 40 ? '<p class="hint">A conversa está longa. Começar uma nova deixa as respostas mais rápidas e baratas; o que eu anotei continua valendo.</p>' : ''}
+    ${key ? `<details class="card"><summary>Ou converse no app do Claude, sem custo</summary>${bridge}</details>` : ''}
+    ${live}`;
+}
+
+function appContext() {
+  const ev = currentEvaluation();
+  const day = getDay(todayStr());
+  const targets = usingOwnPlan() ? planAverage(state.plan) : ev ? withBonus(targetsFor(ev, day.tipo), day) : null;
+  return buildContext({ state, ev, targets, recentDays: recentDaySummaries(), today: todayStr() });
+}
+
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch {
+    const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove(); return ok;
+  }
+}
+
+function renderChatSettings() {
+  const key = apiKey();
+  const notas = state.nutriNotas || [];
+  const prefs = state.prefs || {};
+  const off = (prefs.off || []).map((id) => MEALS.find((m) => m.id === id)?.nome).filter(Boolean);
+  const fixos = Object.entries(prefs.fixos || {}).map(([k, id]) => `${MEALS.find((m) => m.id === k.split('.')[0])?.nome}: ${FOODS.find((f) => f.id === id)?.nome || id}`);
+  return `<section class="card">
+    <h2>Nutri de bolso (conversa)</h2>
+    <p class="hint">Sem custo: em <a href="#conversar">Conversar</a>, copie seus dados para o app do Claude e cole de volta o código de ajuste.</p>
+    <h3>Chat dentro do app (opcional, pago)</h3>
+    <p class="hint">Com uma chave da Anthropic, dá para conversar aqui dentro. Cada mensagem custa poucos centavos na sua conta da Anthropic. A chave fica só neste aparelho e não vai no backup.</p>
+    ${key ? `<p>Chave salva (termina em …${esc(key.slice(-4))}). <button class="link" data-act="chat-key-del">Remover chave</button></p>`
+      : `<form data-form="chat-key" class="row"><input name="key" type="password" autocomplete="off" placeholder="sk-ant-..." required><button class="primary">Salvar chave</button></form>
+         <p class="hint">Crie a chave em <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.</p>`}
+    ${off.length || fixos.length || prefs.proteinaGkg ? `<h3>Combinados com o nutri</h3><ul class="plain">
+      ${off.length ? `<li>Refeições desligadas: ${esc(off.join(', '))}</li>` : ''}
+      ${fixos.map((f) => `<li>${esc(f)}</li>`).join('')}
+      ${prefs.proteinaGkg ? `<li>Proteína: ${fmt(prefs.proteinaGkg, 1)} g por kg</li>` : ''}
+    </ul><button class="small" data-act="prefs-reset">Desfazer combinados</button>` : ''}
+    ${notas.length ? `<h3>O que o nutri anotou</h3><ul class="plain">${notas.map((n, i) => `<li>${esc(n.texto)} <button class="link" data-act="nota-del" data-i="${i}" aria-label="Apagar anotação">✕</button></li>`).join('')}</ul>` : ''}
+    <a class="button" href="#conversar">💬 Conversar</a>
+  </section>`;
+}
+
+function recentDaySummaries() {
+  return Object.keys(state.days).filter((d) => d <= todayStr()).sort().slice(-7)
+    .map((d) => summarizeDay(state.days[d]));
+}
+
+async function sendChatMessage(text) {
+  const chat = chatState();
+  const ctx = appContext();
+  const content = [];
+  if (ctx !== chat.ctx) content.push({ type: 'text', text: `<dados_do_app>\n${ctx}\n</dados_do_app>` });
+  content.push({ type: 'text', text });
+  const before = chat.messages.length;
+  chat.messages.push({ role: 'user', content });
+  chat.view.push({ role: 'user', text });
+  ui.chatBusy = true;
+  save(state); render(); scrollChat();
+  try {
+    const r = await sendChat({ apiKey: apiKey(), chat, state });
+    chat.ctx = ctx;
+    if (r.notas.length) state.nutriNotas = [...(state.nutriNotas || []), ...r.notas.map((t) => ({ data: todayStr(), texto: t }))];
+    chat.view.push({ role: 'ai', text: r.texto, propostas: r.propostas, notas: r.notas });
+  } catch (err) {
+    chat.messages.length = before; // desfaz a tentativa para a conversa continuar íntegra
+    chat.view.pop();
+    chat.view.push({ role: 'ai', text: errorText(err), erro: true });
+    ui.chatDraft = text;
+  }
+  ui.chatBusy = false;
+  persist(); scrollChat();
+  if (ui.chatDraft) { const ta = $('form[data-form=chat] textarea'); if (ta) ta.value = ui.chatDraft; ui.chatDraft = null; }
+}
+
+function scrollChat() { if (route() === 'conversar') window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
+
 // ---------- Render e eventos ----------
-const ROUTES = { hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes };
-const NAV_OF = { guia: 'hoje', compras: 'hoje', plano: 'hoje', adicionar: 'hoje', receitas: 'hoje' };
+const ROUTES = { hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat };
+const NAV_OF = { guia: 'hoje', compras: 'hoje', plano: 'hoje', adicionar: 'hoje', receitas: 'hoje', conversar: 'hoje' };
 
 function route() { return (location.hash.slice(1) || 'hoje').split('/')[0]; }
 
@@ -980,7 +1107,16 @@ function currentTargets() {
   const ev = currentEvaluation();
   if (usingOwnPlan() || !ev) return planAverage(state.plan);
   const day = getDay(viewDate);
-  return withBonus(dailyTargets(ev, state.profile.objetivo, day.tipo), day);
+  return withBonus(targetsFor(ev, day.tipo), day);
+}
+
+// Metas do dia com o que foi combinado com o nutri de bolso (proteína por kg).
+function targetsFor(ev, tipo) {
+  const t = dailyTargets(ev, state.profile.objetivo, tipo);
+  const g = state.prefs?.proteinaGkg;
+  if (!g) return t;
+  const p = g * ev.peso;
+  return { ...t, p, c: Math.max(50, (t.kcal - p * 4 - t.f * 9) / 4) };
 }
 
 // Parte das calorias do exercício registrado volta para a meta (como carboidrato).
@@ -1000,6 +1136,27 @@ document.addEventListener('click', (e) => {
     case 'strava-sync': return syncStrava();
     case 'strava-off':
       if (confirm('Desconectar do Strava? Os treinos já importados continuam no app.')) { state.strava = { clientId: state.strava.clientId }; persist(); }
+      return;
+    case 'prop-apply': {
+      const p = chatState().view[el.dataset.i]?.propostas?.[el.dataset.j];
+      if (p && !p.status) { applyProposal(state, p); p.status = 'aplicada'; toast('Cardápio ajustado'); }
+      return persist();
+    }
+    case 'prop-skip': {
+      const p = chatState().view[el.dataset.i]?.propostas?.[el.dataset.j];
+      if (p && !p.status) p.status = 'ignorada';
+      return persist();
+    }
+    case 'chat-new':
+      if (confirm('Limpar a conversa? O que o nutri anotou e os ajustes aplicados continuam valendo.')) { state.chat = { messages: [], view: [], ctx: '' }; persist(); }
+      return;
+    case 'bridge-copy':
+      copyText(bridgePrompt(appContext())).then((ok) => toast(ok ? 'Copiado! Agora cole no Claude.' : 'Não consegui copiar.'));
+      return;
+    case 'chat-key-del': localStorage.removeItem(KEY_STORE); return render();
+    case 'nota-del': state.nutriNotas.splice(Number(el.dataset.i), 1); return persist();
+    case 'prefs-reset':
+      if (confirm('Desfazer refeições desligadas, alimentos fixos e ajuste de proteína?')) { state.prefs = {}; persist(); }
       return;
     case 'coach-all': ui.coachAll = !ui.coachAll; return render();
     case 'mood': day.semAnimo = !day.semAnimo; return persist();
@@ -1108,7 +1265,7 @@ document.addEventListener('click', (e) => {
     case 'subs': ui.openSubs = ui.openSubs === el.dataset.key ? null : el.dataset.key; return render();
     case 'pick': day.overrides[el.dataset.key] = el.dataset.food; ui.openSubs = null; return persist();
     case 'meal-done': {
-      const plan = planDay(currentTargets(), day, state.excluded).meals.find((m) => m.meal.id === el.dataset.meal);
+      const plan = planDay(currentTargets(), day, state.excluded, state.prefs).meals.find((m) => m.meal.id === el.dataset.meal);
       day.meals[el.dataset.meal] = { status: 'feita', eaten: plan.plan.total, plan: plan.plan };
       return persist();
     }
@@ -1225,6 +1382,25 @@ document.addEventListener('submit', (e) => {
   const form = e.target;
   e.preventDefault();
   const kind = form.dataset.form;
+  if (kind === 'chat-key') {
+    const k = new FormData(form).get('key').trim();
+    if (!k.startsWith('sk-ant-')) return toast('Essa não parece uma chave da Anthropic (começa com sk-ant-).');
+    localStorage.setItem(KEY_STORE, k);
+    toast('Chave salva neste aparelho');
+    return render();
+  }
+  if (kind === 'bridge') {
+    const r = parseBridge(new FormData(form).get('code'), state);
+    if (r.notas.length) state.nutriNotas = [...(state.nutriNotas || []), ...r.notas.map((t) => ({ data: todayStr(), texto: t }))];
+    if (r.propostas.length || r.notas.length) chatState().view.push({ role: 'ai', text: 'Ajustes combinados no Claude:', propostas: r.propostas, notas: r.notas });
+    if (r.erros.length) toast(r.erros[0]);
+    return persist();
+  }
+  if (kind === 'chat') {
+    const text = new FormData(form).get('msg').trim();
+    if (text && !ui.chatBusy && apiKey()) sendChatMessage(text);
+    return;
+  }
   if (kind === 'profile') {
     const fd = new FormData(form);
     state.profile = { nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: fd.get('nascimento'), altura: num(fd.get('altura')), atividade: fd.get('atividade'), objetivo: fd.get('objetivo'), tom: fd.get('tom') };

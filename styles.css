@@ -269,3 +269,29 @@ h4 { margin: .75rem 0 .3rem; font-size: .95rem; }
 .steps { margin: .25rem 0 .75rem; padding-left: 1.2rem; font-size: .9rem; }
 .steps li { margin-bottom: .4rem; }
 code { font-size: .82rem; background: var(--bg); padding: .05rem .3rem; border-radius: 4px; word-break: break-all; }
+
+/* Conversa com o nutri */
+a.button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+@media (prefers-color-scheme: dark) { a.button.primary { color: #0c1a15; } }
+.small, button.small, a.button.small { padding: .35rem .7rem; font-size: .85rem; }
+.page-head { margin: .5rem 0 1rem; }
+.chat { display: flex; flex-direction: column; gap: .6rem; margin-bottom: 7.5rem; }
+.bubble { margin: 0; padding: .7rem .9rem; border-radius: var(--radius); max-width: 88%; line-height: 1.45; }
+.bubble.ai { background: var(--card); border: 1px solid var(--line); align-self: flex-start; border-bottom-left-radius: 4px; }
+.bubble.me { background: var(--brand-soft); align-self: flex-end; border-bottom-right-radius: 4px; }
+.bubble.err { border-color: var(--danger); }
+.bubble.typing { color: var(--muted); font-style: italic; }
+.bubble .note { display: block; margin-top: .5rem; }
+.proposal { margin-top: .6rem; padding: .6rem; border: 1px dashed var(--brand); border-radius: 10px; display: flex; flex-direction: column; gap: .4rem; }
+.proposal.aplicada { border-style: solid; background: var(--brand-soft); }
+.proposal.ignorada { opacity: .6; }
+.chat-form { position: fixed; left: 0; right: 0; bottom: 64px; display: flex; gap: .5rem; padding: .6rem; background: var(--bg); border-top: 1px solid var(--line); max-width: 640px; margin: 0 auto; z-index: 9; }
+.chat-form textarea { flex: 1; resize: none; }
+ul.plain { padding-left: 1.1rem; }
+.steps-list { padding-left: 1.2rem; display: flex; flex-direction: column; gap: .7rem; margin: .5rem 0 0; }
+.steps-list .row, .steps-list form { margin-top: .4rem; }
+.steps-list form { display: flex; flex-direction: column; gap: .4rem; align-items: flex-start; }
+.steps-list textarea { width: 100%; }
+.chat:not(.live) { margin-bottom: 1rem; }
+details.card summary { cursor: pointer; font-weight: 600; }
+details.card .bridge { border: 0; padding: 0; margin: .5rem 0 0; }

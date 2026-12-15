@@ -188,12 +188,17 @@ export function portionLabel(food, g) {
  * Refeições feitas ou fora de casa contam o que foi comido; o que falta é
  * redistribuído entre as refeições ainda pendentes.
  */
-export function planDay(targets, day, excluded = []) {
+// prefs (combinado com o nutri de bolso): off = refeições que a pessoa não faz;
+// fixos = { 'cafe.prot': 'ovo' } alimento preferido de um componente.
+export function planDay(targets, day, excluded = [], prefs = {}) {
   const dn = dayNumber(day.date);
   const meals = day.meals || {};
+  const off = new Set((prefs.off || []).filter((id) => !meals[id]));
+  const fixos = prefs.fixos || {};
+  const MEALS_ON = MEALS.filter((m) => !off.has(m.id));
   let consumed = { kcal: 0, p: 0, c: 0, f: 0 };
   let pendingShare = 0;
-  for (const m of MEALS) {
+  for (const m of MEALS_ON) {
     const st = meals[m.id];
     if (st?.status === 'feita' || st?.status === 'fora') consumed = sumMacros([consumed, st.eaten]);
     else if (st?.status !== 'pulada') pendingShare += m.share;
@@ -207,11 +212,13 @@ export function planDay(targets, day, excluded = []) {
     f: Math.max(0, targets.f - consumed.f),
   };
 
-  const result = MEALS.map((meal, mi) => {
+  const result = MEALS_ON.map((meal) => {
+    const mi = MEALS.indexOf(meal);
     const st = meals[meal.id] || { status: 'pendente' };
     const foodsBySlot = {};
     meal.slots.forEach((slot, si) => {
-      foodsBySlot[slot.key] = pickFood(slot, dn, mi, si, excluded, day.overrides?.[`${meal.id}.${slot.key}`]);
+      const key = `${meal.id}.${slot.key}`;
+      foodsBySlot[slot.key] = pickFood(slot, dn, mi, si, excluded, day.overrides?.[key] || fixos[key]);
     });
     if (st.status === 'feita' || st.status === 'fora' || st.status === 'pulada') {
       return { meal, status: st.status, eaten: st.eaten, plan: st.plan || null, outKcal: st.outKcal };

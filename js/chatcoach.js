@@ -1,0 +1,317 @@
+// Nutri de bolso que conversa: chat com a IA (Claude, da Anthropic) usando a chave
+// da própria pessoa, guardada só neste aparelho. A IA pode propor mudanças no
+// cardápio; o app só aplica quando a pessoa toca em "Aplicar".
+import { MEALS } from './menu.js';
+import { FOODS, FOOD_BY_ID, GROUP_NAMES } from './foods.js';
+
+export const MODEL = 'claude-opus-5-5';
+const MAX_ROUNDS = 4;
+
+export const SLOT_NAMES = { carb: 'carboidrato', prot: 'proteína', fruta: 'fruta', gord: 'gordura boa', leg: 'feijão/leguminosa', veg1: 'salada', veg2: 'legumes' };
+
+export const SYSTEM = `Você é o "nutri de bolso", um acompanhante de nutrição dentro de um app pessoal. Fale em português do Brasil, com frases curtas e naturais, como numa conversa de WhatsApp com uma nutricionista de confiança.
+
+Como você trabalha:
+- A pessoa conta o que não deu certo (não gostou de um alimento, não tem tempo de cozinhar, sente fome em certo horário, não toma café da manhã, come fora, saiu da dieta...). Você entende o motivo, acolhe sem julgamento e adapta o plano para caber na vida dela.
+- Nada de dieta restritiva ou terrorismo nutricional. O plano precisa fazer sentido para a pessoa e ser sustentável. Flexibilidade e constância valem mais que perfeição.
+- Cuide dos nutrientes ao trocar: mantenha proteína suficiente, fibras (frutas, legumes, feijão, integrais), gorduras boas e variedade. Se tirar um grupo inteiro, sugira de onde vem o nutriente que ele fornecia (por exemplo, cálcio sem laticínios, ferro sem carne vermelha).
+- Pergunte quando faltar informação importante, mas não transforme a conversa num interrogatório: uma pergunta por vez.
+- Para mudar o cardápio, use as ferramentas. Elas viram uma proposta com o botão "Aplicar" para a pessoa decidir; diga em uma frase o que vai mudar. Use só ids que aparecem nos dados do app.
+- Use a ferramenta "anotar" para guardar o que vale lembrar nas próximas conversas (rotina, preferências, alergias, o que funcionou).
+- Siga o tom escolhido no perfil: "gentil" acolhe e incentiva; "firme" é direto e dá puxão de orelha quando ela está vacilando muito, sempre com respeito.
+- Você não substitui nutricionista ou médico. Diante de sinais de transtorno alimentar, gravidez, doença, remédios ou sintomas, recomende com carinho procurar um profissional e não proponha cortes de calorias.
+- Responda em poucos parágrafos. Sem tabelas grandes.`;
+
+const ids = { type: 'array', items: { type: 'string' } };
+const mealIds = MEALS.map((m) => m.id);
+
+export const TOOLS = [
+  {
+    name: 'excluir_alimentos',
+    description: 'Propõe tirar alimentos do cardápio automático (ela não gosta, não tem acesso, faz mal). Use os ids da lista de alimentos.',
+    strict: true,
+    input_schema: { type: 'object', properties: { ids, motivo: { type: 'string' } }, required: ['ids', 'motivo'], additionalProperties: false },
+  },
+  {
+    name: 'incluir_alimentos',
+    description: 'Propõe voltar alimentos que estavam fora do cardápio.',
+    strict: true,
+    input_schema: { type: 'object', properties: { ids }, required: ['ids'], additionalProperties: false },
+  },
+  {
+    name: 'ajustar_refeicoes',
+    description: 'Propõe desligar refeições que ela não faz (as calorias vão para as outras) ou religar refeições.',
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {
+        desligar: { type: 'array', items: { type: 'string', enum: mealIds } },
+        ligar: { type: 'array', items: { type: 'string', enum: mealIds } },
+      },
+      required: ['desligar', 'ligar'], additionalProperties: false,
+    },
+  },
+  {
+    name: 'fixar_alimento',
+    description: 'Propõe usar sempre um alimento num componente de uma refeição (por exemplo, sempre ovo na proteína do café). Use alimento "" para voltar ao rodízio automático.',
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {
+        refeicao: { type: 'string', enum: mealIds },
+        componente: { type: 'string', enum: Object.keys(SLOT_NAMES) },
+        alimento: { type: 'string' },
+      },
+      required: ['refeicao', 'componente', 'alimento'], additionalProperties: false,
+    },
+  },
+  {
+    name: 'ajustar_metas',
+    description: 'Propõe mudar o objetivo e/ou a proteína diária em g por kg de peso (faixa segura 1,2 a 2,4). Use objetivo "igual" e proteina_g_kg 0 para não mudar aquele item.',
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {
+        objetivo: { type: 'string', enum: ['igual', 'perder', 'manter', 'ganhar'] },
+        proteina_g_kg: { type: 'number' },
+      },
+      required: ['objetivo', 'proteina_g_kg'], additionalProperties: false,
+    },
+  },
+  {
+    name: 'anotar',
+    description: 'Guarda uma observação curta sobre a pessoa para as próximas conversas (rotina, preferências, alergias, o que funcionou). Salva na hora, sem precisar aplicar.',
+    strict: true,
+    input_schema: { type: 'object', properties: { texto: { type: 'string' } }, required: ['texto'], additionalProperties: false },
+  },
+];
+
+const mealName = (id) => MEALS.find((m) => m.id === id)?.nome || id;
+const foodName = (id) => FOOD_BY_ID[id]?.nome || id;
+const list = (arr) => arr.map(foodName).join(', ');
+
+/** Transforma o pedido de uma ferramenta numa proposta legível, ou num erro. */
+export function toProposal(name, input, state) {
+  const prefs = state.prefs || {};
+  const known = (arr) => (arr || []).filter((id) => FOOD_BY_ID[id]);
+  if (name === 'excluir_alimentos') {
+    const ok = known(input.ids).filter((id) => !state.excluded.includes(id));
+    if (!ok.length) return { erro: 'Nenhum id válido (ou já estão fora).' };
+    return { tipo: name, ids: ok, texto: `Tirar do cardápio: ${list(ok)}` };
+  }
+  if (name === 'incluir_alimentos') {
+    const ok = known(input.ids).filter((id) => state.excluded.includes(id));
+    if (!ok.length) return { erro: 'Nenhum desses alimentos está fora do cardápio.' };
+    return { tipo: name, ids: ok, texto: `Voltar ao cardápio: ${list(ok)}` };
+  }
+  if (name === 'ajustar_refeicoes') {
+    const off = new Set(prefs.off || []);
+    const desligar = (input.desligar || []).filter((id) => mealIds.includes(id) && !off.has(id));
+    const ligar = (input.ligar || []).filter((id) => off.has(id));
+    if (desligar.length + ligar.length === 0) return { erro: 'Nada a mudar nas refeições.' };
+    if (mealIds.filter((id) => !off.has(id) && !desligar.includes(id)).length + ligar.length < 2) return { erro: 'Precisa sobrar pelo menos 2 refeições.' };
+    const t = [desligar.length && `Tirar: ${desligar.map(mealName).join(', ')}`, ligar.length && `Voltar: ${ligar.map(mealName).join(', ')}`].filter(Boolean).join(' · ');
+    return { tipo: name, desligar, ligar, texto: t };
+  }
+  if (name === 'fixar_alimento') {
+    const meal = MEALS.find((m) => m.id === input.refeicao);
+    const slot = meal?.slots.find((s) => s.key === input.componente);
+    if (!slot) return { erro: `A refeição ${mealName(input.refeicao)} não tem o componente ${input.componente}. Componentes dela: ${meal ? meal.slots.map((s) => s.key).join(', ') : '-'}.` };
+    if (!input.alimento) return { tipo: name, chave: `${meal.id}.${slot.key}`, alimento: '', texto: `${meal.nome}: ${SLOT_NAMES[slot.key]} volta ao rodízio` };
+    const f = FOOD_BY_ID[input.alimento];
+    if (!f) return { erro: `Alimento "${input.alimento}" não existe na lista.` };
+    return { tipo: name, chave: `${meal.id}.${slot.key}`, alimento: f.id, texto: `${meal.nome}: sempre ${f.nome} no lugar de ${SLOT_NAMES[slot.key]}` };
+  }
+  if (name === 'ajustar_metas') {
+    const objetivo = ['perder', 'manter', 'ganhar'].includes(input.objetivo) ? input.objetivo : null;
+    const g = Number(input.proteina_g_kg) > 0 ? Math.min(2.4, Math.max(1.2, Number(input.proteina_g_kg))) : null;
+    if (!objetivo && !g) return { erro: 'Nada a mudar nas metas.' };
+    const nomes = { perder: 'perder gordura', manter: 'manter o peso', ganhar: 'ganhar massa' };
+    const t = [objetivo && `Objetivo: ${nomes[objetivo]}`, g && `Proteína: ${g.toLocaleString('pt-BR')} g por kg`].filter(Boolean).join(' · ');
+    return { tipo: name, objetivo, proteinaGkg: g, texto: t };
+  }
+  return { erro: 'Ferramenta desconhecida.' };
+}
+
+/** Aplica uma proposta aceita no estado do app. */
+export function applyProposal(state, p) {
+  state.prefs ||= {};
+  if (p.tipo === 'excluir_alimentos') state.excluded = [...new Set([...state.excluded, ...p.ids])];
+  if (p.tipo === 'incluir_alimentos') state.excluded = state.excluded.filter((id) => !p.ids.includes(id));
+  if (p.tipo === 'ajustar_refeicoes') {
+    const off = new Set(state.prefs.off || []);
+    p.desligar.forEach((id) => off.add(id));
+    p.ligar.forEach((id) => off.delete(id));
+    state.prefs.off = [...off];
+  }
+  if (p.tipo === 'fixar_alimento') {
+    const fixos = { ...(state.prefs.fixos || {}) };
+    if (p.alimento) fixos[p.chave] = p.alimento; else delete fixos[p.chave];
+    state.prefs.fixos = fixos;
+  }
+  if (p.tipo === 'ajustar_metas') {
+    if (p.objetivo) state.profile.objetivo = p.objetivo;
+    if (p.proteinaGkg) state.prefs.proteinaGkg = p.proteinaGkg;
+  }
+  return state;
+}
+
+/** Resumo do app que vai junto da mensagem, para a IA saber como está a pessoa. */
+export function buildContext({ state, ev, targets, recentDays, today }) {
+  const p = state.profile || {};
+  const prefs = state.prefs || {};
+  const lines = [`Hoje: ${today}. Tom escolhido: ${p.tom === 'firme' ? 'firme' : 'gentil'}.`];
+  lines.push(`Perfil: ${p.nome || 'sem nome'}, sexo ${p.sexo || '?'}, nascimento ${p.nascimento || '?'}, altura ${p.altura || '?'} cm, atividade ${p.atividade || '?'}, objetivo ${p.objetivo || 'manter'}.`);
+  if (ev) lines.push(`Avaliação: peso ${ev.peso} kg${ev.percGordura ? `, gordura ${ev.percGordura.toFixed(1)}%` : ''}${ev.massaMagra ? `, massa magra ${ev.massaMagra.toFixed(1)} kg` : ''}, TMB ${Math.round(ev.tmb)} kcal, gasto total ${Math.round(ev.get)} kcal.`);
+  else lines.push('Ainda sem avaliação física no app.');
+  if (targets) lines.push(`Metas do dia: ${Math.round(targets.kcal)} kcal, proteína ${Math.round(targets.p)} g, carboidrato ${Math.round(targets.c)} g, gordura ${Math.round(targets.f)} g.`);
+  if (prefs.proteinaGkg) lines.push(`Proteína combinada: ${prefs.proteinaGkg} g/kg.`);
+  if (state.plan?.ativo) lines.push('Ela está seguindo um plano próprio (Meu plano), não o cardápio automático. As ferramentas mexem no cardápio automático.');
+
+  lines.push('\nRefeições do cardápio automático (id: nome, horário, componentes e opções em rodízio):');
+  for (const m of MEALS) {
+    const off = (prefs.off || []).includes(m.id);
+    const slots = m.slots.map((s) => {
+      const fixed = prefs.fixos?.[`${m.id}.${s.key}`];
+      return `${s.key}=${fixed ? `FIXO ${fixed}` : [...new Set(s.opcoes)].join('/')}`;
+    }).join('; ');
+    lines.push(`- ${m.id}: ${m.nome} ${m.hora}${off ? ' (DESLIGADA)' : ''} | ${slots}`);
+  }
+  if (state.excluded.length) lines.push(`Fora do cardápio: ${state.excluded.join(', ')}.`);
+
+  if (recentDays.length) {
+    lines.push('\nÚltimos dias:');
+    for (const d of recentDays) lines.push(`- ${d}`);
+  }
+  if (state.nutriNotas?.length) {
+    lines.push('\nAnotações de conversas anteriores:');
+    for (const n of state.nutriNotas.slice(-30)) lines.push(`- (${n.data}) ${n.texto}`);
+  }
+  const byGroup = {};
+  for (const f of FOODS) (byGroup[f.grupo] ||= []).push(`${f.id}=${f.nome}`);
+  lines.push('\nAlimentos disponíveis (id=nome):');
+  for (const [g, arr] of Object.entries(byGroup)) lines.push(`${GROUP_NAMES[g] || g}: ${arr.join('; ')}`);
+  return lines.join('\n');
+}
+
+/** Resumo de um dia para o contexto. */
+export function summarizeDay(day, mealNames = Object.fromEntries(MEALS.map((m) => [m.id, m.nome]))) {
+  const st = Object.entries(day.meals || {}).map(([id, m]) => `${mealNames[id] || id} ${m.status}`).join(', ');
+  const extras = (day.extras || []).map((x) => x.nome).filter(Boolean);
+  const bits = [day.date, st || 'sem refeições marcadas'];
+  if (extras.length) bits.push(`extras: ${extras.join(', ')}`);
+  if (day.agua) bits.push(`água ${day.agua} ml`);
+  if (day.sono) bits.push(`sono ${day.sono}/5`);
+  if (day.estresse) bits.push(`estresse ${day.estresse}/5`);
+  if (day.semAnimo) bits.push('sem ânimo');
+  if (day.atividades?.length) bits.push(`atividade: ${day.atividades.map((a) => a.nome || a.tipo).join(', ')}`);
+  return bits.join(' · ');
+}
+
+async function client(apiKey) {
+  const { default: Anthropic } = await import('../vendor/anthropic/anthropic.js');
+  return new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
+}
+
+/**
+ * Envia a conversa e resolve as chamadas de ferramenta.
+ * chat.messages é a conversa completa (com os blocos que a API devolve, sem editar).
+ * Devolve { propostas, notas, texto } e acrescenta tudo em chat.messages.
+ */
+export async function sendChat({ apiKey, chat, state }) {
+  const api = await client(apiKey);
+  const propostas = [], notas = [];
+  let texto = '';
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const res = await api.beta.messages.create({
+      model: MODEL,
+      max_tokens: 4000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      thinking: { type: 'adaptive' },
+      output_config: { effort: 'medium' },
+      cache_control: { type: 'ephemeral' },
+      system: SYSTEM,
+      tools: TOOLS,
+      messages: chat.messages,
+    });
+    if (res.stop_reason === 'refusal') {
+      return { propostas, notas, texto: texto || 'Não consegui responder a isso. Pode me contar de outro jeito?' };
+    }
+    chat.messages.push({ role: 'assistant', content: res.content });
+    texto += res.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+    if (res.stop_reason !== 'tool_use') break;
+    const results = [];
+    for (const b of res.content.filter((x) => x.type === 'tool_use')) {
+      if (b.name === 'anotar') {
+        const t = String(b.input?.texto || '').trim().slice(0, 300);
+        if (t) notas.push(t);
+        results.push({ type: 'tool_result', tool_use_id: b.id, content: t ? 'Anotado.' : 'Texto vazio.' });
+        continue;
+      }
+      const p = toProposal(b.name, b.input || {}, state);
+      if (p.erro) results.push({ type: 'tool_result', tool_use_id: b.id, content: p.erro, is_error: true });
+      else {
+        propostas.push(p);
+        results.push({ type: 'tool_result', tool_use_id: b.id, content: `Proposta mostrada com o botão Aplicar: ${p.texto}. Ela decide.` });
+      }
+    }
+    chat.messages.push({ role: 'user', content: results });
+    if (texto) texto += '\n';
+  }
+  return { propostas, notas, texto: texto.trim() };
+}
+
+/** Mensagem amigável para erros da API. */
+export function errorText(err) {
+  const s = err?.status;
+  if (s === 401) return 'A chave não funcionou. Confira em Perfil → Nutri de bolso.';
+  if (s === 400 && /credit|billing|balance/i.test(err?.message || '')) return 'Sua conta da Anthropic está sem créditos. Adicione créditos no console da Anthropic.';
+  if (s === 429) return 'Muitas mensagens seguidas. Espere um minutinho e tente de novo.';
+  if (s >= 500) return 'O serviço da IA está instável agora. Tente de novo daqui a pouco.';
+  if (!navigator.onLine) return 'Você está sem internet.';
+  return 'Não consegui falar com a IA agora. ' + (err?.message ? `(${err.message})` : '');
+}
+
+// ---------- Ponte com o app do Claude (sem custo de API) ----------
+// O app copia um resumo + instruções; a pessoa conversa no app do Claude e cola
+// de volta o "código de ajuste" que ele gerar.
+export function bridgePrompt(ctx) {
+  const tools = TOOLS.map((t) => `- ${t.name}: ${t.description} Dados: ${JSON.stringify(Object.fromEntries(Object.entries(t.input_schema.properties).map(([k, v]) => [k, v.enum ? v.enum.join('|') : v.type === 'array' ? (v.items.enum ? `[${v.items.enum.join('|')}]` : '[ids]') : v.type])))}`).join('\n');
+  return `${SYSTEM}
+
+Estou falando com você pelo meu app de nutrição. Abaixo estão os meus dados atuais do app. Quero conversar sobre o que não está dando certo e adaptar o cardápio.
+
+Quando combinarmos mudanças, termine a sua resposta com um bloco de código assim (só JSON, para eu colar no app):
+\`\`\`ajuste
+{"mudancas":[{"ferramenta":"excluir_alimentos","dados":{"ids":["tilapia"],"motivo":"não gosta"}}]}
+\`\`\`
+Mudanças possíveis:
+${tools}
+Se não houver mudança, não gere o bloco. Comece me perguntando como está sendo seguir o plano.
+
+<dados_do_app>
+${ctx}
+</dados_do_app>`;
+}
+
+/** Lê o código colado. Devolve { propostas, notas, erros }. */
+export function parseBridge(text, state) {
+  const out = { propostas: [], notas: [], erros: [] };
+  const m = String(text).match(/\{[\s\S]*\}/);
+  if (!m) { out.erros.push('Não achei o código. Copie o bloco inteiro que o Claude gerou.'); return out; }
+  let data;
+  try { data = JSON.parse(m[0]); } catch { out.erros.push('O código está incompleto. Copie o bloco inteiro de novo.'); return out; }
+  const list = Array.isArray(data) ? data : data.mudancas || [];
+  const names = new Set(TOOLS.map((t) => t.name));
+  for (const item of list) {
+    const name = item?.ferramenta || item?.name;
+    const input = item?.dados || item?.input || {};
+    if (!names.has(name)) { out.erros.push(`Mudança desconhecida: ${name}`); continue; }
+    if (name === 'anotar') { const t = String(input.texto || '').trim().slice(0, 300); if (t) out.notas.push(t); continue; }
+    const p = toProposal(name, input, state);
+    if (p.erro) out.erros.push(p.erro); else out.propostas.push(p);
+  }
+  if (!out.propostas.length && !out.notas.length && !out.erros.length) out.erros.push('O código não tinha mudanças.');
+  return out;
+}
