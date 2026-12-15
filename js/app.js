@@ -168,7 +168,7 @@ function avaliacaoMesCard() {
   if (last && shiftDate(last.data, 30) > todayStr()) return '';
   return `<section class="card callout">
     <strong>${last ? 'Hora da avaliação do mês 📏' : 'Faça sua primeira avaliação 📏'}</strong>
-    <p class="hint">Uma vez por mês: medidas e dobras mostram se o que sai é gordura e se a massa magra está sendo preservada (é ela que deixa o corpo firme e ajuda a emagrecer).</p>
+    <p class="hint">Uma vez por mês: medidas, dobras e fotos (frente, lado e costas) mostram se o que sai é gordura e se a massa magra está sendo preservada (é ela que deixa o corpo firme e ajuda a emagrecer).</p>
     <p class="hint">Não tem como medir agora? Tudo bem: o plano continua se ajustando pelo peso e pelas respostas dos check-ins, com proteína alta para proteger a massa magra.</p>
     <div class="row"><a class="button primary" href="#avaliacao">Fazer avaliação</a><button data-act="aval-depois">Este mês não</button></div>
   </section>`;
@@ -770,6 +770,7 @@ function renderAssessment() {
         <div class="row"><button class="primary">${editing ? 'Salvar alterações' : 'Salvar avaliação'}</button>${editing ? '<button type="button" data-act="edit-cancel">Cancelar</button>' : ''}</div>
       </form>
     </section>
+    ${renderFotosEvolucao()}
     ${list.length ? `<section class="card"><h2>Histórico</h2><ul class="history">
       ${[...list].reverse().map((a) => {
         const r = evaluate(p, a);
@@ -1058,6 +1059,41 @@ function renderProgress() {
     </ul></section>` : ''}`;
 }
 
+
+// ---------- Fotos de evolução (frente, lado, costas) ----------
+const POSES = [['frente', 'Frente'], ['lado', 'Lado'], ['costas', 'Costas']];
+function fotosCorpo(pose) { return (state.fotosCorpo || []).filter((f) => f.pose === pose).sort((a, b) => a.data.localeCompare(b.data) || a.id.localeCompare(b.id)); }
+function renderFotosEvolucao() {
+  const total = (state.fotosCorpo || []).length;
+  const pose = ui.fotoPose || 'frente';
+  const fs = fotosCorpo(pose);
+  const first = fs[0], last = fs[fs.length - 1];
+  const dias = first && last && first !== last ? Math.round((new Date(last.data) - new Date(first.data)) / 864e5) : 0;
+  const thumb = (f, label) => f ? `<figure><button class="fe-img" data-act="fe-view" data-id="${f.id}" aria-label="Ver foto"><img src="${f.img}" alt="${label}"></button><figcaption>${label} · ${dateBR(f.data)}</figcaption></figure>` : `<figure class="fe-vazio"><span>📷</span><figcaption>${label}</figcaption></figure>`;
+  return `<section class="card fotos-ev">
+    <div class="row-between"><h2>📸 Fotos de evolução</h2>${total ? `<small>${total} foto${total > 1 ? 's' : ''}</small>` : ''}</div>
+    <p class="hint">Uma vez por mês, junto com as medidas: fotos de frente, de lado e de costas. O app guarda as primeiras e compara com a mais recente. Às vezes a balança empaca, mas a foto mostra a mudança.</p>
+    <div class="subnav fe-poses" role="tablist">${POSES.map(([k, l]) => `<a role="tab" href="javascript:void 0" data-act="fe-pose" data-v="${k}" class="${k === pose ? 'on' : ''}">${l}${fotosCorpo(k).length ? ` (${fotosCorpo(k).length})` : ''}</a>`).join('')}</div>
+    ${fs.length ? `<div class="fe-comp">${thumb(first, 'Primeira')}${fs.length > 1 ? thumb(last, 'Última') : thumb(null, 'Próxima')}</div>
+      ${dias ? `<p class="hint center">${dias} dias de diferença entre as fotos.</p>` : `<p class="hint center">Na próxima foto de ${POSES.find((p) => p[0] === pose)[1].toLowerCase()}, as duas aparecem lado a lado.</p>`}` : ''}
+    <div class="row">${POSES.map(([k, l]) => `<label class="button ${k === pose ? 'primary' : ''} file-btn">📷 ${l}<input type="file" accept="image/*" data-act="fe-add" data-pose="${k}" hidden></label>`).join('')}</div>
+    <p class="hint">Dica: mesma luz, mesmo lugar, mesma roupa (biquíni, top ou roupa justa) e o celular na mesma altura. As fotos ficam só no seu aparelho (e no backup).</p>
+    ${fs.length > 2 ? `<details class="ciclo-hist"><summary>Todas as fotos de ${POSES.find((p) => p[0] === pose)[1].toLowerCase()} (${fs.length})</summary><div class="fe-todas">${fs.map((f) => `<button class="fe-img" data-act="fe-view" data-id="${f.id}"><img src="${f.img}" alt=""><small>${dateBR(f.data).slice(0, 5)}</small></button>`).join('')}</div></details>` : ''}
+  </section>`;
+}
+function verFotoCorpo(id) {
+  const f = (state.fotosCorpo || []).find((x) => x.id === id);
+  if (!f) return;
+  const fs = fotosCorpo(f.pose);
+  const first = fs[0];
+  document.getElementById('photo-view')?.remove();
+  const el = document.createElement('div');
+  el.id = 'photo-view';
+  el.innerHTML = `<div class="pv-box">${first && first.id !== f.id ? `<div class="fe-comp grande"><figure><img src="${first.img}" alt="Primeira"><figcaption>Primeira · ${dateBR(first.data)}</figcaption></figure><figure><img src="${f.img}" alt="Esta"><figcaption>${dateBR(f.data)}</figcaption></figure></div>` : `<img src="${f.img}" alt="Foto de evolução"><p>${POSES.find((p) => p[0] === f.pose)[1]} · ${dateBR(f.data)}</p>`}
+    <div class="row"><button data-act="photo-close" class="primary">Fechar</button><button data-act="fe-del" data-id="${f.id}" class="danger">Apagar foto</button></div></div>`;
+  el.addEventListener('click', (e) => { if (e.target === el) el.remove(); });
+  document.body.appendChild(el);
+}
 
 // ---------- Corpo: resumo completo da avaliação (no estilo do site de referência) ----------
 const ARROW = (d, goodDown, neutral = false, dec = 1, unit = '') => {
@@ -2810,6 +2846,9 @@ document.addEventListener('click', (e) => {
       ui.vont = { ...V, feito: { nome, kcal: m.kcal, dicas: dicasDanos(v, V.qtd) } };
       return persist();
     }
+    case 'fe-pose': ui.fotoPose = el.dataset.v; return render();
+    case 'fe-view': return verFotoCorpo(el.dataset.id);
+    case 'fe-del': state.fotosCorpo = (state.fotosCorpo || []).filter((f) => f.id !== el.dataset.id); document.getElementById('photo-view')?.remove(); return persist();
     case 'import-pick': return document.getElementById('import-file')?.click();
     case 'water-open': ui.waterOpen = !ui.waterOpen; return render();
     case 'plan-pdf': return printPlan();
@@ -2868,6 +2907,18 @@ document.addEventListener('change', (e) => {
   if (el.dataset.act === 'photo-profile' && el.files?.[0]) {
     // Guarda uma cópia maior para poder reenquadrar depois e abre o ajuste.
     shrinkPhoto(el.files[0], 1024).then((src) => openCropper(src)).catch(() => toast('Não consegui ler a foto'));
+    el.value = '';
+    return;
+  }
+  if (el.dataset.act === 'fe-add' && el.files?.[0]) {
+    const pose = el.dataset.pose;
+    shrinkPhoto(el.files[0], 720).then((img) => {
+      state.fotosCorpo ||= [];
+      state.fotosCorpo.push({ id: uid(), data: todayStr(), pose, img });
+      ui.fotoPose = pose;
+      try { save(state); } catch { state.fotosCorpo.pop(); toast('Sem espaço no aparelho para mais fotos. Apague algumas antigas.'); return render(); }
+      render(); toast('Foto salva');
+    }).catch(() => toast('Não consegui ler a foto'));
     el.value = '';
     return;
   }

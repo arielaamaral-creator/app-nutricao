@@ -772,3 +772,18 @@ button.in-water { cursor: pointer; font: inherit; font-size: .9rem; font-weight:
 .ag-compras small { color: var(--brand); font-weight: 600; }
 .ag-lista li { margin: .3rem 0; }
 .ag-tag { background: var(--brand-soft); color: var(--brand); border-radius: 99px; padding: 0 .45rem; font-size: .7rem; font-weight: 600; }
+
+/* Fotos de evolução */
+.fe-poses { margin: .6rem 0; }
+.fe-comp { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.fe-comp figure { margin: 0; text-align: center; }
+.fe-comp img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; display: block; background: var(--line); }
+.fe-comp figcaption { font-size: .78rem; color: var(--muted); margin-top: .25rem; }
+button.fe-img { padding: 0; border: 0; background: none; width: 100%; display: block; min-height: 0; }
+.fe-vazio { display: flex; flex-direction: column; align-items: center; justify-content: center; aspect-ratio: 3 / 4; border: 2px dashed var(--line); border-radius: 12px; }
+.fe-vazio span { font-size: 1.8rem; opacity: .5; }
+.fe-todas { display: grid; grid-template-columns: repeat(4, 1fr); gap: .35rem; margin-top: .5rem; }
+.fe-todas img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; }
+.fe-todas small { display: block; font-size: .7rem; color: var(--muted); }
+.fe-comp.grande { margin-bottom: .6rem; }
+.fe-comp.grande img { max-height: 60vh; }
