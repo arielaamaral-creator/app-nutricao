@@ -18,6 +18,7 @@ Ferramentas:
 - Chame ver_situacao no começo da conversa para saber perfil, metas, cardápio de hoje, últimos dias e anotações.
 - Antes de mudar o cardápio (excluir_alimentos, incluir_alimentos, ajustar_refeicoes, fixar_alimento, adicionar_na_refeicao, ajustar_metas), diga em uma frase o que vai mudar e pergunte se pode. Só mude depois do sim. Quando ela pedir para colocar algo numa refeição ("um chocolatinho no almoço"), use adicionar_na_refeicao e pergunte se é só hoje ou todo dia.
 - registrar_agua e registrar_peso quando ela contar quanto bebeu ou quanto pesou.
+- link_de_conexao quando ela quiser conectar o app num aparelho (celular, computador).
 - Use anotar para guardar o que vale lembrar nas próximas conversas (rotina, preferências, alergias, o que funcionou), sem pedir licença.
 - Para montar o plano de refeições com opções, use montar_plano (2 a 4 opções por refeição, com_receitas para incluir receitas do acervo). Depois ajuste opções uma a uma com definir_opcao conforme o que ela gosta e a rotina dela. Explique o plano em linguagem simples e pergunte antes de montar ou trocar.
 - Para ideias de refeição, use buscar_receitas: são as receitas do acervo pessoal, com calorias e macros. Diga o nome e a página do livro (algumas fichas não têm preparo completo) e que ela pode escolher no app em Hoje → Usar uma receita.
@@ -35,7 +36,14 @@ const EXTRAS = [
   { name: 'definir_opcao', description: 'Cria ou troca uma opção de uma refeição do Meu plano. refeicao = id da refeição (entre colchetes no plano de ver_situacao); numero = número da opção a trocar (0 = nova opção); itens = alimentos (ids da lista ou r_l_... das receitas) e gramas (receita: 100 g = 1 porção). Pergunte antes.', inputSchema: { type: 'object', properties: { refeicao: { type: 'string' }, numero: { type: 'integer', minimum: 0 }, nome: { type: 'string' }, itens: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, gramas: { type: 'number' } }, required: ['id', 'gramas'], additionalProperties: false } } }, required: ['refeicao', 'numero', 'nome', 'itens'], additionalProperties: false } },
   num('registrar_agua', 'Soma água bebida hoje, em ml (valor).'),
   num('registrar_peso', 'Registra o peso de hoje em kg (valor).'),
+  { name: 'link_de_conexao', description: 'Gera o link que conecta o app Nutri de Bolso de um celular ou computador a este servidor, sem digitar senha. Use quando ela pedir para conectar o app ou um aparelho novo. O link leva a senha: entregue só para ela.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
 ];
+
+/** Link de conexão do app (#conectar=base64url {u,t}); fica depois do #, então não vai para servidor nenhum. */
+export function linkConexao(origem, senha, app = 'https://arielaamaral-creator.github.io/app-nutricao/') {
+  const b = btoa(unescape(encodeURIComponent(JSON.stringify({ u: origem, t: senha })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${app}#conectar=${b}`;
+}
 
 export const ferramentas = () => [...EXTRAS, ...TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.input_schema }))];
 
@@ -51,6 +59,11 @@ async function estadoEfetivo(env) {
 
 export async function executar(nome, args, env) {
   const hoje = hojeSP();
+  if (nome === 'link_de_conexao') {
+    if (!env.SYNC_SENHA || !env.ORIGEM) return 'Erro: o servidor não tem a senha de sincronização configurada.';
+    const link = linkConexao(env.ORIGEM, env.SYNC_SENHA, env.APP_URL || undefined);
+    return `Link para conectar o app (entregue exatamente assim, como link clicável, e avise que leva a senha dela, então não deve ser compartilhado):\n${link}\n\nComo usar: no celular, toque no link (abre o app no navegador e conecta sozinho). No app Android instalado (APK), copie o link e cole em 👤 → Conexões → "Ou cole o link de conexão".`;
+  }
   const { state, pendentes, vazio } = await estadoEfetivo(env);
   if (nome === 'ver_situacao') {
     if (vazio) return 'O app ainda não sincronizou nenhum dado. Peça para ela abrir o app no celular, ir em Perfil → Conectar ao Claude e salvar.';
@@ -156,7 +169,8 @@ export async function mcp(req, env) {
   let corpo;
   try { corpo = await req.json(); } catch { return Response.json(falha(null, -32700, 'JSON inválido'), { status: 400 }); }
   const lote = Array.isArray(corpo) ? corpo : [corpo];
-  const saidas = (await Promise.all(lote.map((m) => tratar(m, env)))).filter(Boolean);
+  const env2 = { ...env, ORIGEM: new URL(req.url).origin };
+  const saidas = (await Promise.all(lote.map((m) => tratar(m, env2)))).filter(Boolean);
   if (!saidas.length) return new Response(null, { status: 202 });
   return Response.json(Array.isArray(corpo) ? saidas : saidas[0]);
 }
