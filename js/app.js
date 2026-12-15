@@ -13,6 +13,7 @@ import { searchLocal, searchOFF, productOFF, findByBarcode, startScanner } from 
 import { lineChart } from './chart.js';
 import { mountBody3D, activeBody3D } from './body3d.js';
 import { howtoHtml } from './howto.js';
+import { parsePlanText, pdfToText, regram } from './planimport.js';
 import { ALERGIAS, RESTRICOES, PERGUNTAS, emptyQuestionario, applyQuestionario } from './questionario.js';
 import { compareRegions, compositionDelta } from './bodymap.js';
 import { buildContext, summarizeDay, applyProposal, bridgePrompt, parseBridge } from './chatcoach.js';
@@ -1018,7 +1019,8 @@ function renderPlanEditor() {
       <h2>Meu plano</h2>
       <p class="hint">Monte suas refeições com quantas opções quiser (por exemplo, o plano da sua nutricionista). No dia, você escolhe a opção de cada refeição.</p>
       <label class="switch"><input type="checkbox" data-act="plan-active" ${plan.ativo ? 'checked' : ''}> Usar meu plano no lugar do cardápio automático</label>
-      <button class="${plan.refeicoes.length ? '' : 'primary'}" data-act="plan-generate">✨ Montar plano com 3 opções por refeição</button>
+      <div class="row"><a class="button primary" href="#importar">📄 Importar plano do nutricionista</a>
+      <button data-act="plan-generate">✨ Montar plano com 3 opções por refeição</button></div>
       ${plan.refeicoes.length ? `<p class="goal">Média do plano: <strong>${fmt(avg.kcal)} kcal</strong> · P ${fmt(avg.p)} g · C ${fmt(avg.c)} g · G ${fmt(avg.f)} g</p>` : `<button data-act="plan-starter">Começar com café, almoço, lanche e jantar</button>`}
     </section>
     ${plan.refeicoes.map((m) => `<section class="card plan-meal">
@@ -1057,6 +1059,103 @@ function renderPlanEditor() {
 }
 
 function findPlanMeal(id) { return state.plan.refeicoes.find((m) => m.id === id); }
+
+// ---------- Importar plano do nutricionista ----------
+function renderImport() {
+  ui.imp ||= { plano: null, erro: '', loading: false };
+  const I = ui.imp;
+  const head = `<a class="back" href="#plano">‹ Voltar</a>`;
+  if (!I.plano) {
+    return `${head}
+    <section class="card">
+      <h2>Importar plano do nutricionista</h2>
+      <p class="hint">Escolha o PDF do seu plano alimentar. O app lê as refeições, as opções e as quantidades, e mostra tudo para você conferir antes de salvar. O arquivo é lido aqui no seu aparelho e não é enviado para lugar nenhum.</p>
+      <label class="button primary wide">${I.loading ? 'Lendo o PDF…' : '📄 Escolher o PDF do plano'}<input type="file" accept="application/pdf,.pdf" data-act="imp-file" hidden ${I.loading ? 'disabled' : ''}></label>
+      ${I.erro ? `<p class="error">${esc(I.erro)}</p>` : ''}
+      <details class="mt"><summary>Não tem PDF? Cole o texto do plano</summary>
+        <form data-form="imp-text"><textarea name="texto" rows="8" placeholder="Café da manhã&#10;Opção 1&#10;Pão integral 2 fatias (50 g)&#10;Ovo 2 unidades"></textarea><button class="primary">Ler texto</button></form>
+      </details>
+    </section>`;
+  }
+  const P = I.plano;
+  const nItens = P.refeicoes.flatMap((m) => m.opcoes.flatMap((o) => o.itens));
+  const faltam = nItens.filter((it) => !it.foodId && !it.ignorar).length;
+  return `${head}
+    <section class="card">
+      <h2>Confira o plano</h2>
+      <p class="hint">Achei ${P.refeicoes.length} refeições e ${nItens.length} alimentos. Confira cada linha: à esquerda, o que está no PDF; embaixo, o alimento do app e a quantidade. ${faltam ? `<b>${faltam} ${faltam === 1 ? 'linha precisa' : 'linhas precisam'} que você escolha o alimento</b> (ou marque "ignorar").` : 'Tudo reconhecido!'} As listas de substituição ("ou…") e os modos de preparo ficaram de fora.</p>
+      <div class="row"><button class="primary" data-act="imp-save" ${faltam ? 'disabled' : ''}>Salvar como meu plano</button><button data-act="imp-reset">Escolher outro arquivo</button></div>
+    </section>
+    ${P.refeicoes.map((m, mi) => `<section class="card imp-meal">
+      <div class="grid-meal">
+        <input value="${esc(m.nome)}" data-act="imp-mname" data-m="${mi}" aria-label="Nome da refeição">
+        <input type="time" value="${esc(m.hora || '')}" data-act="imp-mhora" data-m="${mi}" aria-label="Horário">
+        <button class="link danger" data-act="imp-mdel" data-m="${mi}">Tirar</button>
+      </div>
+      ${m.opcoes.map((o, oi) => {
+        const t = sumMacros(o.itens.filter((it) => it.foodId && !it.ignorar).map((it) => macrosOf(FOOD_BY_ID[it.foodId], it.g)));
+        return `<div class="option-box">
+          <div class="row-between"><strong>${esc(o.nome)}</strong><small>${fmt(t.kcal)} kcal · P ${fmt(t.p)} g</small></div>
+          <ul class="imp-items">${o.itens.map((it, ii) => {
+            const f = it.foodId ? FOOD_BY_ID[it.foodId] : null;
+            const k = `${mi}.${oi}.${ii}`;
+            return `<li class="${!f && !it.ignorar ? 'need' : ''}${it.ignorar ? ' ign' : ''}">
+              <small class="imp-src">${esc(it.texto)}</small>
+              <div class="imp-row">
+                <input list="foodlist-base" value="${f ? esc(f.nome) : ''}" placeholder="Escolha o alimento" data-act="imp-food" data-k="${k}" aria-label="Alimento" ${it.ignorar ? 'disabled' : ''}>
+                <label class="ed-g"><input type="number" min="1" max="3000" inputmode="decimal" value="${Math.round(it.g)}" data-act="imp-g" data-k="${k}" aria-label="Gramas" ${it.ignorar ? 'disabled' : ''}>g</label>
+                <label class="imp-ign"><input type="checkbox" data-act="imp-ign" data-k="${k}" ${it.ignorar ? 'checked' : ''}> ignorar</label>
+              </div>
+            </li>`;
+          }).join('')}</ul>
+        </div>`;
+      }).join('')}
+    </section>`).join('')}
+    <section class="card"><div class="row"><button class="primary" data-act="imp-save" ${faltam ? 'disabled' : ''}>Salvar como meu plano</button></div>
+      <p class="hint">Não achou um alimento na lista? Cadastre em <a href="#alimentos">Alimentos</a> e volte aqui: o que você já conferiu fica guardado.</p></section>
+    ${foodDatalist(true)}`;
+}
+
+function impItem(k) {
+  const [mi, oi, ii] = k.split('.').map(Number);
+  return ui.imp.plano.refeicoes[mi].opcoes[oi].itens[ii];
+}
+
+async function importPlanFile(file) {
+  ui.imp.loading = true; ui.imp.erro = ''; render();
+  try {
+    const text = await pdfToText(file);
+    readPlanText(text);
+  } catch (err) {
+    console.error(err);
+    ui.imp.erro = 'Não consegui ler este PDF. Se ele for uma foto escaneada, cole o texto do plano no campo abaixo.';
+  }
+  ui.imp.loading = false;
+  render();
+}
+
+function readPlanText(text) {
+  const plano = parsePlanText(text, FOODS);
+  if (!plano.refeicoes.length) { ui.imp.erro = 'Não encontrei refeições nesse texto. Confira se ele tem os nomes das refeições (café da manhã, almoço…) e as quantidades.'; return; }
+  ui.imp.plano = plano;
+}
+
+function saveImportedPlan() {
+  const P = ui.imp.plano;
+  if (state.plan.refeicoes.some((r) => r.opcoes.some((o) => o.itens.length)) && !confirm('Trocar o seu plano atual pelo plano importado?')) return;
+  state.plan = {
+    ativo: true,
+    origem: 'nutricionista',
+    refeicoes: P.refeicoes.map((m) => ({
+      id: uid(), nome: m.nome, hora: m.hora,
+      opcoes: m.opcoes.map((o) => ({ id: uid(), nome: o.nome, itens: o.itens.filter((it) => it.foodId && !it.ignorar).map((it) => ({ foodId: it.foodId, g: Math.round(it.g) })) })).filter((o) => o.itens.length),
+    })).filter((m) => m.opcoes.length),
+  };
+  ui.imp = null;
+  persist();
+  location.hash = '#hoje';
+  toast('Plano do nutricionista salvo e ativado');
+}
 
 // ---------- Adicionar alimento (diário) ----------
 function routeParam() { return decodeURIComponent((location.hash.slice(1).split('/')[1]) || ''); }
@@ -1700,8 +1799,8 @@ async function sendChatMessage(text) {
 function scrollChat() { if (route() === 'conversar') window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
 
 // ---------- Render e eventos ----------
-const ROUTES = { hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat };
-const NAV_OF = { guia: 'hoje', compras: 'hoje', plano: 'hoje', adicionar: 'hoje', receitas: 'hoje', conversar: 'hoje' };
+const ROUTES = { hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport };
+const NAV_OF = { guia: 'hoje', compras: 'hoje', plano: 'hoje', adicionar: 'hoje', receitas: 'hoje', conversar: 'hoje', importar: 'hoje' };
 
 function route() { return (location.hash.slice(1) || 'hoje').split('/')[0]; }
 
@@ -1755,6 +1854,9 @@ document.addEventListener('click', (e) => {
   if (el.dataset.close) ui.sheet = null;
   switch (act) {
     case 'sheet-close': ui.sheet = null; return syncSheet();
+    case 'imp-save': return saveImportedPlan();
+    case 'imp-reset': ui.imp = null; return render();
+    case 'imp-mdel': ui.imp.plano.refeicoes.splice(Number(el.dataset.m), 1); return render();
     case 'food-open': ui.sheet = { type: 'food', id: el.dataset.id }; return syncSheet();
     case 'food-tab': ui.foodTab = el.dataset.v; ui.foodNew = false; return render();
     case 'food-group': ui.foodGroup = el.dataset.v; return render();
@@ -1997,6 +2099,16 @@ document.addEventListener('change', (e) => {
     return render();
   }
   if (el.dataset.act === 'ed-g' && ui.ed) return syncSheet();
+  if (el.dataset.act === 'imp-file' && el.files?.[0]) return importPlanFile(el.files[0]);
+  if (el.dataset.act === 'imp-food') {
+    const it = impItem(el.dataset.k); const f = foodByName(el.value);
+    if (f) { it.foodId = f.id; it.g = regram(it, f); } else if (!el.value.trim()) it.foodId = null; else { toast('Escolha um alimento da lista'); }
+    return render();
+  }
+  if (el.dataset.act === 'imp-g') { impItem(el.dataset.k).g = num(el.value) || impItem(el.dataset.k).g; return render(); }
+  if (el.dataset.act === 'imp-ign') { impItem(el.dataset.k).ignorar = el.checked; return render(); }
+  if (el.dataset.act === 'imp-mname') { ui.imp.plano.refeicoes[Number(el.dataset.m)].nome = el.value; return; }
+  if (el.dataset.act === 'imp-mhora') { ui.imp.plano.refeicoes[Number(el.dataset.m)].hora = el.value; return; }
   if (el.dataset.act === 'food-group') return filterFoods();
   const act = el.dataset.act;
   if (act === 'steps') { getDay(viewDate).passos = num(el.value); save(state); return; }
@@ -2221,6 +2333,9 @@ document.addEventListener('submit', (e) => {
     ui.ed.items.push({ foodId: food.id, g });
     ui.ed.form = '';
     syncSheet();
+  } else if (kind === 'imp-text') {
+    readPlanText(new FormData(form).get('texto') || '');
+    render();
   } else if (kind === 'ed-livre') {
     const fd = new FormData(form);
     const kcal = num(fd.get('kcal')) || 0;

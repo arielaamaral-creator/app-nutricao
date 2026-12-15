@@ -757,3 +757,13 @@ input.switch:checked::after { transform: translateX(20px); }
 .ed-g { flex-direction: row; }
 .food-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .food-actions > * { font-size: .88rem; padding: .6rem .5rem; text-align: center; justify-content: center; margin: 0; }
+.imp-items { list-style: none; margin: .4rem 0 0; padding: 0; }
+.imp-items li { padding: .55rem 0; border-top: 1px solid var(--line); }
+.imp-items li.need { background: #fff4e0; margin: 0 -.5rem; padding: .55rem .5rem; border-radius: 10px; }
+.imp-items li.ign { opacity: .5; }
+.imp-src { display: block; color: var(--muted); font-size: .78rem; margin-bottom: .3rem; }
+.imp-row { display: grid; grid-template-columns: 1fr auto auto; gap: .4rem; align-items: center; }
+.imp-row > input { min-width: 0; margin: 0; }
+.imp-ign { flex-direction: row; align-items: center; gap: .25rem; font-size: .78rem; margin: 0; white-space: nowrap; }
+.imp-meal .option-box { margin-top: .6rem; }
+.imp-row { grid-template-columns: auto 1fr; } .imp-row > input[list] { grid-column: 1 / -1; } .imp-ign { justify-self: end; }
