@@ -1,6 +1,6 @@
 // Plano próprio: refeições com várias opções, montado pela usuária (ou copiado do plano da nutricionista).
 import { FOOD_BY_ID } from './foods.js';
-import { macrosOf, sumMacros, dayNumber, adicoesDoDia, planDay, autoRecipe, buildRecipeMeal, portionLabel } from './menu.js';
+import { MEALS, macrosOf, sumMacros, dayNumber, adicoesDoDia, planDay, autoRecipe, buildRecipeMeal, portionLabel } from './menu.js';
 
 export function emptyPlan() {
   return { ativo: false, refeicoes: [] };
@@ -48,8 +48,25 @@ export function recipeOption(day, mealId) {
  * day.planChoice: { [mealId]: optionId }
  * day.meals: { [mealId]: { status: 'feita'|'pulada'|'fora', eaten } }
  */
+const KEY_REF = { cafe: /caf[eé]|desjejum/i, lancheManha: /lanche|merenda|colação/i, almoco: /almo[cç]o/i, lancheTarde: /lanche|merenda/i, jantar: /jantar/i };
+const minutos = (h) => { const [a, b] = String(h || '').split(':').map(Number); return Number.isFinite(a) ? a * 60 + (b || 0) : null; };
+/** Refeição do Meu plano que corresponde a um id (o próprio id do plano, ou cafe/almoco/lancheTarde/... pelo nome e horário). */
+export function refeicaoDoPlano(plan, ref) {
+  const rs = plan?.refeicoes || [];
+  const direto = rs.find((r) => r.id === ref);
+  if (direto || !rs.length) return direto || null;
+  const m = MEALS.find((x) => x.id === ref);
+  if (!m) return null;
+  const alvo = minutos(m.hora);
+  const dist = (r) => { const t = minutos(r.hora); return t === null ? 999 : Math.abs(t - alvo); };
+  const porNome = rs.filter((r) => KEY_REF[ref]?.test(r.nome));
+  const lista = porNome.length ? porNome : rs;
+  return [...lista].sort((a, b) => dist(a) - dist(b))[0] || null;
+}
+
 export function planDayCustom(plan, day, prefs = {}) {
-  const adic = adicoesDoDia(day, prefs);
+  const adic = {};
+  for (const [k, l] of Object.entries(adicoesDoDia(day, prefs))) { const r = refeicaoDoPlano(plan, k); if (r) (adic[r.id] ||= []).push(...l); }
   let consumed = { kcal: 0, p: 0, c: 0, f: 0 };
   let pending = { kcal: 0, p: 0, c: 0, f: 0 };
   const dn = dayNumber(day.date);

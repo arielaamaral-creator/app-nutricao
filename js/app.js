@@ -1,7 +1,7 @@
 import { pessoal, instalarPreparos, removerPreparos } from './preparos.js';
 import { evaluate, dailyTargets, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
 import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf, MEALS, recipeSuggestions, dayNumber, mealKind } from './menu.js';
-import { planDayCustom, planAverage, optionTotal, chosenOption, generatePlan, recipeOption } from './plan.js';
+import { planDayCustom, planAverage, optionTotal, chosenOption, generatePlan, recipeOption, refeicaoDoPlano } from './plan.js';
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
 import { shoppingList } from './shopping.js';
 import { isoWeek, weekStreak, achievements, monthReport, weekSummary, adherenceScore, ajusteRitmo, notasSemana, nota10 } from './progress.js';
@@ -638,7 +638,7 @@ function mealSheet(id) {
     if (meal.opcoes.length > 1 || viaRecipe) opts = `<div class="options">${meal.opcoes.map((o, i) => `<button class="${o.id === r.option?.id ? 'on' : ''}" data-act="plan-choose" data-meal="${meal.id}" data-opt="${o.id}">${esc(o.nome || 'Opção ' + (i + 1))}<small>${fmt(optionTotal(o).kcal)} kcal</small></button>`).join('')}${viaRecipe ? `<button class="on">📚 ${esc(r.option.nome)}<small>${fmt(r.total.kcal)} kcal</small></button>` : ''}</div>`;
   }
   const list = v.items.length
-    ? `<ul class="ms-items">${v.items.map((it) => v.own ? `<li><div class="ms-item"><span><b>${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))}</small></span></div></li>` : renderItem(meal, it)).join('')}</ul>`
+    ? `<ul class="ms-items">${v.items.map((it) => v.own ? `<li><div class="ms-item"><span><b>${it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))}</small></span></div></li>` : renderItem(meal, it)).join('')}</ul>`
     : `<p class="muted">Opção sem alimentos. Edite em <a href="#plano">Meu plano</a>.</p>`;
   const fichas = v.items.filter((it) => it.food?.receita).map((it) => mealRecipeDetails(it.food)).join('');
   let sugs = '';
@@ -1553,6 +1553,7 @@ function renderPlanEditor() {
           <div class="meal-total">${fmt(t.kcal)} kcal · P ${fmt(t.p)} g · C ${fmt(t.c)} g · G ${fmt(t.f)} g</div>
         </div>`;
       }).join('')}
+      ${combinadosHtml(m.id, state.days[todayStr()])}
       <button data-act="po-add" data-meal="${m.id}">+ Opção</button>
     </section>`).join('')}
     <section class="card">
@@ -1564,6 +1565,19 @@ function renderPlanEditor() {
       <p class="hint">Não achou um alimento? Cadastre em <a href="#alimentos">Alimentos</a>.</p>
     </section>
     ${foodDatalist()}`;
+}
+
+/** Alimentos combinados com o nutri para uma refeição (todo dia + só hoje), com a chave original de cada um. */
+function combinadosDe(mealId, day) {
+  const out = [];
+  const bate = (k) => k === mealId || (usingOwnPlan() && refeicaoDoPlano(state.plan, k)?.id === mealId);
+  for (const [k, l] of Object.entries(state.prefs?.adicoes || {})) if (bate(k)) l.forEach((x) => out.push({ ...x, key: k, sempre: true }));
+  for (const [k, l] of Object.entries(day?.adicoes || {})) if (bate(k)) l.forEach((x) => out.push({ ...x, key: k, sempre: false }));
+  return out.filter((x) => FOOD_BY_ID[x.foodId] && x.g > 0);
+}
+function combinadosHtml(mealId, day) {
+  const c = combinadosDe(mealId, day);
+  return c.length ? `<div class="plan-combo">${c.map((x) => `<p>✨ <b>${esc(FOOD_BY_ID[x.foodId].nome)}</b> ${esc(portionLabel(FOOD_BY_ID[x.foodId], x.g))} · ${x.sempre ? 'todo dia' : 'só hoje'}, combinado com o nutri <button class="link danger" data-act="adicao-del" data-meal="${esc(x.key)}" data-food="${x.foodId}" data-sempre="${x.sempre ? 1 : ''}">Tirar</button></p>`).join('')}</div>` : '';
 }
 
 function findPlanMeal(id) { return state.plan.refeicoes.find((m) => m.id === id); }
@@ -2999,7 +3013,8 @@ document.addEventListener('click', (e) => {
     case 'sint-caneta': { const d = getDay(todayStr()); const set = new Set(d.sintomasCaneta || []); set.has(el.dataset.v) ? set.delete(el.dataset.v) : set.add(el.dataset.v); d.sintomasCaneta = [...set]; return persist(); }
     case 'caneta-todas': ui.canetaTodas = !ui.canetaTodas; return render();
     case 'adicao-del': {
-      applyProposal(state, { tipo: 'adicionar_na_refeicao', refeicao: el.dataset.meal, alimento: el.dataset.food, g: 0, sempre: false, data: viewDate });
+      const d = getDay(viewDate);
+      for (const x of combinadosDe(el.dataset.meal, d).concat([{ key: el.dataset.meal }])) applyProposal(state, { tipo: 'adicionar_na_refeicao', refeicao: x.key, alimento: el.dataset.food, g: 0, sempre: false, data: viewDate });
       toast('Tirado da refeição'); return persist();
     }
     case 'supl-sug': { const k = el.dataset.v, S = SUPLEMENTOS[k]; state.suplementos ||= []; state.suplementos.push({ tipo: k, foodId: S.foodId, g: S.g, refeicao: S.ref, ativo: true }); toast('Adicionado ao plano'); return persist(); }

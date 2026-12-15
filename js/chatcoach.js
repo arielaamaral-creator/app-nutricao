@@ -6,6 +6,7 @@ import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 // da própria pessoa, guardada só neste aparelho. A IA pode propor mudanças no
 // cardápio; o app só aplica quando a pessoa toca em "Aplicar".
 import { MEALS } from './menu.js';
+import { refeicaoDoPlano } from './plan.js';
 import { FOODS, FOOD_BY_ID, GROUP_NAMES } from './foods.js';
 
 export const MODEL = 'claude-opus-5-5';
@@ -84,12 +85,12 @@ export const TOOLS = [
   },
   {
     name: 'adicionar_na_refeicao',
-    description: 'Propõe colocar um alimento numa refeição (ex.: um quadradinho de chocolate ao leite no almoço). quando "hoje" vale só para hoje; "sempre" entra todo dia. As calorias dele saem do resto da refeição, então o dia continua na meta. gramas 0 tira o alimento que tinha sido colocado. Use o id da lista de alimentos.',
+    description: 'Propõe colocar um alimento numa refeição (ex.: um quadradinho de chocolate ao leite no almoço). refeicao: com o Meu plano em uso, o id entre colchetes do plano; senão cafe, lancheManha, almoco, lancheTarde ou jantar. quando "hoje" vale só para hoje; "sempre" entra todo dia. As calorias dele saem do resto da refeição, então o dia continua na meta. gramas 0 tira o alimento que tinha sido colocado. Use o id da lista de alimentos.',
     strict: true,
     input_schema: {
       type: 'object',
       properties: {
-        refeicao: { type: 'string', enum: mealIds },
+        refeicao: { type: 'string' },
         alimento: { type: 'string' },
         gramas: { type: 'number' },
         quando: { type: 'string', enum: ['hoje', 'sempre'] },
@@ -150,7 +151,8 @@ export function toProposal(name, input, state) {
     return { tipo: name, objetivo, proteinaGkg: g, texto: t };
   }
   if (name === 'adicionar_na_refeicao') {
-    const meal = MEALS.find((m) => m.id === input.refeicao);
+    const doPlano = state.plan?.ativo ? refeicaoDoPlano(state.plan, input.refeicao) : null;
+    const meal = doPlano || MEALS.find((m) => m.id === input.refeicao);
     const f = FOOD_BY_ID[input.alimento];
     if (!meal) return { erro: `Refeição "${input.refeicao}" não existe.` };
     if (!f) return { erro: `Alimento "${input.alimento}" não existe na lista. Procure o id em ver_situacao.` };

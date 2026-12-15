@@ -32,3 +32,21 @@ test('"sempre" fica nos combinados e vale para qualquer dia', () => {
   assert.ok(pl.meals.find((m) => m.meal.id === 'jantar').plan.items.some((i) => i.adicao));
   assert.ok(toProposal('adicionar_na_refeicao', { refeicao: 'almoco', alimento: 'naoexiste', gramas: 10, quando: 'hoje' }, state).erro);
 });
+
+import { planDayCustom, refeicaoDoPlano } from '../js/plan.js';
+test('Meu plano com ids próprios: chocolate pedido para o lanche cai no "Lanche" do plano', () => {
+  const plan = { ativo: true, refeicoes: [
+    { id: 'a1', nome: 'Café da manhã', hora: '07:00', opcoes: [{ id: 'o1', itens: [{ foodId: 'ovo', g: 100 }] }] },
+    { id: 'a2', nome: 'Almoço', hora: '12:00', opcoes: [{ id: 'o2', itens: [{ foodId: 'arroz', g: 100 }] }] },
+    { id: 'a3', nome: 'Lanche', hora: '16:00', opcoes: [{ id: 'o3', itens: [{ foodId: 'banana', g: 100 }] }] },
+  ] };
+  assert.equal(refeicaoDoPlano(plan, 'lancheTarde').id, 'a3');
+  assert.equal(refeicaoDoPlano(plan, 'almoco').id, 'a2');
+  const state = { profile: {}, prefs: {}, excluded: [], days: {}, plan };
+  const p = toProposal('adicionar_na_refeicao', { refeicao: 'lancheTarde', alimento: 'chocolateLeite', gramas: 20, quando: 'sempre' }, state);
+  assert.equal(p.refeicao, 'a3');
+  applyProposal(state, p);
+  const d = planDayCustom(plan, novoDia('2027-01-05'), { adicoes: { ...state.prefs.adicoes, almoco: [{ foodId: 'chocolateLeite', g: 10 }] } });
+  assert.ok(d.meals.find((m) => m.meal.id === 'a3').items.some((i) => i.adicao));
+  assert.ok(d.meals.find((m) => m.meal.id === 'a2').items.some((i) => i.adicao));
+});
