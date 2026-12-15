@@ -1,6 +1,6 @@
 import { evaluate, dailyTargets, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
-import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf, MEALS } from './menu.js';
-import { planDayCustom, planAverage, optionTotal, chosenOption, generatePlan } from './plan.js';
+import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf, MEALS, recipeSuggestions, dayNumber } from './menu.js';
+import { planDayCustom, planAverage, optionTotal, chosenOption, generatePlan, recipeOption } from './plan.js';
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
 import { shoppingList } from './shopping.js';
 import { isoWeek, weekStreak, achievements, monthReport, weekSummary, adherenceScore } from './progress.js';
@@ -284,13 +284,18 @@ function renderPlanMeal(r) {
   const badge = getDay(viewDate).meals[meal.id]?.diario ? '<span class="badge ok">No diário</span>' : { pendente: '', feita: '<span class="badge ok">Feita</span>', pulada: '<span class="badge">Pulada</span>', fora: '<span class="badge warn">Trocada</span>' }[status];
   let body = '';
   if (status === 'pendente') {
-    if (meal.opcoes.length > 1) {
-      body += `<div class="options">${meal.opcoes.map((o, i) => `<button class="${o.id === option?.id ? 'on' : ''}" data-act="plan-choose" data-meal="${meal.id}" data-opt="${o.id}">${esc(o.nome || 'Opção ' + (i + 1))}<small>${fmt(optionTotal(o).kcal)} kcal</small></button>`).join('')}</div>`;
+    const viaRecipe = option?.id === 'receita';
+    if (meal.opcoes.length > 1 || viaRecipe) {
+      body += `<div class="options">${meal.opcoes.map((o, i) => `<button class="${o.id === option?.id ? 'on' : ''}" data-act="plan-choose" data-meal="${meal.id}" data-opt="${o.id}">${esc(o.nome || 'Opção ' + (i + 1))}<small>${fmt(optionTotal(o).kcal)} kcal</small></button>`).join('')}${viaRecipe ? `<button class="on">📚 ${esc(option.nome)}<small>${fmt(r.total.kcal)} kcal</small></button>` : ''}</div>`;
     }
     body += r.items.length
       ? `<ul class="items">${r.items.map((it) => `<li><div class="item-line"><span>${esc(it.food.nome)}</span><span class="portion">${esc(portionLabel(it.food, it.g))}</span></div></li>`).join('')}</ul>
          <div class="meal-total">${fmt(r.total.kcal)} kcal · P ${fmt(r.total.p)} g · C ${fmt(r.total.c)} g · G ${fmt(r.total.f)} g</div>`
       : '<p class="muted">Opção sem alimentos. Edite em <a href="#plano">Meu plano</a>.</p>';
+    if (ui.outFor !== meal.id) {
+      const planOpt = chosenOption(meal, { ...getDay(viewDate), receitas: {} });
+      body += recipeSugs(meal, optionTotal(planOpt), 'plan', viaRecipe ? option.itens[0].foodId : null);
+    }
     body += ui.outFor === meal.id ? renderOutForm(meal.id, 'Comeu outra coisa? Quantas calorias, mais ou menos?') : `<div class="row actions">
       <button class="primary" data-act="plan-done" data-meal="${meal.id}">Comi</button>
       <button data-act="meal-out" data-meal="${meal.id}">Troquei</button>
@@ -308,8 +313,18 @@ function renderPlanMeal(r) {
   </section>`;
 }
 
+// Receitas dos livros que cabem nesta refeição, com as porções já calculadas.
+function recipeSugs(meal, total, mode, current) {
+  if (!(state.receitasLivros || []).length) return '';
+  const sugs = recipeSuggestions(meal, total, dayNumber(viewDate), state.excluded, 3, current ? [current] : []);
+  if (!sugs.length) return '';
+  const porc = (n) => `${String(n).replace('.', ',')} ${n > 1 ? 'porções' : 'porção'}`;
+  return `<div class="recipe-sugs"><small>📚 Receitas que cabem nesta refeição</small><div class="sug-list">${sugs.map((x) => `<button data-act="${mode === 'plan' ? 'plan-recipe' : 'recipe-pick'}" data-meal="${meal.id}" data-food="${x.food.id}" data-g="${x.g}"><b>${esc(x.food.nome)}</b><small>${porc(x.porcoes)} · ${fmt(x.kcal)} kcal · P ${fmt(x.p)} g</small></button>`).join('')}</div></div>`;
+}
+
 function day_optName(meal, r) {
   const st = getDay(viewDate).meals[meal.id];
+  if (st?.opcao === 'receita') return st.nome || 'Receita';
   const o = meal.opcoes.find((x) => x.id === st?.opcao);
   return o ? (o.nome || 'Opção ' + (meal.opcoes.indexOf(o) + 1)) : 'Feita';
 }
@@ -324,6 +339,7 @@ function renderMeal(r, targets) {
     if (ui.outFor === meal.id) {
       body += renderOutForm(meal.id);
     } else {
+      if (ui.recipeFor !== meal.id) body += recipeSugs(meal, { kcal: r.target.p * 4 + r.target.c * 4 + r.target.f * 9, p: r.target.p }, 'auto', r.plan.receita ? r.plan.items[0].food.id : null);
       body += `<div class="row actions">
         <button class="primary" data-act="meal-done" data-meal="${meal.id}">Comi</button>
         <button data-act="meal-out" data-meal="${meal.id}">Comi fora</button>
@@ -348,7 +364,7 @@ function renderMeal(r, targets) {
 
 function renderItem(meal, it) {
   const key = `${meal.id}.${it.slot}`;
-  const subs = substitutes(it, state.excluded);
+  const subs = substitutes(it, state.excluded, meal);
   const open = ui.openSubs === key;
   return `<li>
     <div class="item-line">
@@ -1525,10 +1541,11 @@ document.addEventListener('click', (e) => {
       toast('Bebida lançada');
       return persist();
     }
-    case 'plan-choose': day.planChoice[el.dataset.meal] = el.dataset.opt; return persist();
+    case 'plan-choose': day.planChoice[el.dataset.meal] = el.dataset.opt; if (day.receitas) delete day.receitas[el.dataset.meal]; return persist();
+    case 'plan-recipe': day.receitas = { ...(day.receitas || {}), [el.dataset.meal]: `${el.dataset.food}|${el.dataset.g}` }; return persist();
     case 'plan-done': {
       const r = planDayCustom(state.plan, day).meals.find((m) => m.meal.id === el.dataset.meal);
-      day.meals[el.dataset.meal] = { status: 'feita', eaten: r.total, opcao: r.option?.id };
+      day.meals[el.dataset.meal] = { status: 'feita', eaten: r.total, opcao: r.option?.id, nome: r.option?.id === 'receita' ? r.option.nome : undefined };
       return persist();
     }
     case 'guide': ui.guideOpen = ui.guideOpen === el.dataset.id ? null : el.dataset.id; return render();

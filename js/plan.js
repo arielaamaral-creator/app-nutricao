@@ -33,6 +33,16 @@ export function chosenOption(meal, day, dn = dayNumber(day.date)) {
   return meal.opcoes.find((o) => o.id === choiceId) || meal.opcoes[dn % meal.opcoes.length];
 }
 
+/** Receita escolhida no Hoje no lugar das opções do plano: day.receitas[mealId] = "foodId|gramas". */
+export function recipeOption(day, mealId) {
+  const v = day.receitas?.[mealId];
+  if (!v || typeof v !== 'string') return null;
+  const [foodId, g] = v.split('|');
+  const food = FOOD_BY_ID[foodId];
+  if (!food) return null;
+  return { id: 'receita', nome: food.nome, receita: true, itens: [{ foodId, g: Number(g) || food.unidade?.g || 100 }] };
+}
+
 /**
  * Dia no modo plano próprio.
  * day.planChoice: { [mealId]: optionId }
@@ -43,7 +53,7 @@ export function planDayCustom(plan, day) {
   let pending = { kcal: 0, p: 0, c: 0, f: 0 };
   const dn = dayNumber(day.date);
   const meals = plan.refeicoes.map((meal) => {
-    const option = chosenOption(meal, day, dn);
+    const option = recipeOption(day, meal.id) || chosenOption(meal, day, dn);
     const total = optionTotal(option);
     const st = day.meals?.[meal.id];
     if (st?.status === 'feita' || st?.status === 'fora') consumed = sumMacros([consumed, st.eaten]);

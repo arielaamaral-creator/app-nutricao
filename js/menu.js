@@ -12,6 +12,16 @@ export const MEALS = [
       { key: 'prot', tipo: 'proteina', opcoes: ['ovo', 'cottage', 'ovo', 'iogurte'] },
       { key: 'fruta', tipo: 'fixo', opcoes: ['banana', 'mamao', 'morango', 'maca', 'abacaxi', 'kiwi'] },
     ],
+    // Combinações que fazem sentido juntas (o rodízio escolhe uma por dia).
+    combos: [
+      { carb: 'paoFrances', prot: 'ovo', fruta: 'mamao' },
+      { carb: 'tapioca', prot: 'ovo', fruta: 'morango' },
+      { carb: 'aveia', prot: 'iogurte', fruta: 'banana' },
+      { carb: 'paoIntegral', prot: 'minas', fruta: 'abacaxi' },
+      { carb: 'cuscuz', prot: 'ovo', fruta: 'melao' },
+      { carb: 'paoIntegral', prot: 'ricota', fruta: 'morango' },
+      { carb: 'tapioca', prot: 'minas', fruta: 'kiwi' },
+    ],
   },
   {
     id: 'lancheManha', nome: 'Lanche da manhã', hora: '10:00', share: 0.1,
@@ -19,6 +29,14 @@ export const MEALS = [
       { key: 'fruta', tipo: 'fixo', opcoes: ['maca', 'laranja', 'pera', 'manga', 'mexerica', 'goiaba'] },
       { key: 'prot', tipo: 'proteina', opcoes: ['iogurte', 'cottage', 'iogurte'] },
       { key: 'gord', tipo: 'gordura', opcoes: ['castanha', 'pastaAmendoim', 'caju', 'amendoa'] },
+    ],
+    combos: [
+      { prot: 'iogurte', fruta: 'morango', gord: 'castanha' },
+      { fruta: 'maca', gord: 'pastaAmendoim' },
+      { prot: 'iogurteGrego', fruta: 'manga' },
+      { fruta: 'mexerica', gord: 'caju' },
+      { prot: 'iogurte', fruta: 'banana', gord: 'amendoa' },
+      { fruta: 'pera', gord: 'castanha' },
     ],
   },
   {
@@ -39,6 +57,14 @@ export const MEALS = [
       { key: 'prot', tipo: 'proteina', opcoes: ['iogurte', 'whey', 'cottage', 'ovo'] },
       { key: 'carb', tipo: 'carb', opcoes: ['aveia', 'paoIntegral', 'tapioca'] },
     ],
+    combos: [
+      { prot: 'iogurte', carb: 'aveia', fruta: 'morango' },
+      { prot: 'ovo', carb: 'paoIntegral' },
+      { prot: 'whey', carb: 'aveia', fruta: 'banana' },
+      { prot: 'peru', carb: 'paoIntegral', fruta: 'uva' },
+      { prot: 'minas', carb: 'tapioca' },
+      { prot: 'iogurteGrego', carb: 'granola', fruta: 'mamao' },
+    ],
   },
   {
     id: 'jantar', nome: 'Jantar', hora: '19:30', share: 0.25,
@@ -51,6 +77,27 @@ export const MEALS = [
     ],
   },
 ];
+
+// Porções que fazem sentido na vida real (mínimo e máximo em gramas).
+// Ninguém come 15 g de tapioca nem 300 g de iogurte num café.
+const SANE = {
+  paoFrances: [50, 100], paoIntegral: [50, 75], paoForma: [50, 75], tapioca: [40, 90], cuscuz: [80, 200], aveia: [30, 45], granola: [20, 40],
+  ovo: [50, 150], clara: [66, 165], cottage: [30, 120], minas: [30, 60], ricota: [30, 90], peru: [30, 75], requeijaoLight: [15, 30],
+  iogurte: [120, 200], iogurteGrego: [100, 170], iogurteProteico: [150, 250], whey: [30, 30], leite: [150, 300],
+  castanha: [4, 12], pastaAmendoim: [15, 20], caju: [10, 25], amendoa: [10, 25], abacate: [30, 90], azeite: [0, 8],
+  arroz: [50, 200], arrozInt: [50, 200], batata: [100, 300], macarrao: [80, 220], mandioca: [60, 200], batataDoce: [80, 250],
+  mandioquinha: [80, 240], abobora: [80, 250], quinoa: [40, 150],
+  paoSirio: [40, 80], wrap: [40, 80], torrada: [30, 60], biscoitoArroz: [20, 45], mucarela: [30, 60], leiteIntegral: [150, 300],
+  inhame: [80, 250], milho: [80, 200], polenta: [100, 250], macarraoInt: [80, 220],
+  tofu: [100, 200], atum: [60, 150], atumOleo: [60, 150], sardinha: [80, 160], camarao: [80, 200], figado: [80, 150], coxaFrango: [80, 200], lombo: [80, 180],
+  frango: [80, 200], patinho: [80, 180], tilapia: [100, 220], carneMoida: [75, 175], alcatra: [80, 180], salmao: [80, 180], merluza: [100, 220],
+};
+function sane(food, g) {
+  const r = SANE[food.id];
+  if (!r || g <= 0) return g;
+  const v = Math.min(r[1], Math.max(r[0], g));
+  return food.porUnidade ? Math.round(Math.max(food.unidade.g, Math.round(v / food.unidade.g) * food.unidade.g) * 10) / 10 : Math.round(v / 5) * 5 || v;
+}
 
 const FIXED_G = { fruta: null, vegetal: 100, leguminosa: 100 };
 const SUB_KEY = { carb: 'c', leguminosa: 'kcal', proteina: 'p', laticinio: 'p', fruta: 'kcal', gordura: 'f' };
@@ -80,13 +127,33 @@ function roundPortion(food, g, min = 0) {
 }
 
 // Escolhe o alimento de um slot: troca feita pela usuária, senão rodízio diário.
-export function pickFood(slot, dayNum, mealIdx, slotIdx, excluded = [], override) {
+export function pickFood(slot, dayNum, mealIdx, slotIdx, excluded = [], override, used = new Set()) {
   if (override && FOOD_BY_ID[override] && !excluded.includes(override)) return FOOD_BY_ID[override];
   const allowed = slot.opcoes.filter((id) => !excluded.includes(id));
-  if (allowed.length) return FOOD_BY_ID[allowed[(dayNum + mealIdx * 3 + slotIdx) % allowed.length]];
+  if (allowed.length) {
+    // Não repete a mesma proteína/carboidrato do almoço no jantar, se der para evitar.
+    const start = (dayNum + mealIdx * 3 + slotIdx) % allowed.length;
+    for (let i = 0; i < allowed.length; i++) {
+      const id = allowed[(start + i) % allowed.length];
+      if (!used.has(id)) return FOOD_BY_ID[id];
+    }
+    return FOOD_BY_ID[allowed[start]];
+  }
   const group = FOOD_BY_ID[slot.opcoes[0]].grupo;
   const alt = FOODS.find((f) => f.grupo === group && !excluded.includes(f.id));
   return alt || null;
+}
+
+/** Combinação do dia para café e lanches (sem alimentos que ela tirou). */
+export function pickCombo(meal, dayNum, mealIdx = 0, excluded = [], used = new Set()) {
+  const ok = (meal.combos || []).filter((c) => Object.values(c).every((id) => FOOD_BY_ID[id] && !excluded.includes(id)));
+  if (!ok.length) return null;
+  const start = (dayNum + mealIdx) % ok.length;
+  for (let i = 0; i < ok.length; i++) {
+    const c = ok[(start + i) % ok.length];
+    if (!Object.values(c).some((id) => used.has(id))) return c;
+  }
+  return ok[start];
 }
 
 /** Monta uma refeição que se aproxima da meta {p, c, f}. */
@@ -111,11 +178,12 @@ export function buildMeal(meal, target, foodsBySlot) {
         // Limita pela gordura da refeição, para fontes gordurosas (queijo, ovo) não estourarem a meta.
         let raw = Math.min(300, rem.p / (food.p / 100));
         if (food.f > 0) raw = Math.min(raw, Math.max(rem.f, 0) / (food.f / 100) + food.unidade.g * 0.5);
-        g = roundPortion(food, raw, 20);
+        g = sane(food, roundPortion(food, raw, 20));
       } else if (tipo === 'carb') {
-        g = rem.c > 0 ? roundPortion(food, rem.c / (food.c / 100), 10) : 0;
+        // Carboidrato da combinação entra sempre, no mínimo uma porção de verdade.
+        g = sane(food, roundPortion(food, Math.max(rem.c, 0) / (food.c / 100), 10));
       } else {
-        g = rem.f > 0 ? roundPortion(food, rem.f / (food.f / 100), 0) : 0;
+        g = rem.f > 0 ? sane(food, roundPortion(food, rem.f / (food.f / 100), 0)) : 0;
       }
       add(slot, food, g);
     }
@@ -166,7 +234,24 @@ export function autoRecipe(meal, target, dn, excluded = []) {
 }
 
 /** Lista de substituições equivalentes para um item. */
-export function substitutes(item, excluded = []) {
+// Trocas só dentro do mesmo "papel" no prato: pão por pão, recheio por recheio, carne por carne.
+// Assim a refeição continua fazendo sentido depois da troca (tapioca não vira arroz).
+const SUB_CLASSES = {
+  leve: [
+    ['paoFrances', 'paoIntegral', 'paoForma', 'paoSirio', 'wrap', 'torrada', 'tapioca', 'cuscuz', 'biscoitoArroz'],
+    ['aveia', 'granola', 'flocosMilho'],
+    ['ovo', 'clara', 'minas', 'ricota', 'cottage', 'peru', 'requeijaoLight', 'mucarela'],
+    ['iogurte', 'iogurteGrego', 'iogurteProteico', 'whey', 'leite', 'leiteIntegral'],
+    ['castanha', 'caju', 'amendoa', 'nozes', 'amendoim', 'pastaAmendoim'],
+  ],
+  principal: [
+    ['arroz', 'arrozInt', 'batata', 'batataDoce', 'macarrao', 'macarraoInt', 'mandioca', 'mandioquinha', 'abobora', 'inhame', 'quinoa', 'cuscuz', 'polenta', 'milho'],
+    ['frango', 'coxaFrango', 'patinho', 'carneMoida', 'alcatra', 'lombo', 'tilapia', 'merluza', 'salmao', 'sardinha', 'atum', 'atumOleo', 'camarao', 'figado', 'tofu', 'ovo'],
+    ['azeite', 'abacate'],
+  ],
+};
+
+export function substitutes(item, excluded = [], meal = null) {
   // Vegetais trocam pela mesma quantidade.
   if (item.food.grupo === 'vegetal') {
     return FOODS.filter((f) => f.grupo === 'vegetal' && f.id !== item.food.id && !excluded.includes(f.id))
@@ -174,13 +259,14 @@ export function substitutes(item, excluded = []) {
   }
   const key = SUB_KEY[item.food.grupo];
   if (!key) return [];
+  const kind = meal ? (mealKind(meal) === 'principal' ? 'principal' : 'leve') : null;
+  const lists = kind ? [...SUB_CLASSES[kind], ...SUB_CLASSES[kind === 'principal' ? 'leve' : 'principal']] : [...SUB_CLASSES.leve, ...SUB_CLASSES.principal];
+  const cls = lists.find((l) => l.includes(item.food.id));
+  const ok = (f) => cls ? cls.includes(f.id) : (f.grupo === item.food.grupo && !Object.values(SUB_CLASSES).flat(2).includes(f.id));
   const ref = item.food[key] * item.g;
   return FOODS
-    .filter((f) => f.grupo === item.food.grupo && f.id !== item.food.id && !excluded.includes(f.id) && f[key] > 0)
-    .map((f) => {
-      const g = roundPortion(f, ref / f[key], 5);
-      return { food: f, g };
-    })
+    .filter((f) => ok(f) && f.id !== item.food.id && !excluded.includes(f.id) && f[key] > 0)
+    .map((f) => ({ food: f, g: sane(f, roundPortion(f, ref / f[key], 5)) }))
     .filter((s) => s.g <= 400);
 }
 
@@ -256,22 +342,35 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     if (r) { auto[meal.id] = r; want--; }
   }
 
+  const used = new Set();
+  // O que café e lanches não conseguem cobrir (porções reais têm limite) passa para o almoço/jantar seguinte.
+  let carry = { p: 0, c: 0, f: 0 };
   const result = MEALS_ON.map((meal) => {
     const mi = MEALS.indexOf(meal);
     const st = meals[meal.id] || { status: 'pendente' };
     const foodsBySlot = {};
+    const combo = pickCombo(meal, dn, mi, excluded, used);
     meal.slots.forEach((slot, si) => {
       const key = `${meal.id}.${slot.key}`;
-      foodsBySlot[slot.key] = pickFood(slot, dn, mi, si, excluded, day.overrides?.[key] || fixos[key]);
+      const over = day.overrides?.[key] || fixos[key];
+      if (combo && !over) foodsBySlot[slot.key] = combo[slot.key] ? FOOD_BY_ID[combo[slot.key]] : null;
+      else foodsBySlot[slot.key] = slot.tipo === 'fixo' && !['fruta'].includes(FOOD_BY_ID[slot.opcoes[0]]?.grupo)
+        ? pickFood(slot, dn, mi, si, excluded, over)
+        : pickFood(slot, dn, mi, si, excluded, over, used);
     });
+    for (const f of Object.values(foodsBySlot)) if (f && ['proteina', 'carb', 'fruta', 'laticinio'].includes(f.grupo)) used.add(f.id);
     if (st.status === 'feita' || st.status === 'fora' || st.status === 'pulada') {
       return { meal, status: st.status, eaten: st.eaten, plan: st.plan || null, outKcal: st.outKcal };
     }
     const k = pendingShare > 0 ? meal.share / pendingShare : 0;
-    const target = { p: remaining.p * k, c: remaining.c * k, f: remaining.f * k };
+    const main = mealKind(meal) === 'principal';
+    const base = { p: remaining.p * k, c: remaining.c * k, f: remaining.f * k };
+    const target = main ? { p: Math.max(0, base.p + carry.p), c: Math.max(0, base.c + carry.c), f: Math.max(0, base.f + carry.f) } : base;
     const chosen = day.receitas?.[meal.id];
     const recipe = chosen === undefined ? auto[meal.id] : FOOD_BY_ID[chosen];
     const built = recipe ? buildRecipeMeal(recipe, target) : buildMeal(meal, target, foodsBySlot);
+    if (main) carry = { p: 0, c: 0, f: 0 };
+    else carry = { p: carry.p + base.p - built.total.p, c: carry.c + base.c - built.total.c, f: carry.f + base.f - built.total.f };
     if (recipe && chosen === undefined) built.auto = true;
     return { meal, status: 'pendente', target, plan: built };
   });
@@ -284,4 +383,55 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
 export function estimateOut(kcal, targets) {
   const t = targets.kcal || 1;
   return { kcal, p: targets.p * kcal / t, c: targets.c * kcal / t, f: targets.f * kcal / t };
+}
+
+// ---------- Sugestões de receitas em cada refeição ----------
+// Tipo da refeição pelo id (cardápio automático) ou pelo nome/horário (plano próprio).
+export function mealKind(meal) {
+  const id = meal?.id || '';
+  if (id === 'cafe') return 'cafe';
+  if (id === 'almoco' || id === 'jantar') return 'principal';
+  if (id.startsWith('lanche') || id === 'ceia') return 'lanche';
+  const n = norm(meal?.nome || '');
+  if (/cafe|desjejum/.test(n)) return 'cafe';
+  if (/almoco|jantar|janta/.test(n)) return 'principal';
+  if (/lanche|ceia|colacao|merenda|pre.?treino|pos.?treino/.test(n)) return 'lanche';
+  const h = parseInt((meal?.hora || '').slice(0, 2), 10);
+  if (h >= 5 && h < 10) return 'cafe';
+  if ((h >= 11 && h < 15) || (h >= 18 && h < 22)) return 'principal';
+  return 'lanche';
+}
+const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const SUGGEST_CATS = { cafe: ['cafe'], lanche: ['cafe', 'petisco', 'sobremesa', 'bebida'], principal: ['principal', 'salada'] };
+
+/**
+ * Receitas dos livros que cabem na refeição: ajusta as porções (meia em meia, de 0,5 a 2,5) para chegar
+ * perto das calorias da refeição e prefere as que batem também a proteína. Gira um pouco por dia.
+ * total: { kcal, p } da refeição no plano.
+ */
+export function recipeSuggestions(meal, total, dn = 0, excluded = [], n = 3, skip = []) {
+  const kcal = total?.kcal || ((total?.p || 0) * 4 + (total?.c || 0) * 4 + (total?.f || 0) * 9);
+  if (!(kcal > 40)) return [];
+  const kind = mealKind(meal);
+  const cats = SUGGEST_CATS[kind];
+  const out = [];
+  for (const f of FOODS) {
+    if (!f.livro || !cats.includes(f.categoria) || excluded.includes(f.id) || skip.includes(f.id)) continue;
+    const k = f.kcal * f.unidade.g / 100;
+    if (!(k > 0)) continue;
+    const ratio = kcal / k;
+    if (ratio < 0.4 || ratio > 2.75) continue;
+    const porcoes = Math.min(2.5, Math.max(0.5, Math.round(ratio * 2) / 2));
+    const g = porcoes * f.unidade.g;
+    const m = macrosOf(f, g);
+    if (kind === 'principal' && (m.p * 4) / m.kcal < 0.15) continue;
+    let score = Math.abs(m.kcal - kcal) / kcal;
+    if (total?.p > 0) score += 0.5 * Math.abs(m.p - total.p) / Math.max(total.p, 10);
+    out.push({ food: f, porcoes, g, ...m, score });
+  }
+  out.sort((a, b) => a.score - b.score || a.food.id.localeCompare(b.food.id));
+  const top = out.slice(0, Math.max(n * 4, 12));
+  if (!top.length) return [];
+  const start = hash(dn * 13 + kind.length) % top.length;
+  return Array.from({ length: Math.min(n, top.length) }, (_, i) => top[(start + i) % top.length]);
 }

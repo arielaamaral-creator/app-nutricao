@@ -565,3 +565,11 @@ button, .button { font-weight: 550; }
 }
 @media (max-width: 360px) { .b3-row { font-size: 12px; gap: 3px; } .b3-views button { font-size: 12px; } }
 @media print { html, body { background: #fff !important; } #print-report td, #print-report th { white-space: nowrap; } #print-report td:first-child { white-space: normal; } }
+
+/* Sugestões de receitas em cada refeição */
+.recipe-sugs { margin: .6rem 0 .2rem; }
+.recipe-sugs > small { color: var(--muted); display: block; margin-bottom: .35rem; }
+.recipe-sugs .sug-list { display: flex; gap: .45rem; overflow-x: auto; padding-bottom: .2rem; }
+.recipe-sugs .sug-list button { flex: 0 0 auto; max-width: 15rem; text-align: left; align-items: flex-start; display: flex; flex-direction: column; gap: .15rem; padding: .5rem .7rem; border-radius: 12px; border: 1px solid var(--line); background: var(--brand-soft); color: var(--text); font: inherit; cursor: pointer; }
+.recipe-sugs .sug-list button b { font-size: .9rem; white-space: normal; }
+.recipe-sugs .sug-list button small { color: var(--muted); font-size: .75rem; }
