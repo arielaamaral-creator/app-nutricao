@@ -769,3 +769,4 @@ input.switch:checked::after { transform: translateX(20px); }
 .imp-ign { flex-direction: row; align-items: center; gap: .25rem; font-size: .78rem; margin: 0; white-space: nowrap; }
 .imp-meal .option-box { margin-top: .6rem; }
 .imp-row { grid-template-columns: auto 1fr; } .imp-row > input[list] { grid-column: 1 / -1; } .imp-ign { justify-self: end; }
+.imp-more { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin-top: .4rem; }

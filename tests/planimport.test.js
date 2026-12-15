@@ -50,5 +50,5 @@ test('quantidade: usa o último peso em gramas', () => {
 test('nomes comuns do plano ligam ao alimento certo', () => {
   assert.equal(matchFood('Frango desfiado', FOODS)?.nome, 'Peito de frango grelhado');
   assert.match(matchFood('Rap10 Fit', FOODS)?.nome || '', /Wrap/);
-  assert.equal(matchFood('Multivitamínico', FOODS), null);
+  assert.equal(matchFood('Xarope qualquer', FOODS), null);
 });

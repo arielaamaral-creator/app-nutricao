@@ -1106,6 +1106,21 @@ function renderImport() {
                 <label class="ed-g"><input type="number" min="1" max="3000" inputmode="decimal" value="${Math.round(it.g)}" data-act="imp-g" data-k="${k}" aria-label="Gramas" ${it.ignorar ? 'disabled' : ''}>g</label>
                 <label class="imp-ign"><input type="checkbox" data-act="imp-ign" data-k="${k}" ${it.ignorar ? 'checked' : ''}> ignorar</label>
               </div>
+              ${!f && !it.ignorar ? (ui.impNew === k ? `<form class="ed-form" data-form="imp-novo" data-k="${k}">
+                <label>Nome <input name="nome" required maxlength="60" value="${esc(it.nome)}"></label>
+                <p class="hint">Valores por 100 g, da embalagem (se ela mostrar por porção, converta para 100 g).</p>
+                <div class="grid2">
+                  <label>Calorias (kcal) <input name="kcal" type="number" min="0" max="900" step="1" inputmode="decimal" required></label>
+                  <label>Proteína (g) <input name="p" type="number" min="0" max="100" step="0.1" inputmode="decimal" required></label>
+                  <label>Carboidrato (g) <input name="c" type="number" min="0" max="100" step="0.1" inputmode="decimal" required></label>
+                  <label>Gordura (g) <input name="f" type="number" min="0" max="100" step="0.1" inputmode="decimal" required></label>
+                </div>
+                <div class="row"><button class="primary">Cadastrar e usar</button><button type="button" data-act="imp-new" data-k="">Cancelar</button></div>
+              </form>` : `<div class="imp-more">
+                <button class="link" data-act="imp-online" data-k="${k}">${ui.impOn?.k === k && ui.impOn.loading ? 'Buscando…' : '🔎 Buscar na internet (Open Food Facts)'}</button>
+                <button class="link" data-act="imp-new" data-k="${k}">+ Cadastrar à mão</button>
+              </div>
+              ${ui.impOn?.k === k && ui.impOn.list ? (ui.impOn.list.length ? `<div class="subs">${ui.impOn.list.map((o, j) => `<button data-act="imp-pick" data-k="${k}" data-j="${j}">${esc(o.nome)}${o.marca ? ` <small>· ${esc(o.marca)}</small>` : ''} <small>${fmt(o.kcal)} kcal/100 g</small></button>`).join('')}</div>` : '<p class="muted">Nada encontrado na internet. Tente cadastrar à mão.</p>') : ''}`) : ''}
             </li>`;
           }).join('')}</ul>
         </div>`;
@@ -1856,6 +1871,21 @@ document.addEventListener('click', (e) => {
     case 'sheet-close': ui.sheet = null; return syncSheet();
     case 'imp-save': return saveImportedPlan();
     case 'imp-reset': ui.imp = null; return render();
+    case 'imp-online': {
+      const it = impItem(el.dataset.k);
+      ui.impOn = { k: el.dataset.k, loading: true, list: null }; render();
+      searchOFF(it.nome).then((list) => { ui.impOn.list = list.slice(0, 8); }).catch(() => { toast('Não deu para buscar na internet agora.'); })
+        .finally(() => { if (ui.impOn) ui.impOn.loading = false; render(); });
+      return;
+    }
+    case 'imp-pick': {
+      const it = impItem(el.dataset.k);
+      const f = saveFoundFood(ui.impOn.list[Number(el.dataset.j)]);
+      it.foodId = f.id; it.g = regram(it, f);
+      ui.impOn = null; save(state); toast('Alimento ligado');
+      return render();
+    }
+    case 'imp-new': ui.impNew = el.dataset.k || null; render(); $('form[data-form=imp-novo] [name=kcal]')?.focus(); return;
     case 'imp-mdel': ui.imp.plano.refeicoes.splice(Number(el.dataset.m), 1); return render();
     case 'food-open': ui.sheet = { type: 'food', id: el.dataset.id }; return syncSheet();
     case 'food-tab': ui.foodTab = el.dataset.v; ui.foodNew = false; return render();
@@ -2333,6 +2363,17 @@ document.addEventListener('submit', (e) => {
     ui.ed.items.push({ foodId: food.id, g });
     ui.ed.form = '';
     syncSheet();
+  } else if (kind === 'imp-novo') {
+    const fd = new FormData(form);
+    const it = impItem(form.dataset.k);
+    const food = { id: 'c_' + uid(), nome: fd.get('nome').trim(), grupo: 'outros', kcal: num(fd.get('kcal')) || 0, p: num(fd.get('p')) || 0, c: num(fd.get('c')) || 0, f: num(fd.get('f')) || 0, unidade: { nome: 'porção', g: Math.round(it.g) || 100 } };
+    state.customFoods = [...(state.customFoods || []), food];
+    refreshFoods();
+    save(state);
+    it.foodId = food.id;
+    ui.impNew = null;
+    toast('Alimento cadastrado');
+    render();
   } else if (kind === 'imp-text') {
     readPlanText(new FormData(form).get('texto') || '');
     render();

@@ -36,6 +36,11 @@ export const FOODS = [
   { id: 'cottage', nome: 'Queijo cottage', grupo: 'laticinio', kcal: 98, p: 11.1, c: 3.4, f: 4.3, unidade: { nome: 'colher de sopa', g: 30 } },
   { id: 'minas', nome: 'Queijo minas frescal', grupo: 'laticinio', kcal: 264, p: 17.4, c: 3.2, f: 20.2, unidade: { nome: 'fatia', g: 30 } },
   { id: 'leite', nome: 'Leite desnatado', grupo: 'laticinio', kcal: 35, p: 3.4, c: 4.9, f: 0.0, unidade: { nome: 'copo (ml)', g: 200 } },
+  { id: 'cacau', nome: 'Cacau em pó (sem açúcar)', grupo: 'outros', kcal: 228, p: 19.6, c: 54.3, f: 13.7, unidade: { nome: 'colher de sopa', g: 6 } },
+  { id: 'oregano', nome: 'Orégano seco', grupo: 'outros', kcal: 265, p: 9.0, c: 68.9, f: 4.3, unidade: { nome: 'colher de chá', g: 1 } },
+  { id: 'polpaMaracuja', nome: 'Polpa de maracujá congelada', grupo: 'outros', kcal: 39, p: 0.8, c: 9.6, f: 0.2, unidade: { nome: 'pacote', g: 100 } },
+  { id: 'creatina', nome: 'Creatina', grupo: 'outros', kcal: 0, p: 0, c: 0, f: 0, unidade: { nome: 'sachê', g: 3 } },
+  { id: 'multivit', nome: 'Multivitamínico (cápsula)', grupo: 'outros', kcal: 0, p: 0, c: 0, f: 0, unidade: { nome: 'cápsula', g: 1 } },
   { id: 'whey', nome: 'Whey protein', grupo: 'laticinio', kcal: 400, p: 80.0, c: 8.0, f: 6.0, unidade: { nome: 'scoop', g: 30 } },
 
   // Frutas

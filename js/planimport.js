@@ -98,6 +98,8 @@ const ALIASES = [
   [/yopro|iogurte proteico|iogurte protein/, 'iogurte proteico'],
   [/whey/, 'whey'],
   [/\batum\b/, 'atum'],
+  [/multivit/, 'multivit'],
+  [/\bcacau\b/, 'cacau'],
   [/vegetais a\b|folhosos|salada de folhas/, 'alface'],
   [/vegetais b\b|hortali[çc]as/, 'salada crua'],
 ];
@@ -193,7 +195,7 @@ export function parsePlanText(text, foods) {
     ensure();
     const food = matchFood(nome, foods);
     const g = gramsFor(q, food);
-    opt.itens.push({ texto: part, nome, g, foodId: food?.id || null, ignorar: !food && g <= 10 });
+    opt.itens.push({ texto: part, nome, g, foodId: food?.id || null, ignorar: false });
   }
   for (const line of lines) {
     const n = norm(line);
