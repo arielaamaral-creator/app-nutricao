@@ -1,3 +1,4 @@
+import { questionarioTexto } from './questionario.js';
 // Nutri de bolso que conversa: chat com a IA (Claude, da Anthropic) usando a chave
 // da própria pessoa, guardada só neste aparelho. A IA pode propor mudanças no
 // cardápio; o app só aplica quando a pessoa toca em "Aplicar".
@@ -165,6 +166,8 @@ export function buildContext({ state, ev, targets, recentDays, today, semana }) 
   else lines.push('Ainda sem avaliação física no app.');
   if (targets) lines.push(`Metas do dia: ${Math.round(targets.kcal)} kcal, proteína ${Math.round(targets.p)} g, carboidrato ${Math.round(targets.c)} g, gordura ${Math.round(targets.f)} g.`);
   if (prefs.proteinaGkg) lines.push(`Proteína combinada: ${prefs.proteinaGkg} g/kg.`);
+  const qt = questionarioTexto(state.questionario);
+  if (qt) lines.push('\nQuestionário de gostos e restrições (respeite sempre, principalmente alergias):\n' + qt);
   if (state.plan?.ativo) lines.push('Ela está seguindo um plano próprio (Meu plano), não o cardápio automático. As ferramentas mexem no cardápio automático.');
 
   lines.push('\nRefeições do cardápio automático (id: nome, horário, componentes e opções em rodízio):');

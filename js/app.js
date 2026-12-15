@@ -12,11 +12,13 @@ import { coachMessages } from './coach.js';
 import { searchLocal, searchOFF, productOFF, findByBarcode, startScanner } from './lookup.js';
 import { lineChart } from './chart.js';
 import { mountBody3D, activeBody3D } from './body3d.js';
+import { howtoHtml } from './howto.js';
+import { ALERGIAS, RESTRICOES, PERGUNTAS, emptyQuestionario, applyQuestionario } from './questionario.js';
 import { compareRegions, compositionDelta } from './bodymap.js';
 import { buildContext, summarizeDay, applyProposal, bridgePrompt, parseBridge } from './chatcoach.js';
 import { sendChat, errorText } from './chatapi.js';
 import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
-import { ACTIVITY_TYPES, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK } from './activity.js';
+import { ACTIVITY_TYPES, INTENSITY, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK } from './activity.js';
 
 let state = load();
 refreshFoods();
@@ -107,11 +109,7 @@ function renderToday() {
       ${[['normal', 'Dia normal'], ['treino', 'Dia de treino'], ['descanso', 'Descanso']].map(([k, l]) =>
         `<button class="${day.tipo === k ? 'on' : ''}" data-act="daytype" data-v="${k}">${l}</button>`).join('')}
     </div>`}
-    <section class="card summary">
-      <div class="kcal-big"><span>${fmt(plan.projected.kcal)}</span><small>de ${fmt(targets.kcal)} kcal previstas no dia${own ? ' (meu plano)' : ''}</small></div>
-      ${bar('Proteína', plan.projected.p, targets.p, 'g')}
-      ${bar('Carboidrato', plan.projected.c, targets.c, 'g')}
-      ${bar('Gordura', plan.projected.f, targets.f, 'g')}
+    ${nutriPanel(plan, targets, own)}
       ${targets.bonus ? `<p class="hint">Inclui +${fmt(targets.bonus)} kcal pela atividade de hoje.</p>` : ''}
       <p class="hint">${own ? 'Escolha a opção de cada refeição e marque como feita, trocada ou pulada.' : 'Marque cada refeição como feita, pulada ou feita fora. O app redistribui o que falta entre as próximas.'}</p>
     </section>` : `
@@ -129,6 +127,38 @@ function renderToday() {
       <a class="button" href="#receitas">📖 Receitas</a>
       <a class="button" href="#conversar">💬 Conversar com o nutri</a>
     </div>`;
+}
+
+// Painel do dia: calorias restantes com anel, macros restantes e detalhes em bolinhas (g ou %).
+function nutriPanel(plan, targets, own) {
+  const c = plan.consumed;
+  const meals = plan.meals.filter((m) => m.status !== 'pulada');
+  const done = meals.filter((m) => m.status === 'feita' || m.status === 'fora').length;
+  const restK = Math.max(0, targets.kcal - c.kcal);
+  const pct = (v, t) => (t > 0 ? Math.min(100, (v / t) * 100) : 0);
+  const ring = (p, cls, size = 64, sw = 7) => {
+    const r = (size - sw) / 2, L = 2 * Math.PI * r;
+    return `<svg class="ring ${cls}" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}" class="ring-bg"/>${p > 0.5 ? '' : '<!--'}<circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}" class="ring-fg" stroke-dasharray="${(L * p / 100).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>${p > 0.5 ? '' : '-->'}</svg>`;
+  };
+  const M = [['f', 'Gordura', 'nd-f'], ['c', 'Carbo', 'nd-c'], ['p', 'Proteína', 'nd-p']];
+  const mode = ui.ndMode || 'g';
+  const dots = (p) => { const n = Math.round(p); return Array.from({ length: 100 }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join(''); };
+  return `<section class="card nd-kcal">
+      <div><small>Calorias</small><div class="nd-big"><b>${fmt(restK)}</b> kcal restantes</div>
+      <small>${fmt(c.kcal)} de ${fmt(targets.kcal)} kcal · ${done} de ${meals.length} refeições</small></div>
+      <div class="nd-ring">${ring(pct(c.kcal, targets.kcal), 'nd-k', 78, 8)}<span>${fmt(pct(c.kcal, targets.kcal))}%</span></div>
+    </section>
+    <div class="nd-macros">${[['p', 'Proteína', 'nd-p'], ['c', 'Carbo', 'nd-c'], ['f', 'Gordura', 'nd-f']].map(([k, l, cls]) => `<div class="card nd-mac">
+      <div class="row-between"><strong>${l}</strong>${ring(pct(c[k], targets[k]), cls, 22, 3)}</div>
+      <small>${fmt(Math.max(0, targets[k] - c[k]))} g restantes</small></div>`).join('')}</div>
+    <section class="card nd-details">
+      <div class="row-between"><h3>Detalhes nutricionais</h3>
+        <div class="nd-toggle" role="group"><button class="${mode === 'g' ? 'on' : ''}" data-act="nd-mode" data-v="g">g</button><button class="${mode === '%' ? 'on' : ''}" data-act="nd-mode" data-v="%">%</button></div></div>
+      <div class="nd-grid">${M.map(([k, l, cls]) => `<div class="nd-col ${cls}">
+        <div class="nd-dots">${dots(pct(c[k], targets[k]))}</div>
+        <div class="nd-val">${mode === 'g' ? `${fmt(c[k])} g` : `${fmt(pct(c[k], targets[k]))}%`}</div>
+        <div class="nd-lab"><span>${l}</span>${mode === 'g' ? ` / ${fmt(targets[k])} g` : ''}</div></div>`).join('')}</div>
+      <p class="hint">Previsto no dia${own ? ' (meu plano)' : ''}: ${fmt(plan.projected.kcal)} de ${fmt(targets.kcal)} kcal · P ${fmt(plan.projected.p)} · C ${fmt(plan.projected.c)} · G ${fmt(plan.projected.f)} g</p>`;
 }
 
 function renderCoach(day) {
@@ -197,16 +227,22 @@ function renderActivity(day) {
     ${list.length ? `<ul class="items done">${list.map((x) => `<li><span>${ACTIVITY_TYPES[x.tipo]?.emoji || '⚡'} ${esc(x.nome)}<small class="block">${fmt(x.minutos)} min${x.distanciaKm ? ` · ${fmt(x.distanciaKm, 1)} km` : ''}${x.fonte === 'strava' ? ' · Strava' : ''}</small></span><span>${fmt(x.kcal)} kcal <button class="link danger" data-act="del-act" data-id="${x.id}" aria-label="Remover">✕</button></span></li>`).join('')}</ul>` : `<p class="muted">Registre seus treinos: ${Math.round(EAT_BACK * 100)}% das calorias gastas voltam para a meta do dia.</p>`}
     <label class="inline-label">Passos <input type="number" min="0" max="100000" step="100" inputmode="numeric" data-act="steps" value="${day.passos ?? ''}" placeholder="ex.: 8000"></label>
     <div class="row actions">
-      <button data-act="act-open" class="${open ? 'on' : ''}">+ Treino</button>
-      ${connected ? `<button data-act="strava-sync" ${ui.syncing ? 'disabled' : ''}>${ui.syncing ? 'Sincronizando…' : '🔄 Strava'}</button>` : '<a class="link-btn" href="#perfil">Conectar o relógio (Strava)</a>'}
+      <button data-act="act-open" class="${open ? 'on' : 'primary'}">${open ? 'Fechar' : '+ Registrar treino'}</button>
+      ${connected ? `<button data-act="strava-sync" ${ui.syncing ? 'disabled' : ''}>${ui.syncing ? 'Sincronizando…' : '🔄 Puxar do Strava'}</button>` : ''}
     </div>
+    ${connected ? '' : '<p class="hint">Não precisa de Strava: registre aqui o que treinou. Se quiser, copie as calorias que o Amazfit mostrou. Para puxar os treinos sozinho, dá para ligar o Strava em <a href="#perfil/conexoes">Perfil → Conexões</a> (opcional).</p>'}
     ${ui.syncMsg ? `<p class="hint">${esc(ui.syncMsg)}</p>` : ''}
     ${open ? `<form class="inline" data-form="activity">
       <div class="grid2">
         <label>Tipo <select name="tipo">${Object.entries(ACTIVITY_TYPES).map(([k, v]) => `<option value="${k}">${v.emoji} ${v.nome}</option>`).join('')}</select></label>
         <label>Minutos <input name="minutos" type="number" min="1" max="600" inputmode="numeric" required></label>
       </div>
-      <label>Calorias (do relógio, se tiver) <input name="kcal" type="number" min="0" max="5000" inputmode="numeric" placeholder="Em branco: o app estima"></label>
+      <label>O que fez (opcional) <input name="nome" maxlength="60" placeholder="ex.: treino de perna, aula de jump"></label>
+      <fieldset class="chips-field"><legend>Intensidade</legend>${Object.entries(INTENSITY).map(([k, v]) => `<label class="chip"><input type="radio" name="intensidade" value="${k}" ${k === 'moderada' ? 'checked' : ''}> ${v.nome}</label>`).join('')}</fieldset>
+      <div class="grid2">
+        <label>Calorias (do relógio, se tiver) <input name="kcal" type="number" min="0" max="5000" inputmode="numeric" placeholder="Em branco: o app estima"></label>
+        <label>Distância em km (opcional) <input name="km" type="number" min="0" max="300" step="0.1" inputmode="decimal"></label>
+      </div>
       <button class="primary">Salvar treino</button>
     </form>` : ''}
   </section>`;
@@ -407,11 +443,11 @@ function renderAssessment() {
             </select>
           </label>
         </div>
-        ${sites.length ? `<fieldset><legend>Dobras cutâneas (mm)</legend><div class="grid2">
-          ${sites.map((s) => `<label>${SKINFOLDS[s]} <input name="dobra_${s}" type="number" step="0.5" min="1" max="80" inputmode="decimal" value="${esc(base.dobras?.[s] ?? '')}" required></label>`).join('')}
+        ${sites.length ? `<fieldset><legend>Dobras cutâneas (mm) <button type="button" class="help" data-act="howto" data-key="dobras" aria-label="Como medir">?</button></legend><div class="grid2">
+          ${sites.map((s) => `<label><span class="lab-help">${SKINFOLDS[s]} <button type="button" class="help" data-act="howto" data-key="d_${s}" aria-label="Como medir">?</button></span><input name="dobra_${s}" type="number" step="0.5" min="1" max="80" inputmode="decimal" value="${esc(base.dobras?.[s] ?? '')}" required></label>`).join('')}
         </div></fieldset>` : '<p class="hint">Sem dobras, o % de gordura é estimado pelo pescoço, cintura e quadril.</p>'}
-        <fieldset><legend>Circunferências (cm)</legend><div class="grid2">
-          ${Object.entries(CIRCUMFERENCES).map(([k, l]) => `<label>${l} <input name="circ_${k}" type="number" step="0.5" min="10" max="250" inputmode="decimal" value="${esc(base.circ?.[k] ?? '')}"></label>`).join('')}
+        <fieldset><legend>Circunferências (cm) <button type="button" class="help" data-act="howto" data-key="circ" aria-label="Como medir">?</button></legend><div class="grid2">
+          ${Object.entries(CIRCUMFERENCES).map(([k, l]) => `<label><span class="lab-help">${l} <button type="button" class="help" data-act="howto" data-key="${k}" aria-label="Como medir">?</button></span><input name="circ_${k}" type="number" step="0.5" min="10" max="250" inputmode="decimal" value="${esc(base.circ?.[k] ?? '')}"></label>`).join('')}
         </div></fieldset>
         <div class="row"><button class="primary">${editing ? 'Salvar alterações' : 'Salvar avaliação'}</button>${editing ? '<button type="button" data-act="edit-cancel">Cancelar</button>' : ''}</div>
       </form>
@@ -423,6 +459,20 @@ function renderAssessment() {
           <span class="row"><button class="link" data-act="edit" data-id="${a.id}">Editar</button><button class="link danger" data-act="del-assess" data-id="${a.id}">Apagar</button></span></li>`;
       }).join('')}
     </ul></section>` : ''}`;
+}
+
+// Janela "como medir" (dobras e circunferências), com desenho do ponto.
+function openHowto(key) {
+  let d = $('#howto-dlg');
+  if (!d) {
+    d = document.createElement('dialog');
+    d.id = 'howto-dlg';
+    d.className = 'howto-dlg';
+    d.addEventListener('click', (ev) => { if (ev.target === d) d.close(); });
+    document.body.appendChild(d);
+  }
+  d.innerHTML = `<div class="howto-body">${howtoHtml(key, esc)}</div><button class="primary" data-act="howto-close">Entendi</button>`;
+  if (!d.open) d.showModal();
 }
 
 function renderResults(r, a) {
@@ -996,6 +1046,7 @@ function importBooks(text) {
   const r = parseBookFile(text);
   if (r.erro) { toast(r.erro); return; }
   state.receitasLivros = r.receitas;
+  if (state.questionario?.respondido) applyQuestionario(state, state.questionario);
   refreshFoods(); persist();
   toast(`${r.receitas.length} receitas importadas`);
 }
@@ -1113,7 +1164,7 @@ async function syncStrava(silent = false) {
 async function handleStravaReturn() {
   const q = new URLSearchParams(location.search);
   if (!q.has('code') && !q.has('error')) return false;
-  history.replaceState(null, '', location.pathname + '#perfil');
+  history.replaceState(null, '', location.pathname + '#perfil/conexoes');
   if (q.get('error') || !(q.get('scope') || '').includes('activity:read')) {
     ui.stravaError = 'A autorização no Strava não foi concluída. Marque a permissão de ver suas atividades e tente de novo.';
     return true;
@@ -1131,9 +1182,16 @@ async function handleStravaReturn() {
 }
 
 // ---------- Perfil ----------
+const PERFIL_TABS = [['dados', 'Meus dados'], ['gostos', 'Gostos e restrições'], ['aparencia', 'Aparência'], ['conexoes', 'Conexões'], ['app', 'Backup e app']];
+
 function renderProfile() {
   const p = state.profile;
-  return `
+  const tab = PERFIL_TABS.some(([k]) => k === routeParam()) ? routeParam() : 'dados';
+  const nav = `<nav class="subtabs" aria-label="Seções do perfil">${PERFIL_TABS.map(([k, l]) => `<a href="#perfil/${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</nav>`;
+  const pend = !state.questionario?.respondido && tab !== 'gostos'
+    ? '<section class="card callout"><strong>Conte seus gostos</strong><p class="hint">Alergias, restrições, se prefere doce ou salgado, lanche à noite… O cardápio fica com a sua cara.</p><a class="button primary" href="#perfil/gostos">Responder o questionário</a></section>' : '';
+  const body = {
+    dados: () => `
     <section class="card">
       <h2>Seus dados</h2>
       <form data-form="profile">
@@ -1157,15 +1215,17 @@ function renderProfile() {
         <button class="primary">Salvar</button>
       </form>
     </section>
+`,
+    gostos: () => renderQuestionario() + `
     <section class="card">
       <h2>Cardápio</h2>
       <p class="hint">${usingOwnPlan() ? 'Você está usando o seu plano.' : 'Você está usando o cardápio automático, montado a partir da avaliação.'}</p>
       <a class="button" href="#plano">📝 Meu plano</a>
     </section>
-    ${renderThemes()}
-    ${renderSyncSettings()}
-    ${renderChatSettings()}
-    ${renderStravaSettings()}
+`,
+    aparencia: () => renderThemes(),
+    conexoes: () => `<p class="hint pad">Tudo aqui é opcional. O app funciona sem nenhuma conexão.</p>${renderSyncSettings()}${renderStravaSettings()}${renderChatSettings()}`,
+    app: () => `
     <section class="card">
       <h2>Modo exemplo</h2>
       <p class="hint">${isDemo() ? 'Você está vendo dados fictícios. Ao sair, seus dados voltam como estavam.' : 'Encha o app com dados fictícios (3 avaliações, 11 check-ins, 2 semanas de registros e um plano) para conhecer tudo. Seus dados não são apagados.'}</p>
@@ -1184,7 +1244,32 @@ function renderProfile() {
       <h2>Sobre os cálculos</h2>
       <p>% de gordura: Jackson-Pollock (3 ou 7 dobras) com a equação de Siri; sem dobras, método da Marinha dos EUA. Metabolismo basal: Katch-McArdle quando há massa magra, senão Mifflin-St Jeor. Gasto total = metabolismo basal × fator de atividade. Alimentos: valores aproximados da Tabela TACO.</p>
       <p>São estimativas para acompanhar sua evolução. Não substituem a avaliação de uma nutricionista, principalmente se você tiver alguma condição de saúde.</p>
-    </section>`;
+    </section>`,
+  }[tab]();
+  return nav + pend + body;
+}
+
+// ---------- Questionário de gostos e restrições ----------
+function renderQuestionario() {
+  const q = { ...emptyQuestionario(), ...(state.questionario || {}) };
+  const r = q.respostas || {};
+  const check = (name, k, v, on) => `<label class="chip"><input type="checkbox" name="${name}" value="${k}" ${on ? 'checked' : ''}> ${esc(v.nome)}</label>`;
+  return `<section class="card">
+    <h2>Gostos e restrições</h2>
+    <p class="hint">Suas respostas mudam o cardápio automático, as trocas e o que o nutri sugere. Dá para mudar quando quiser.${q.respondido ? ` Última atualização: ${dateBR(q.respondido)}.` : ''}</p>
+    <form data-form="questionario">
+      <fieldset class="chips-field"><legend>Tem alguma alergia ou intolerância?</legend>
+        ${Object.entries(ALERGIAS).map(([k, v]) => check('alergias', k, v, q.alergias.includes(k))).join('')}</fieldset>
+      <fieldset class="chips-field"><legend>Segue alguma restrição?</legend>
+        ${Object.entries(RESTRICOES).map(([k, v]) => check('restricoes', k, v, q.restricoes.includes(k))).join('')}</fieldset>
+      <label>Outra alergia ou restrição <input name="outras" maxlength="200" value="${esc(q.outras)}" placeholder="ex.: kiwi, corante, FODMAP"></label>
+      <label>Alimentos que você não gosta <input name="naoGosta" maxlength="200" value="${esc(q.naoGosta)}" placeholder="ex.: fígado, quiabo, beterraba"></label>
+      <p class="hint">Para tirar um alimento específico do cardápio, use também a aba <a href="#alimentos">Alimentos</a>.</p>
+      ${PERGUNTAS.map((pg) => `<fieldset class="chips-field"><legend>${esc(pg.titulo)}</legend>
+        ${Object.entries(pg.op).map(([k, l]) => `<label class="chip"><input type="radio" name="q_${pg.id}" value="${k}" ${String(r[pg.id]) === k ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</fieldset>`).join('')}
+      <button class="primary">Salvar respostas</button>
+    </form>
+  </section>`;
 }
 
 // ---------- Aparência ----------
@@ -1304,7 +1389,7 @@ function renderChat() {
     <form data-form="chat" class="chat-form">
       <textarea name="msg" rows="2" placeholder="Ex.: não consigo comer no café da manhã, só sinto fome às 10h" required></textarea>
       <button class="primary" ${ui.chatBusy ? 'disabled' : ''}>Enviar</button>
-    </form>` : '<p class="hint">Prefere conversar aqui dentro do app? Dá para colocar uma chave da Anthropic em <a href="#perfil">Perfil</a>, mas aí cada mensagem tem um custinho.</p>';
+    </form>` : '<p class="hint">Prefere conversar aqui dentro do app? Dá para colocar uma chave da Anthropic em <a href="#perfil/conexoes">Perfil → Conexões</a>, mas aí cada mensagem tem um custinho.</p>';
   return `<div class="row-between page-head"><h2>Nutri de bolso</h2>${chat.view.length ? '<button class="link" data-act="chat-new">Limpar conversa</button>' : ''}</div>
     ${syncConfig() ? `<section class="card"><h3>Seu nutri está no Claude</h3><p>Abra o projeto <strong>Nutri de bolso</strong> no app do Claude e converse à vontade. Ele vê seu cardápio e seus últimos dias, e o que vocês combinarem aparece aqui sozinho.</p><a class="button primary small" href="https://claude.ai/projects" target="_blank" rel="noopener">Abrir o Claude</a></section>` : key ? '' : bridge}
     ${chat.view.length || key ? `<section class="chat ${key ? 'live' : ''}">${key ? '<p class="bubble ai">Oi! Me conta o que não está funcionando: um alimento que você não curte, um horário que não dá, fome em algum momento, a rotina que mudou... Eu ajusto o cardápio com você, sem dieta maluca e cuidando dos nutrientes.</p>' : ''}${bubbles}${ui.chatBusy ? '<p class="bubble ai typing">Pensando…</p>' : ''}</section>` : ''}
@@ -1435,6 +1520,8 @@ document.addEventListener('click', (e) => {
   const act = el.dataset.act;
   const day = getDay(viewDate);
   switch (act) {
+    case 'howto': e.preventDefault(); return openHowto(el.dataset.key);
+    case 'howto-close': return $('#howto-dlg')?.close();
     case 'act-open': ui.actOpen = !ui.actOpen; return render();
     case 'del-act': day.atividades = (day.atividades || []).filter((x) => x.id !== el.dataset.id); return persist();
     case 'strava-sync': return syncStrava();
@@ -1473,6 +1560,7 @@ document.addEventListener('click', (e) => {
     case 'mood': day.semAnimo = !day.semAnimo; return persist();
     case 'recipe-for': ui.recipeFor = ui.recipeFor === el.dataset.meal ? null : el.dataset.meal; ui.rpQ = ''; return render();
     case 'recipe-pick': day.receitas = { ...(day.receitas || {}), [el.dataset.meal]: el.dataset.food }; ui.recipeFor = null; return persist();
+    case 'nd-mode': ui.ndMode = el.dataset.v; return render();
     case 'recipe-clear': day.receitas = { ...(day.receitas || {}), [el.dataset.meal]: '' }; return persist();
     case 'scan': return beginScan();
     case 'scan-stop': endScan(); return render();
@@ -1741,6 +1829,15 @@ document.addEventListener('submit', (e) => {
     if (text && !ui.chatBusy && apiKey()) sendChatMessage(text);
     return;
   }
+  if (kind === 'questionario') {
+    const fd = new FormData(form);
+    const q = { ...emptyQuestionario(), alergias: fd.getAll('alergias'), restricoes: fd.getAll('restricoes'), outras: String(fd.get('outras') || '').trim(), naoGosta: String(fd.get('naoGosta') || '').trim(), respostas: {} };
+    for (const pg of PERGUNTAS) { const v = fd.get('q_' + pg.id); if (v) q.respostas[pg.id] = v; }
+    applyQuestionario(state, q);
+    persist();
+    toast('Respostas salvas. O cardápio já foi ajustado.');
+    return;
+  }
   if (kind === 'profile') {
     const fd = new FormData(form);
     state.profile = { nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: fd.get('nascimento'), altura: num(fd.get('altura')), atividade: fd.get('atividade'), objetivo: fd.get('objetivo') };
@@ -1776,10 +1873,12 @@ document.addEventListener('submit', (e) => {
     const fd = new FormData(form);
     const tipo = fd.get('tipo');
     const minutos = num(fd.get('minutos')) || 0;
-    const kcal = num(fd.get('kcal')) || estimateKcal(tipo, minutos, currentWeight());
+    const intensidade = fd.get('intensidade') || 'moderada';
+    const kcal = num(fd.get('kcal')) || estimateKcal(tipo, minutos, currentWeight(), intensidade);
     const day = getDay(viewDate);
     day.atividades ||= [];
-    day.atividades.push({ id: uid(), fonte: 'manual', tipo, nome: ACTIVITY_TYPES[tipo].nome, minutos, kcal });
+    const nome = String(fd.get('nome') || '').trim() || ACTIVITY_TYPES[tipo].nome;
+    day.atividades.push({ id: uid(), fonte: 'manual', tipo, nome, minutos, kcal, intensidade, distanciaKm: num(fd.get('km')) || undefined });
     ui.actOpen = false;
     persist();
   } else if (kind === 'strava') {

@@ -88,9 +88,13 @@ test('refeição fora de casa reduz o que sobra', () => {
   const t = dailyTargets(r, 'manter');
   const out = planDay(t, { date: '2026-12-15', meals: { almoco: { status: 'fora', outKcal: 1200, eaten: estimateOut(1200, t) } } });
   close(out.consumed.kcal, 1200, 1e-9);
-  const jantar = out.meals.find((m) => m.meal.id === 'jantar').plan.total.kcal;
-  const jantarBase = planDay(t, { date: '2026-12-15', meals: {} }).meals.find((m) => m.meal.id === 'jantar').plan.total.kcal;
+  // A meta do jantar diminui (o prato em si respeita porções mínimas de verdade).
+  const kc = (m) => m.target.p * 4 + m.target.c * 4 + m.target.f * 9;
+  const jantar = kc(out.meals.find((m) => m.meal.id === 'jantar'));
+  const jantarBase = kc(planDay(t, { date: '2026-12-15', meals: {} }).meals.find((m) => m.meal.id === 'jantar'));
   assert.ok(jantar < jantarBase);
+  const total = (d) => d.meals.filter((m) => m.plan && m.status === 'pendente').reduce((a, m) => a + m.plan.total.kcal, 0);
+  assert.ok(total(out) < total(planDay(t, { date: '2026-12-15', meals: {} })));
 });
 
 test('alimento excluído não aparece no cardápio', () => {

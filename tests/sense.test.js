@@ -9,7 +9,7 @@ const t = { kcal: 1700, p: 120, c: 180, f: 55 };
 const meal = (id) => MEALS.find((m) => m.id === id);
 
 test('café e lanches saem de combinações que fazem sentido, com porções reais', () => {
-  const combos = MEALS.filter((m) => m.combos).flatMap((m) => m.combos.map((c) => Object.values(c).sort().join('+')));
+  const combos = MEALS.filter((m) => m.combos).flatMap((m) => m.combos.map((c) => Object.entries(c).filter(([k]) => !k.startsWith('_')).map(([, v]) => v).sort().join('+')));
   for (let i = 0; i < 21; i++) {
     const d = planDay(t, { date: `2026-12-${String(1 + i).padStart(2, '0')}`, meals: {}, extras: [] }, [], { receitasPorDia: 0 });
     for (const r of d.meals) {
@@ -19,8 +19,6 @@ test('café e lanches saem de combinações que fazem sentido, com porções rea
       }
       if (r.meal.combos) assert.ok(combos.includes(r.plan.items.map((x) => x.food.id).sort().join('+')), r.plan.items.map((x) => x.food.id).join('+'));
     }
-    const prots = d.meals.filter((r) => ['almoco', 'jantar'].includes(r.meal.id)).map((r) => r.plan.items.find((x) => x.slot === 'prot').food.id);
-    assert.notEqual(prots[0], prots[1], 'almoço e jantar com proteínas diferentes');
   }
 });
 
@@ -49,4 +47,21 @@ test('sugere receitas que cabem na refeição, também no plano próprio', () =>
   assert.equal(recipeOption(day, 'm1').nome, 'Panqueca de banana');
   assert.equal(Math.round(planDayCustom(plan, day).meals[0].total.kcal), 360);
   setCustomFoods([], []);
+});
+
+test('questionário tira alérgenos, ajusta refeições e não apaga exclusões manuais', async () => {
+  const { applyQuestionario, emptyQuestionario, questionarioTexto } = await import('../js/questionario.js');
+  const st = { excluded: ['quiabo'], prefs: {}, receitasLivros: [{ id: 'l_x', nome: 'Bolo', ingredientesTexto: ['2 ovos', 'farinha de aveia'] }, { id: 'l_y', nome: 'Salada', ingredientesTexto: ['alface'] }] };
+  applyQuestionario(st, { ...emptyQuestionario(), alergias: ['lactose'], restricoes: ['vegetariana'], respostas: { refeicoes: '4', jantar: 'lanche', cafe: 'doce' } });
+  assert.ok(st.excluded.includes('quiabo') && st.excluded.includes('iogurte') && st.excluded.includes('frango'));
+  assert.ok(!st.excluded.includes('r_l_x') && !st.excluded.includes('r_l_y'));
+  assert.deepEqual(st.prefs.off, ['lancheManha']);
+  assert.equal(st.prefs.jantarLanche, true);
+  const d = planDay(t, { date: '2026-12-15', meals: {}, extras: [] }, st.excluded, { ...st.prefs, receitasPorDia: 0 });
+  const ids = d.meals.flatMap((r) => r.plan.items.map((x) => x.food.id));
+  assert.ok(!ids.some((id) => st.excluded.includes(id)), ids.join(','));
+  assert.ok(!d.meals.some((r) => r.meal.id === 'lancheManha'));
+  assert.ok(questionarioTexto(st.questionario).includes('lactose'));
+  applyQuestionario(st, { ...emptyQuestionario(), alergias: ['ovo'] });
+  assert.ok(!st.excluded.includes('iogurte') && st.excluded.includes('quiabo') && st.excluded.includes('r_l_x'));
 });

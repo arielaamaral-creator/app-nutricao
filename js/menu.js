@@ -14,13 +14,15 @@ export const MEALS = [
     ],
     // Combinações que fazem sentido juntas (o rodízio escolhe uma por dia).
     combos: [
-      { carb: 'paoFrances', prot: 'ovo', fruta: 'mamao' },
-      { carb: 'tapioca', prot: 'ovo', fruta: 'morango' },
-      { carb: 'aveia', prot: 'iogurte', fruta: 'banana' },
-      { carb: 'paoIntegral', prot: 'minas', fruta: 'abacaxi' },
-      { carb: 'cuscuz', prot: 'ovo', fruta: 'melao' },
-      { carb: 'paoIntegral', prot: 'ricota', fruta: 'morango' },
-      { carb: 'tapioca', prot: 'minas', fruta: 'kiwi' },
+      { carb: 'paoFrances', prot: 'ovo', fruta: 'mamao', _s: 'salgado' },
+      { carb: 'tapioca', prot: 'ovo', fruta: 'morango', _s: 'salgado' },
+      { carb: 'aveia', prot: 'iogurte', fruta: 'banana', _s: 'doce' },
+      { carb: 'paoIntegral', prot: 'minas', fruta: 'abacaxi', _s: 'salgado' },
+      { carb: 'cuscuz', prot: 'ovo', fruta: 'melao', _s: 'salgado' },
+      { carb: 'paoIntegral', prot: 'ricota', fruta: 'morango', _s: 'salgado' },
+      { carb: 'tapioca', prot: 'minas', fruta: 'kiwi', _s: 'salgado' },
+      { carb: 'granola', prot: 'iogurteGrego', fruta: 'mamao', _s: 'doce' },
+      { carb: 'aveia', prot: 'whey', fruta: 'banana', _s: 'doce' },
     ],
   },
   {
@@ -31,12 +33,14 @@ export const MEALS = [
       { key: 'gord', tipo: 'gordura', opcoes: ['castanha', 'pastaAmendoim', 'caju', 'amendoa'] },
     ],
     combos: [
-      { prot: 'iogurte', fruta: 'morango', gord: 'castanha' },
-      { fruta: 'maca', gord: 'pastaAmendoim' },
-      { prot: 'iogurteGrego', fruta: 'manga' },
-      { fruta: 'mexerica', gord: 'caju' },
-      { prot: 'iogurte', fruta: 'banana', gord: 'amendoa' },
-      { fruta: 'pera', gord: 'castanha' },
+      { prot: 'iogurte', fruta: 'morango', gord: 'castanha', _s: 'doce' },
+      { fruta: 'maca', gord: 'pastaAmendoim', _s: 'doce' },
+      { prot: 'iogurteGrego', fruta: 'manga', _s: 'doce' },
+      { fruta: 'mexerica', gord: 'caju', _s: 'doce' },
+      { prot: 'iogurte', fruta: 'banana', gord: 'amendoa', _s: 'doce' },
+      { fruta: 'pera', gord: 'castanha', _s: 'doce' },
+      { prot: 'peru', fruta: 'uva', _s: 'salgado' },
+      { prot: 'ovo', fruta: 'laranja', _s: 'salgado' },
     ],
   },
   {
@@ -58,12 +62,12 @@ export const MEALS = [
       { key: 'carb', tipo: 'carb', opcoes: ['aveia', 'paoIntegral', 'tapioca'] },
     ],
     combos: [
-      { prot: 'iogurte', carb: 'aveia', fruta: 'morango' },
-      { prot: 'ovo', carb: 'paoIntegral' },
-      { prot: 'whey', carb: 'aveia', fruta: 'banana' },
-      { prot: 'peru', carb: 'paoIntegral', fruta: 'uva' },
-      { prot: 'minas', carb: 'tapioca' },
-      { prot: 'iogurteGrego', carb: 'granola', fruta: 'mamao' },
+      { prot: 'iogurte', carb: 'aveia', fruta: 'morango', _s: 'doce' },
+      { prot: 'ovo', carb: 'paoIntegral', _s: 'salgado' },
+      { prot: 'whey', carb: 'aveia', fruta: 'banana', _s: 'doce' },
+      { prot: 'peru', carb: 'paoIntegral', fruta: 'uva', _s: 'salgado' },
+      { prot: 'minas', carb: 'tapioca', _s: 'salgado' },
+      { prot: 'iogurteGrego', carb: 'granola', fruta: 'mamao', _s: 'doce' },
     ],
   },
   {
@@ -81,12 +85,12 @@ export const MEALS = [
 // Porções que fazem sentido na vida real (mínimo e máximo em gramas).
 // Ninguém come 15 g de tapioca nem 300 g de iogurte num café.
 const SANE = {
-  paoFrances: [50, 100], paoIntegral: [50, 75], paoForma: [50, 75], tapioca: [40, 90], cuscuz: [80, 200], aveia: [30, 45], granola: [20, 40],
+  paoFrances: [50, 100], paoIntegral: [50, 75], paoForma: [50, 75], tapioca: [40, 90], cuscuz: [80, 250], aveia: [30, 45], granola: [20, 40],
   ovo: [50, 150], clara: [66, 165], cottage: [30, 120], minas: [30, 60], ricota: [30, 90], peru: [30, 75], requeijaoLight: [15, 30],
   iogurte: [120, 200], iogurteGrego: [100, 170], iogurteProteico: [150, 250], whey: [30, 30], leite: [150, 300],
   castanha: [4, 12], pastaAmendoim: [15, 20], caju: [10, 25], amendoa: [10, 25], abacate: [30, 90], azeite: [0, 8],
-  arroz: [50, 200], arrozInt: [50, 200], batata: [100, 300], macarrao: [80, 220], mandioca: [60, 200], batataDoce: [80, 250],
-  mandioquinha: [80, 240], abobora: [80, 250], quinoa: [40, 150],
+  arroz: [50, 250], arrozInt: [50, 250], batata: [100, 350], macarrao: [80, 250], mandioca: [60, 200], batataDoce: [80, 300],
+  mandioquinha: [80, 300], abobora: [80, 300], quinoa: [40, 200],
   paoSirio: [40, 80], wrap: [40, 80], torrada: [30, 60], biscoitoArroz: [20, 45], mucarela: [30, 60], leiteIntegral: [150, 300],
   inhame: [80, 250], milho: [80, 200], polenta: [100, 250], macarraoInt: [80, 220],
   tofu: [100, 200], atum: [60, 150], atumOleo: [60, 150], sardinha: [80, 160], camarao: [80, 200], figado: [80, 150], coxaFrango: [80, 200], lombo: [80, 180],
@@ -98,6 +102,25 @@ function sane(food, g) {
   const v = Math.min(r[1], Math.max(r[0], g));
   return food.porUnidade ? Math.round(Math.max(food.unidade.g, Math.round(v / food.unidade.g) * food.unidade.g) * 10) / 10 : Math.round(v / 5) * 5 || v;
 }
+
+// Jantar em formato de lanche, para quem prefere comer mais leve à noite.
+export const JANTAR_LANCHE = {
+  id: 'jantar', nome: 'Jantar', hora: '19:30', share: 0.25, lanche: true,
+  slots: [
+    { key: 'prot', tipo: 'proteina', opcoes: ['ovo', 'frango', 'atum', 'peru'] },
+    { key: 'carb', tipo: 'carb', opcoes: ['paoIntegral', 'tapioca', 'wrap', 'cuscuz'] },
+    { key: 'veg1', tipo: 'fixo', opcoes: ['salada'] },
+    { key: 'gord', tipo: 'gordura', opcoes: ['abacate', 'azeite'] },
+  ],
+  combos: [
+    { prot: 'frango', carb: 'tapioca', veg1: 'salada', gord: 'azeite' },
+    { prot: 'ovo', carb: 'paoIntegral', veg1: 'salada', gord: 'azeite' },
+    { prot: 'frango', carb: 'wrap', veg1: 'salada', gord: 'azeite' },
+    { prot: 'atum', carb: 'paoIntegral', veg1: 'salada', gord: 'azeite' },
+    { prot: 'ovo', carb: 'cuscuz', veg1: 'salada', gord: 'azeite' },
+    { prot: 'peru', carb: 'tapioca', veg1: 'salada', gord: 'abacate' },
+  ],
+};
 
 const FIXED_G = { fruta: null, vegetal: 100, leguminosa: 100 };
 const SUB_KEY = { carb: 'c', leguminosa: 'kcal', proteina: 'p', laticinio: 'p', fruta: 'kcal', gordura: 'f' };
@@ -145,13 +168,16 @@ export function pickFood(slot, dayNum, mealIdx, slotIdx, excluded = [], override
 }
 
 /** Combinação do dia para café e lanches (sem alimentos que ela tirou). */
-export function pickCombo(meal, dayNum, mealIdx = 0, excluded = [], used = new Set()) {
-  const ok = (meal.combos || []).filter((c) => Object.values(c).every((id) => FOOD_BY_ID[id] && !excluded.includes(id)));
+const comboFoods = (c) => Object.entries(c).filter(([k]) => !k.startsWith('_')).map(([, id]) => id);
+export function pickCombo(meal, dayNum, mealIdx = 0, excluded = [], used = new Set(), sabor = '') {
+  let ok = (meal.combos || []).filter((c) => comboFoods(c).every((id) => FOOD_BY_ID[id] && !excluded.includes(id)));
+  // Quem prefere doce ou salgado recebe mais dessas combinações (sem ficar só com uma).
+  if (sabor) { const pref = ok.filter((c) => c._s === sabor); if (pref.length >= 2) ok = pref; }
   if (!ok.length) return null;
   const start = (dayNum + mealIdx) % ok.length;
   for (let i = 0; i < ok.length; i++) {
     const c = ok[(start + i) % ok.length];
-    if (!Object.values(c).some((id) => used.has(id))) return c;
+    if (!comboFoods(c).some((id) => used.has(id))) return c;
   }
   return ok[start];
 }
@@ -230,7 +256,7 @@ export function autoRecipe(meal, target, dn, excluded = []) {
     return cats[0] !== 'principal' || (f.p * f.unidade.g / 100) * 4 / k >= 0.2;
   }).sort((a, b) => a.id.localeCompare(b.id));
   if (!cands.length) return null;
-  return cands[hash(dn * 7 + MEALS.indexOf(meal)) % cands.length];
+  return cands[hash(dn * 7 + MEALS.findIndex((m) => m.id === meal.id)) % cands.length];
 }
 
 /** Lista de substituições equivalentes para um item. */
@@ -311,7 +337,7 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
   const meals = day.meals || {};
   const off = new Set((prefs.off || []).filter((id) => !meals[id]));
   const fixos = prefs.fixos || {};
-  const MEALS_ON = MEALS.filter((m) => !off.has(m.id));
+  const MEALS_ON = MEALS.filter((m) => !off.has(m.id)).map((m) => (m.id === 'jantar' && prefs.jantarLanche ? JANTAR_LANCHE : m));
   let consumed = { kcal: 0, p: 0, c: 0, f: 0 };
   let pendingShare = 0;
   for (const m of MEALS_ON) {
@@ -346,17 +372,15 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
   // O que café e lanches não conseguem cobrir (porções reais têm limite) passa para o almoço/jantar seguinte.
   let carry = { p: 0, c: 0, f: 0 };
   const result = MEALS_ON.map((meal) => {
-    const mi = MEALS.indexOf(meal);
+    const mi = MEALS.findIndex((m) => m.id === meal.id);
     const st = meals[meal.id] || { status: 'pendente' };
     const foodsBySlot = {};
-    const combo = pickCombo(meal, dn, mi, excluded, used);
+    const combo = pickCombo(meal, dn, mi, excluded, used, meal.id === 'cafe' || meal.id.startsWith('lanche') ? prefs.sabor : '');
     meal.slots.forEach((slot, si) => {
       const key = `${meal.id}.${slot.key}`;
       const over = day.overrides?.[key] || fixos[key];
       if (combo && !over) foodsBySlot[slot.key] = combo[slot.key] ? FOOD_BY_ID[combo[slot.key]] : null;
-      else foodsBySlot[slot.key] = slot.tipo === 'fixo' && !['fruta'].includes(FOOD_BY_ID[slot.opcoes[0]]?.grupo)
-        ? pickFood(slot, dn, mi, si, excluded, over)
-        : pickFood(slot, dn, mi, si, excluded, over, used);
+      else foodsBySlot[slot.key] = pickFood(slot, dn, mi, si, excluded, over);
     });
     for (const f of Object.values(foodsBySlot)) if (f && ['proteina', 'carb', 'fruta', 'laticinio'].includes(f.grupo)) used.add(f.id);
     if (st.status === 'feita' || st.status === 'fora' || st.status === 'pulada') {

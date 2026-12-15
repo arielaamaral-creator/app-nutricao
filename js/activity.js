@@ -10,6 +10,12 @@ export const ACTIVITY_TYPES = {
   funcional: { nome: 'Funcional / HIIT', met: 8, emoji: '🤸‍♀️' },
   danca: { nome: 'Dança', met: 5, emoji: '💃' },
   yoga: { nome: 'Yoga / pilates', met: 2.8, emoji: '🧘‍♀️' },
+  spinning: { nome: 'Spinning', met: 8.5, emoji: '🚲' },
+  crossfit: { nome: 'Crossfit', met: 8, emoji: '🏋️' },
+  luta: { nome: 'Luta / boxe', met: 7.5, emoji: '🥊' },
+  esporte: { nome: 'Esporte (vôlei, futebol, tênis…)', met: 6.5, emoji: '🏐' },
+  eliptico: { nome: 'Elíptico / escada', met: 6, emoji: '🪜' },
+  alongamento: { nome: 'Alongamento / mobilidade', met: 2.3, emoji: '🙆‍♀️' },
   outro: { nome: 'Outro', met: 5, emoji: '⚡' },
 };
 
@@ -17,8 +23,10 @@ export const ACTIVITY_TYPES = {
 // O fator de atividade do perfil já conta parte do treino, por isso só metade.
 export const EAT_BACK = 0.5;
 
-export function estimateKcal(tipo, minutos, pesoKg) {
-  const met = (ACTIVITY_TYPES[tipo] || ACTIVITY_TYPES.outro).met;
+export const INTENSITY = { leve: { nome: 'Leve', f: 0.75 }, moderada: { nome: 'Moderada', f: 1 }, intensa: { nome: 'Intensa', f: 1.3 } };
+
+export function estimateKcal(tipo, minutos, pesoKg, intensidade = 'moderada') {
+  const met = (ACTIVITY_TYPES[tipo] || ACTIVITY_TYPES.outro).met * (INTENSITY[intensidade]?.f || 1);
   return Math.round(met * (pesoKg || 65) * (minutos / 60));
 }
 

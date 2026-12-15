@@ -380,3 +380,72 @@ a.button { text-decoration: none; }
 .recipe-sugs .sug-list button { flex: 0 0 auto; max-width: 15rem; text-align: left; align-items: flex-start; display: flex; flex-direction: column; gap: .15rem; padding: .5rem .7rem; border-radius: 12px; border: 1px solid var(--line); background: var(--brand-soft); color: var(--text); font: inherit; cursor: pointer; }
 .recipe-sugs .sug-list button b { font-size: .9rem; white-space: normal; }
 .recipe-sugs .sug-list button small { color: var(--muted); font-size: .75rem; }
+
+/* Painel do dia (calorias restantes, macros, detalhes em bolinhas) */
+.nd-kcal { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.nd-kcal small { color: var(--muted); }
+.nd-big { margin: .15rem 0; color: var(--muted); }
+.nd-big b { font-size: 2rem; color: var(--text); letter-spacing: -.02em; margin-right: .2rem; }
+.nd-ring { position: relative; flex: 0 0 auto; display: grid; place-items: center; }
+.nd-ring span { position: absolute; font-size: .9rem; font-weight: 600; color: var(--text); }
+.ring circle { fill: none; stroke-linecap: round; }
+.ring .ring-bg { stroke: currentColor; opacity: .18; }
+.ring .ring-fg { stroke: currentColor; }
+.nd-k { color: #4caf7d; }
+.nd-p { color: #e8658f; }
+.nd-c { color: #f0a43a; }
+.nd-f { color: #6f8ff0; }
+.nd-macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin-bottom: .9rem; }
+.nd-mac { padding: .7rem .8rem; margin: 0; }
+.nd-mac strong { font-size: .9rem; color: var(--text); }
+.nd-mac small { color: var(--muted); font-size: .8rem; }
+.nd-details h3 { margin: 0; }
+.nd-toggle { display: inline-flex; background: var(--line); border-radius: 99px; padding: 3px; }
+.nd-toggle button { border: 0; background: transparent; padding: .3rem .8rem; border-radius: 99px; font: inherit; color: var(--text); min-height: 0; box-shadow: none; }
+.nd-toggle button.on { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.nd-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: .9rem; }
+.nd-dots { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+.nd-dots i { aspect-ratio: 1; border-radius: 50%; background: currentColor; opacity: .15; }
+.nd-dots i.on { opacity: 1; }
+.nd-val { font-size: 1.35rem; font-weight: 600; color: var(--text); margin-top: .6rem; }
+.nd-lab { font-size: .85rem; color: var(--muted); }
+.nd-lab span { color: inherit; font-weight: 600; }
+.nd-col .nd-lab span { color: currentColor; }
+.nd-col.nd-p .nd-lab span { color: #e8658f; } .nd-col.nd-c .nd-lab span { color: #f0a43a; } .nd-col.nd-f .nd-lab span { color: #6f8ff0; }
+.nd-col .nd-lab { color: var(--muted); }
+
+/* Subabas do perfil */
+.subtabs { display: flex; gap: .4rem; overflow-x: auto; margin: 0 0 1rem; padding-bottom: .2rem; }
+.subtabs a { flex: 0 0 auto; padding: .45rem .85rem; border-radius: 99px; border: 1px solid var(--line); color: var(--text); text-decoration: none; font-size: .9rem; background: var(--card); }
+.subtabs a.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.callout { border-left: 4px solid var(--brand); }
+.hint.pad { margin: 0 .2rem .8rem; }
+.chips-field { border: 0; padding: 0; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: .4rem; }
+.chips-field legend { font-weight: 600; margin-bottom: .45rem; padding: 0; color: var(--text); }
+.chip:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
+
+/* Ajuda "como medir" */
+.lab-help { display: inline-flex; align-items: center; gap: .35rem; }
+button.help { width: 1.35rem; height: 1.35rem; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--brand); background: transparent; color: var(--brand); font-size: .8rem; font-weight: 700; line-height: 1; cursor: pointer; box-shadow: none; display: inline-grid; place-items: center; }
+.howto-dlg { border: 0; border-radius: 18px; padding: 1.1rem; max-width: min(28rem, 92vw); background: var(--card); color: var(--text); box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+.howto-dlg::backdrop { background: rgba(0,0,0,.45); }
+.howto-dlg h3 { margin: 0 0 .7rem; }
+.howto-dlg > button { width: 100%; margin-top: .8rem; }
+.ht-wrap { display: flex; gap: .9rem; align-items: flex-start; }
+.ht-svg { flex: 0 0 auto; width: 7.5rem; height: auto; }
+.ht-body { fill: var(--brand-soft); stroke: var(--muted); stroke-width: .8; }
+.ht-spine, .ht-navel { stroke: var(--muted); fill: var(--muted); stroke-width: .6; stroke-dasharray: 2 2; }
+.ht-tape { fill: none; stroke: var(--brand); stroke-width: 2.4; }
+.ht-halo { fill: var(--brand); opacity: .18; }
+.ht-dot { fill: var(--brand); }
+.ht-fold { stroke: var(--brand); stroke-width: 2.2; stroke-linecap: round; }
+.ht-cap { font-size: 9px; fill: var(--muted); }
+.ht-steps { margin: 0; padding-left: 1.1rem; font-size: .92rem; line-height: 1.45; }
+.ht-steps li { margin-bottom: .35rem; }
+@media (max-width: 380px) { .ht-wrap { flex-direction: column; align-items: center; } }
+.nd-mac small { white-space: nowrap; font-size: .75rem; }
+.nd-mac { position: relative; }
+.nd-mac .row-between { display: block; padding-right: 1.6rem; }
+.nd-mac .ring { position: absolute; top: .7rem; right: .7rem; }
+.nd-lab { white-space: nowrap; font-size: .8rem; }
+.nd-dots i { font-style: normal; display: block; }
