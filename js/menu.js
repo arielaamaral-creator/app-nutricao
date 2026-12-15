@@ -168,7 +168,7 @@ export function portionLabel(food, g) {
   const u = food.unidade;
   if (food.receita) {
     const n = Math.round((g / u.g) * 2) / 2;
-    return `${String(n).replace('.', ',')} ${n > 1 ? 'porções' : 'porção'} (${Math.round(g)} g)`;
+    return `${String(n).replace('.', ',')} ${n > 1 ? 'porções' : 'porção'}${food.livro ? '' : ` (${Math.round(g)} g)`}`;
   }
   if (food.porUnidade) {
     const n = Math.round(g / u.g);

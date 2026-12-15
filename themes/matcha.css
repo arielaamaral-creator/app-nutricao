@@ -525,3 +525,7 @@ nav { box-shadow:none; background:var(--bg); }
 .bm-key.bom { background: #2e8b57; } .bm-key.atencao { background: #c0563b; } .bm-key.neutro { background: #3b78c0; }
 .bm-body3d path, .bm-body3d ellipse { stroke: color-mix(in srgb, var(--brand) 70%, black); stroke-width: .6; stroke-opacity: .35; }
 .bm-body3d { filter: drop-shadow(0 6px 8px rgba(0,0,0,.12)); }
+
+/* Receitas dos livros */
+.recipe-picker input[type=search] { width: 100%; margin-top: .4rem; }
+#bk-results > button { width: 100%; margin-bottom: .6rem; }

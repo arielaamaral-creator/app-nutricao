@@ -4,6 +4,7 @@ import { TOOLS, toProposal, buildContext, summarizeDay } from '../../js/chatcoac
 import { applyOps } from '../../js/ops.js';
 import { loadFoods, currentEvaluation, targetsFor, menuText, emptyDay, weekOf } from '../../js/snapshot.js';
 import { lerTudo, enfileirar } from './db.js';
+import { searchBookRecipes, BOOK_CATEGORIES } from '../../js/recipes.js';
 
 export const INSTRUCOES = `Nutri é o app de nutrição da pessoa. Nesta conversa você é a nutricionista de bolso dela.
 
@@ -16,6 +17,7 @@ Ferramentas:
 - Antes de mudar o cardápio (excluir_alimentos, incluir_alimentos, ajustar_refeicoes, fixar_alimento, ajustar_metas), diga em uma frase o que vai mudar e pergunte se pode. Só mude depois do sim.
 - registrar_agua e registrar_peso quando ela contar quanto bebeu ou quanto pesou.
 - Use anotar para guardar o que vale lembrar nas próximas conversas (rotina, preferências, alergias, o que funcionou), sem pedir licença.
+- Para ideias de refeição, use buscar_receitas: são as receitas dos e-books dela, com calorias e macros. Diga o nome e a página do livro (o modo de preparo está lá) e que ela pode escolher no app em Hoje → Usar uma receita.
 - Use só ids de alimentos e refeições que aparecem em ver_situacao. As mudanças aparecem no app quando ela abrir.`;
 
 const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
@@ -25,6 +27,7 @@ const num = (name, description) => ({ name, description, inputSchema: { type: 'o
 const EXTRAS = [
   { name: 'ver_situacao', description: 'Perfil, avaliação, metas do dia, cardápio de hoje, últimos 7 dias, combinados e anotações, e a lista de alimentos com ids. Chame no começo da conversa.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'ver_cardapio', description: 'Cardápio de um dia (data AAAA-MM-DD; vazio = hoje).', inputSchema: { type: 'object', properties: { data: { type: 'string' } }, required: ['data'], additionalProperties: false } },
+  { name: 'buscar_receitas', description: 'Procura nas receitas dos e-books dela por nome ou ingrediente (busca), com categoria opcional: cafe, principal, salada, basico, petisco, sobremesa, bebida, outros (vazio = todas). Devolve id, calorias e macros por porção, ingredientes e livro/página. O modo de preparo fica no livro: indique a página.', inputSchema: { type: 'object', properties: { busca: { type: 'string' }, categoria: { type: 'string' } }, required: ['busca', 'categoria'], additionalProperties: false } },
   num('registrar_agua', 'Soma água bebida hoje, em ml (valor).'),
   num('registrar_peso', 'Registra o peso de hoje em kg (valor).'),
 ];
@@ -55,6 +58,14 @@ export async function executar(nome, args, env) {
   if (nome === 'ver_cardapio') {
     const data = /^\d{4}-\d{2}-\d{2}$/.test(args.data || '') ? args.data : hoje;
     return `Cardápio de ${data}:\n${menuText(state, data)}`;
+  }
+  if (nome === 'buscar_receitas') {
+    const lista = state.receitasLivros || [];
+    if (!lista.length) return 'Ela ainda não importou as receitas dos livros (Receitas → Dos livros no app).';
+    const achadas = searchBookRecipes(lista, String(args.busca || ''), { categoria: BOOK_CATEGORIES[args.categoria] ? args.categoria : '' });
+    if (!achadas.length) return 'Nenhuma receita encontrada com essa busca.';
+    const linhas = achadas.slice(0, 12).map((r) => `- r_${r.id} = ${r.nome} (${r.livro}${r.pagina ? `, p. ${r.pagina}` : ''}): ${Math.round(r.macros.kcal)} kcal, P ${r.macros.p} C ${r.macros.c} G ${r.macros.f} por porção${r.estimado ? ' (estimado)' : ''}${r.porcao ? `; porção ${r.porcao}` : ''}. Ingredientes: ${r.ingredientesTexto.join('; ')}`);
+    return `${achadas.length} receita(s)${achadas.length > 12 ? ', mostrando 12' : ''}:\n${linhas.join('\n')}`;
   }
   if (nome === 'registrar_agua') {
     const ml = Math.round(Number(args.valor));

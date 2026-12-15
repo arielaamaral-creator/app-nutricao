@@ -4,10 +4,10 @@ import { planDayCustom, planAverage, optionTotal, chosenOption } from './plan.js
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
 import { shoppingList } from './shopping.js';
 import { isoWeek, weekStreak, achievements, monthReport, weekSummary, adherenceScore } from './progress.js';
-import { FOODS, GROUP_NAMES, setCustomFoods } from './foods.js';
+import { FOODS, FOOD_BY_ID, GROUP_NAMES, setCustomFoods } from './foods.js';
 import { load, save, exportJson, importJson, reset, todayStr, isDemo, enterDemo, exitDemo } from './store.js';
 import { buildDemo } from './demo.js';
-import { allRecipes, recipeFood, recipeTotals, normalizeRecipe } from './recipes.js';
+import { allRecipes, recipeTotals, normalizeRecipe, recipeFoods, parseBookFile, searchBookRecipes, BOOK_CATEGORIES } from './recipes.js';
 import { coachMessages } from './coach.js';
 import { searchLocal, searchOFF, productOFF, findByBarcode, startScanner } from './lookup.js';
 import { lineChart } from './chart.js';
@@ -32,8 +32,7 @@ function persist() { save(state); render(); }
 // Registra alimentos próprios e receitas na tabela (receitas dependem dos alimentos).
 function refreshFoods() {
   setCustomFoods(state.customFoods || []);
-  const rf = allRecipes(state.receitas || []).map(recipeFood).filter(Boolean);
-  setCustomFoods(state.customFoods || [], rf);
+  setCustomFoods(state.customFoods || [], recipeFoods(state));
 }
 
 function sortedAssessments() { return [...state.assessments].sort((a, b) => a.data.localeCompare(b.data)); }
@@ -333,7 +332,7 @@ function renderMeal(r, targets) {
         <a class="link-btn" href="#adicionar/${meal.id}">Registrar o que comi</a>
         ${r.plan.receita ? `<button class="link" data-act="recipe-clear" data-meal="${meal.id}">Voltar ao cardápio</button>` : `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : 'Usar uma receita'}</button>`}
       </div>
-      ${ui.recipeFor === meal.id ? `<div class="subs">${FOODS.filter((f) => f.receita).map((f) => `<button data-act="recipe-pick" data-meal="${meal.id}" data-food="${f.id}">${esc(f.nome)} <small>${fmt(f.kcal * f.unidade.g / 100)} kcal/porção</small></button>`).join('')}</div>` : ''}`;
+      ${ui.recipeFor === meal.id ? recipePicker(meal.id) : ''}`;
     }
   } else {
     if (status === 'feita' && r.plan) body = `<ul class="items done">${r.plan.items.map((it) => `<li><span>${esc(it.food.nome)}</span><span>${esc(portionLabel(it.food, it.g))}</span></li>`).join('')}</ul>`;
@@ -848,6 +847,79 @@ async function beginScan() {
 function endScan() { if (stopScan) { stopScan(); stopScan = null; } if (ui.add) ui.add.scanning = false; }
 
 // ---------- Receitas ----------
+// Escolher uma receita para a refeição: as do app e as suas, e as dos livros pela busca.
+function recipePicker(mealId) {
+  const hasBooks = (state.receitasLivros || []).length > 0;
+  return `<div class="recipe-picker">
+    ${hasBooks ? `<input type="search" placeholder="Buscar receita (nome ou ingrediente)" data-act="rp-q" data-meal="${mealId}" value="${esc(ui.rpQ || '')}">` : ''}
+    <div class="subs" id="rp-results">${recipePickerResults(mealId)}</div>
+  </div>`;
+}
+
+function recipePickerResults(mealId) {
+  const q = ui.rpQ || '';
+  const pick = (f, extra = '') => `<button data-act="recipe-pick" data-meal="${mealId}" data-food="${f.id}">${esc(f.nome)} <small>${extra}${fmt(f.kcal * f.unidade.g / 100)} kcal/porção</small></button>`;
+  const own = FOODS.filter((f) => f.receita && !f.livro && (!q || norm(f.nome).includes(norm(q))));
+  const books = searchBookRecipes(state.receitasLivros, q).slice(0, q ? 40 : 15);
+  const ofBook = books.map((r) => FOOD_BY_ID['r_' + r.id]).filter(Boolean);
+  const out = own.map((f) => pick(f)).join('') + ofBook.map((f) => pick(f, '📚 ')).join('');
+  return out || '<p class="muted">Nenhuma receita encontrada.</p>';
+}
+
+function bookResults() {
+  const list = searchBookRecipes(state.receitasLivros, ui.bkQ || '', { livro: ui.bkLivro || '', categoria: ui.bkCat || '' });
+  const lim = ui.bkLimit || 30;
+  if (!list.length) return '<p class="muted">Nenhuma receita encontrada.</p>';
+  return list.slice(0, lim).map((r) => {
+    const m = r.macros;
+    const open = ui.bookOpen === r.id;
+    return `<section class="card recipe">
+      <button class="guide-head" data-act="book-open" data-id="${r.id}"><span>📚</span><span class="rname"><strong>${esc(r.nome)}</strong><small>${fmt(m.kcal)} kcal por porção · P ${fmt(m.p)} C ${fmt(m.c)} G ${fmt(m.f)}${r.estimado ? ' · estimado' : ''}</small></span><span class="chev">${open ? '▾' : '▸'}</span></button>
+      ${open ? `<div class="recipe-body">
+        <p class="muted">${esc(r.livro)}${r.pagina ? ` · página ${r.pagina}` : ''} · ${esc(BOOK_CATEGORIES[r.categoria] || '')}</p>
+        ${r.rendimento || r.porcao ? `<p class="muted">${r.rendimento ? `Rende ${esc(r.rendimento.toLowerCase())}` : ''}${r.rendimento && r.porcao ? ' · ' : ''}${r.porcao ? `porção: ${esc(r.porcao.toLowerCase())}` : ''}</p>` : ''}
+        <h4>Ingredientes</h4>
+        <ul>${r.ingredientesTexto.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
+        ${r.estimado ? '<p class="hint">O livro não traz os valores desta receita. Calorias e macros foram estimados pelos ingredientes.</p>' : ''}
+        <h4>Modo de preparo</h4>
+        <p>No livro <strong>${esc(r.livro)}</strong>${r.pagina ? `, página ${r.pagina}` : ''}.</p>
+      </div>` : ''}
+    </section>`;
+  }).join('') + (list.length > lim ? `<button data-act="book-more">Mostrar mais (${list.length - lim} restantes)</button>` : `<p class="muted">${list.length} receita${list.length > 1 ? 's' : ''}</p>`);
+}
+
+function renderBooks() {
+  const list = state.receitasLivros || [];
+  const importBtn = (label) => `<label class="button${list.length ? '' : ' primary'}">${label}<input type="file" accept="application/json,.json" data-act="book-import" hidden></label>`;
+  if (!list.length) {
+    return `<section class="card">
+      <h3>📚 Receitas dos seus livros</h3>
+      <p class="hint">Importe o arquivo de receitas dos seus e-books (receitas-livros.json). Elas ficam só nos seus dados, aparecem em "Usar uma receita" no Hoje e na busca do diário.</p>
+      ${importBtn('Importar arquivo de receitas')}
+    </section>`;
+  }
+  const livros = [...new Set(list.map((r) => r.livro))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const cats = Object.entries(BOOK_CATEGORIES).filter(([k]) => list.some((r) => r.categoria === k));
+  return `<section class="card">
+    <h3>📚 Receitas dos seus livros <small class="muted">${list.length}</small></h3>
+    <input type="search" placeholder="Buscar por nome ou ingrediente" data-act="bk-q" value="${esc(ui.bkQ || '')}">
+    <div class="row">
+      <select data-act="bk-livro"><option value="">Todos os livros</option>${livros.map((l) => `<option ${ui.bkLivro === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <select data-act="bk-cat"><option value="">Todas as categorias</option>${cats.map(([k, v]) => `<option value="${k}" ${ui.bkCat === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+    </div>
+  </section>
+  <div id="bk-results">${bookResults()}</div>
+  <section class="card"><div class="row">${importBtn('Atualizar arquivo')}<button class="danger" data-act="book-clear">Remover receitas dos livros</button></div></section>`;
+}
+
+function importBooks(text) {
+  const r = parseBookFile(text);
+  if (r.erro) { toast(r.erro); return; }
+  state.receitasLivros = r.receitas;
+  refreshFoods(); persist();
+  toast(`${r.receitas.length} receitas importadas`);
+}
+
 function renderRecipes() {
   const recipes = allRecipes(state.receitas || []);
   const D = ui.recipeDraft;
@@ -856,8 +928,13 @@ function renderRecipes() {
     <section class="card">
       <h2>Receitas</h2>
       <p class="hint">Cada receita vira uma opção nas refeições: no Hoje, toque em "Usar uma receita" e o app calcula as porções. Também aparecem na busca do diário e em Meu plano.</p>
-      ${D ? '' : '<button class="primary" data-act="recipe-new">+ Nova receita</button>'}
+      <div class="row">
+        <button class="${ui.recipeTab === 'livros' ? '' : 'primary'}" data-act="recipe-tab" data-tab="app">Do app e minhas</button>
+        <button class="${ui.recipeTab === 'livros' ? 'primary' : ''}" data-act="recipe-tab" data-tab="livros">📚 Dos livros${(state.receitasLivros || []).length ? ` (${state.receitasLivros.length})` : ''}</button>
+      </div>
     </section>
+    ${ui.recipeTab === 'livros' ? renderBooks() : `
+    ${D ? '' : '<section class="card"><button class="primary" data-act="recipe-new">+ Nova receita</button></section>'}
     ${D ? renderRecipeForm(D) : ''}
     ${recipes.map((r) => {
       const t = recipeTotals(r);
@@ -875,7 +952,7 @@ function renderRecipes() {
         </div>` : ''}
       </section>`;
     }).join('')}
-    ${foodDatalist(true)}`;
+    ${foodDatalist(true)}`}`;
 }
 
 function renderRecipeForm(D) {
@@ -1311,7 +1388,7 @@ document.addEventListener('click', (e) => {
       return;
     case 'coach-all': ui.coachAll = !ui.coachAll; return render();
     case 'mood': day.semAnimo = !day.semAnimo; return persist();
-    case 'recipe-for': ui.recipeFor = ui.recipeFor === el.dataset.meal ? null : el.dataset.meal; return render();
+    case 'recipe-for': ui.recipeFor = ui.recipeFor === el.dataset.meal ? null : el.dataset.meal; ui.rpQ = ''; return render();
     case 'recipe-pick': day.receitas = { ...(day.receitas || {}), [el.dataset.meal]: el.dataset.food }; ui.recipeFor = null; return persist();
     case 'recipe-clear': if (day.receitas) delete day.receitas[el.dataset.meal]; return persist();
     case 'scan': return beginScan();
@@ -1331,6 +1408,12 @@ document.addEventListener('click', (e) => {
     }
     case 'add-unsel': ui.add.sel = null; ui.add.notFound = ''; ui.add.g = null; return render();
     case 'add-qty': ui.add.g = Number(el.dataset.g); return render();
+    case 'recipe-tab': ui.recipeTab = el.dataset.tab; return render();
+    case 'book-open': ui.bookOpen = ui.bookOpen === el.dataset.id ? null : el.dataset.id; $('#bk-results').innerHTML = bookResults(); return;
+    case 'book-more': ui.bkLimit = (ui.bkLimit || 30) + 30; $('#bk-results').innerHTML = bookResults(); return;
+    case 'book-clear':
+      if (confirm('Remover as receitas dos livros do app? Você pode importar o arquivo de novo depois.')) { state.receitasLivros = []; refreshFoods(); persist(); }
+      return;
     case 'recipe-new': ui.recipeDraft = { nome: '', rendimento: 1, tempo: '', preparo: '', ingredientes: [] }; return render();
     case 'recipe-cancel': ui.recipeDraft = null; return render();
     case 'recipe-open': ui.recipeOpen = ui.recipeOpen === el.dataset.id ? null : el.dataset.id; return render();
@@ -1496,8 +1579,11 @@ document.addEventListener('change', (e) => {
   if (act === 'month') { ui.month = el.value; return render(); }
   if (act === 'map-ref') { ui.mapRef = el.value; return render(); }
   if (act === 'add-meal') { history.replaceState(null, '', '#adicionar/' + el.value); return; }
+  if (act === 'bk-livro' || act === 'bk-cat') { ui[act === 'bk-livro' ? 'bkLivro' : 'bkCat'] = el.value; ui.bkLimit = 30; $('#bk-results').innerHTML = bookResults(); return; }
+  if (act === 'book-import' && el.files?.[0]) { el.files[0].text().then(importBooks); return; }
   if (el.dataset.act === 'import' && el.files?.[0]) {
     el.files[0].text().then((t) => {
+      try { const d = JSON.parse(t); if (!d.profile && (d.tipo === 'receitas' || Array.isArray(d.receitas))) { importBooks(d); return; } } catch { /* segue para a mensagem do backup */ }
       try { state = importJson(t); refreshFoods(); persist(); alert('Backup restaurado.'); } catch (err) { alert(err.message); }
     });
   }
@@ -1516,6 +1602,8 @@ function formToAssessment(form, partial = false) {
 document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.dataset.act === 'food-search') filterFoods();
+  if (el.dataset.act === 'bk-q') { ui.bkQ = el.value; ui.bkLimit = 30; $('#bk-results').innerHTML = bookResults(); }
+  if (el.dataset.act === 'rp-q') { ui.rpQ = el.value; $('#rp-results').innerHTML = recipePickerResults(el.dataset.meal); }
   if (el.dataset.act === 'add-q') {
     ui.add.q = el.value; ui.add.online = null;
     $('#add-results').innerHTML = renderAddResults();

@@ -188,9 +188,11 @@ export function buildContext({ state, ev, targets, recentDays, today, semana }) 
     for (const n of state.nutriNotas.slice(-30)) lines.push(`- (${n.data}) ${n.texto}`);
   }
   const byGroup = {};
-  for (const f of FOODS) (byGroup[f.grupo] ||= []).push(`${f.id}=${f.nome}`);
+  for (const f of FOODS) if (!f.livro) (byGroup[f.grupo] ||= []).push(`${f.id}=${f.nome}`);
   lines.push('\nAlimentos disponíveis (id=nome):');
   for (const [g, arr] of Object.entries(byGroup)) lines.push(`${GROUP_NAMES[g] || g}: ${arr.join('; ')}`);
+  const nLivros = (state.receitasLivros || []).length;
+  if (nLivros) lines.push(`\nEla também tem ${nLivros} receitas dos e-books dela (fora da lista acima). Para sugerir uma, procure com buscar_receitas e diga o nome e a página do livro; ela escolhe no app em Hoje → Usar uma receita.`);
   return lines.join('\n');
 }
 

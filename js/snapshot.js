@@ -4,14 +4,14 @@ import { evaluate, dailyTargets } from './calc.js';
 import { planDay, portionLabel, MEALS } from './menu.js';
 import { planAverage, planDayCustom } from './plan.js';
 import { setCustomFoods } from './foods.js';
-import { allRecipes, recipeFood } from './recipes.js';
+import { recipeFoods } from './recipes.js';
 import { activityBonus } from './activity.js';
 import { waterGoal } from './extras.js';
 import { weekSummary } from './progress.js';
 
 export function loadFoods(state) {
   setCustomFoods(state.customFoods || []);
-  setCustomFoods(state.customFoods || [], allRecipes(state.receitas || []).map(recipeFood).filter(Boolean));
+  setCustomFoods(state.customFoods || [], recipeFoods(state));
 }
 
 export function currentEvaluation(state) {
