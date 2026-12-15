@@ -1,5 +1,21 @@
 // Dados ficam só neste aparelho (localStorage). Use o backup no Perfil para guardar uma cópia.
 const KEY = 'nutri:v1';
+const DEMO_KEY = 'nutri:demo';
+const MODE_KEY = 'nutri:modo';
+
+// No modo exemplo, os dados fictícios ficam numa chave separada e os seus não são tocados.
+export const isDemo = () => localStorage.getItem(MODE_KEY) === 'exemplo';
+const activeKey = () => (isDemo() ? DEMO_KEY : KEY);
+
+export function enterDemo(demoState) {
+  localStorage.setItem(DEMO_KEY, JSON.stringify(demoState));
+  localStorage.setItem(MODE_KEY, 'exemplo');
+}
+
+export function exitDemo() {
+  localStorage.removeItem(DEMO_KEY);
+  localStorage.removeItem(MODE_KEY);
+}
 
 const EMPTY = () => ({
   profile: { nome: '', sexo: '', nascimento: '', altura: '', atividade: 'leve', objetivo: 'manter' },
@@ -14,7 +30,7 @@ const EMPTY = () => ({
 
 export function load() {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(activeKey());
     if (!raw) return EMPTY();
     return { ...EMPTY(), ...JSON.parse(raw) };
   } catch {
@@ -23,7 +39,7 @@ export function load() {
 }
 
 export function save(state) {
-  localStorage.setItem(KEY, JSON.stringify(state));
+  localStorage.setItem(activeKey(), JSON.stringify(state));
 }
 
 export function exportJson(state) {
@@ -38,7 +54,7 @@ export function importJson(text) {
 }
 
 export function reset() {
-  localStorage.removeItem(KEY);
+  localStorage.removeItem(activeKey());
   return EMPTY();
 }
 

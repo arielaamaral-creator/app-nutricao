@@ -1,7 +1,7 @@
 // Guarda os arquivos do app para abrir sem internet. Mude a versão a cada atualização.
-const CACHE = 'nutri-v3';
+const CACHE = 'nutri-v4';
 const ASSETS = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
-  'js/app.js', 'js/calc.js', 'js/menu.js', 'js/foods.js', 'js/store.js', 'js/chart.js', 'js/plan.js', 'js/extras.js', 'js/shopping.js', 'js/progress.js'];
+  'js/app.js', 'js/calc.js', 'js/menu.js', 'js/foods.js', 'js/store.js', 'js/chart.js', 'js/plan.js', 'js/extras.js', 'js/shopping.js', 'js/progress.js', 'js/demo.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

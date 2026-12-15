@@ -5,7 +5,8 @@ import { DRINKS, GUIDE, waterGoal } from './extras.js';
 import { shoppingList } from './shopping.js';
 import { isoWeek, weekStreak, achievements, monthReport } from './progress.js';
 import { FOODS, GROUP_NAMES, setCustomFoods } from './foods.js';
-import { load, save, exportJson, importJson, reset, todayStr } from './store.js';
+import { load, save, exportJson, importJson, reset, todayStr, isDemo, enterDemo, exitDemo } from './store.js';
+import { buildDemo } from './demo.js';
 import { lineChart } from './chart.js';
 
 let state = load();
@@ -101,6 +102,7 @@ function renderToday() {
     <section class="card empty">
       <h2>Monte seu cardápio</h2>
       <p>Para o cardápio automático, preencha o <a href="#perfil">Perfil</a> e faça uma <a href="#avaliacao">Avaliação</a> (ou só um check-in de peso em <a href="#evolucao">Evolução</a>). Se preferir seguir um plano seu, monte em <a href="#plano">Meu plano</a>.</p>
+      <button class="primary demo-btn" data-act="demo-on">👀 Ver o app com dados de exemplo</button>
     </section>`;
 
   return head + summary + renderWater(day) + mealsHtml + renderExtras(day) + renderWellbeing(day) + `
@@ -599,6 +601,11 @@ function renderProfile() {
       <a class="button" href="#plano">📝 Meu plano</a>
     </section>
     <section class="card">
+      <h2>Modo exemplo</h2>
+      <p class="hint">${isDemo() ? 'Você está vendo dados fictícios. Ao sair, seus dados voltam como estavam.' : 'Encha o app com dados fictícios (3 avaliações, 11 check-ins, 2 semanas de registros e um plano) para conhecer tudo. Seus dados não são apagados.'}</p>
+      <button class="${isDemo() ? '' : 'primary'}" data-act="${isDemo() ? 'demo-off' : 'demo-on'}">${isDemo() ? 'Sair do exemplo' : '👀 Ver com dados de exemplo'}</button>
+    </section>
+    <section class="card">
       <h2>Backup</h2>
       <p class="hint">Seus dados ficam só neste aparelho. Baixe um backup de vez em quando, e use-o para passar os dados para outro celular.</p>
       <div class="row">
@@ -624,8 +631,9 @@ function render() {
   const r = ROUTES[route()] ? route() : 'hoje';
   $('#view').innerHTML = ROUTES[r]();
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (NAV_OF[r] || r)));
-  const name = state.profile.nome ? `Olá, ${esc(state.profile.nome)}` : 'Nutri';
+  const name = state.profile.nome && !isDemo() ? `Olá, ${esc(state.profile.nome)}` : 'Nutri';
   $('#hello').innerHTML = name;
+  $('#demo-bar').hidden = !isDemo();
 }
 
 function num(v) { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : undefined; }
@@ -645,6 +653,16 @@ document.addEventListener('click', (e) => {
   const act = el.dataset.act;
   const day = getDay(viewDate);
   switch (act) {
+    case 'demo-on':
+      enterDemo(buildDemo(todayStr()));
+      state = load(); setCustomFoods(state.customFoods); viewDate = todayStr();
+      location.hash = '#hoje'; render(); toast('Dados de exemplo carregados');
+      return;
+    case 'demo-off':
+      exitDemo();
+      state = load(); setCustomFoods(state.customFoods); viewDate = todayStr();
+      render(); toast('Seus dados de volta');
+      return;
     case 'water': day.agua = Math.max(0, (day.agua || 0) + Number(el.dataset.v)); return persist();
     case 'well': day[el.dataset.k] = day[el.dataset.k] === +el.dataset.v ? undefined : +el.dataset.v; return persist();
     case 'extra-open': ui.extraOpen = ui.extraOpen === el.dataset.v ? null : el.dataset.v; render(); $('form[data-form^=extra] input')?.focus(); return;

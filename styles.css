@@ -229,3 +229,8 @@ button.on { background: var(--brand-soft); border-color: var(--brand); color: va
 .ach li.ok { color: var(--text); filter: none; opacity: 1; background: var(--brand-soft); }
 .ach li span { font-size: 1.1rem; }
 .row-between select { width: auto; }
+
+#demo-bar { max-width: 640px; margin: 0 auto .6rem; padding: .5rem .9rem; background: #fff3d6; color: #7a5310; border-radius: 10px; font-size: .88rem; display: flex; justify-content: space-between; align-items: center; gap: .5rem; width: calc(100% - 1.5rem); }
+#demo-bar[hidden] { display: none; }
+#demo-bar .link { color: #7a5310; font-weight: 600; text-decoration: underline; }
+.demo-btn { margin-top: .75rem; width: 100%; }

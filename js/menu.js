@@ -71,7 +71,7 @@ export function sumMacros(list) {
 
 function roundPortion(food, g, min = 0) {
   if (food.porUnidade) {
-    const units = Math.max(1, Math.round(g / food.unidade.g));
+    const units = Math.max(food.minUnidades || 1, Math.round(g / food.unidade.g));
     return Math.min(units, food.maxUnidades || 8) * food.unidade.g;
   }
   const step = food.unidade.g <= 5 ? food.unidade.g / 2 : 5;
