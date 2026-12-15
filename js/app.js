@@ -1863,7 +1863,7 @@ function renderProfile() {
       <div class="avatar big">${p.foto ? `<img src="${p.foto}" alt="Sua foto">` : '👤'}</div>
       <div><h3>Foto de perfil</h3>
         <div class="row"><label class="button primary file-btn">${p.foto ? 'Trocar foto' : 'Escolher foto'}<input type="file" accept="image/*" data-act="photo-profile" hidden></label>
-        ${p.foto ? '<button data-act="photo-profile-del">Remover</button>' : ''}</div>
+        ${p.foto ? `${p.fotoOriginal ? '<button data-act="photo-adjust">Ajustar</button>' : ''}<button data-act="photo-profile-del">Remover</button>` : ''}</div>
         <p class="hint">Aparece no botão do perfil, lá no topo. Fica só neste aparelho (e na sincronização, se estiver ligada).</p></div>
     </section>
     <section class="card">
@@ -2200,6 +2200,48 @@ function shrinkPhoto(file, max, square = false) {
     img.src = url;
   });
 }
+// Ajuste da foto de perfil: arrastar para posicionar e zoom, dentro do círculo.
+function openCropper(src, adj = { x: 0, y: 0, z: 1 }) {
+  document.getElementById('cropper')?.remove();
+  const V = 260; // tamanho do círculo na tela
+  const el = document.createElement('div');
+  el.id = 'cropper';
+  el.innerHTML = `<div class="cr-box"><h3>Ajustar foto</h3><p class="hint">Arraste a foto para centralizar e use o zoom.</p>
+    <div class="cr-view" style="width:${V}px;height:${V}px"><img alt="" draggable="false"></div>
+    <label class="cr-zoom">Zoom <input type="range" min="1" max="4" step="0.01" value="${adj.z || 1}"></label>
+    <div class="row"><button class="primary" data-cr="ok">Salvar</button><button data-cr="cancel">Cancelar</button></div></div>`;
+  document.body.appendChild(el);
+  const img = el.querySelector('img'), view = el.querySelector('.cr-view'), range = el.querySelector('input');
+  const st = { x: adj.x || 0, y: adj.y || 0, z: adj.z || 1, w: 1, h: 1 };
+  const base = () => Math.max(V / st.w, V / st.h); // escala que cobre o círculo
+  const clamp = () => {
+    const k = base() * st.z, mx = Math.max(0, (st.w * k - V) / 2), my = Math.max(0, (st.h * k - V) / 2);
+    st.x = Math.min(mx, Math.max(-mx, st.x)); st.y = Math.min(my, Math.max(-my, st.y));
+  };
+  const draw = () => { clamp(); const k = base() * st.z; img.style.width = st.w * k + 'px'; img.style.height = st.h * k + 'px'; img.style.transform = `translate(calc(-50% + ${st.x}px), calc(-50% + ${st.y}px))`; };
+  img.onload = () => { st.w = img.naturalWidth; st.h = img.naturalHeight; draw(); };
+  img.src = src;
+  let drag = null;
+  view.addEventListener('pointerdown', (e) => { drag = { px: e.clientX, py: e.clientY, x: st.x, y: st.y }; view.setPointerCapture(e.pointerId); });
+  view.addEventListener('pointermove', (e) => { if (!drag) return; st.x = drag.x + e.clientX - drag.px; st.y = drag.y + e.clientY - drag.py; draw(); });
+  view.addEventListener('pointerup', () => { drag = null; });
+  view.addEventListener('pointercancel', () => { drag = null; });
+  range.addEventListener('input', () => { st.z = Number(range.value); draw(); });
+  el.addEventListener('click', (e) => {
+    const a = e.target.dataset?.cr;
+    if (a === 'cancel') el.remove();
+    if (a === 'ok') {
+      const out = 320, c = document.createElement('canvas'); c.width = c.height = out;
+      const k = base() * st.z, f = out / V;
+      const w = st.w * k * f, h = st.h * k * f;
+      c.getContext('2d').drawImage(img, out / 2 - w / 2 + st.x * f, out / 2 - h / 2 + st.y * f, w, h);
+      state.profile.foto = c.toDataURL('image/jpeg', 0.85);
+      state.profile.fotoOriginal = src;
+      state.profile.fotoAjuste = { x: Math.round(st.x), y: Math.round(st.y), z: st.z };
+      el.remove(); persist(); toast('Foto salva');
+    }
+  });
+}
 function findActivity(id) {
   for (const d of Object.values(state.days)) { const a = (d.atividades || []).find((x) => x.id === id); if (a) return a; }
   return null;
@@ -2315,7 +2357,8 @@ document.addEventListener('click', (e) => {
     case 'act-open': ui.actOpen = !ui.actOpen; return render();
     case 'lembrete-depois': state.lembretes = { ...(state.lembretes || {}), adiado: true }; return persist();
     case 'lembrete-perm': return askPermission().then(() => { syncReminders(state.lembretes?.checkin, state.checkins); render(); });
-    case 'photo-profile-del': delete state.profile.foto; return persist();
+    case 'photo-profile-del': delete state.profile.foto; delete state.profile.fotoOriginal; return persist();
+    case 'photo-adjust': if (state.profile.fotoOriginal) openCropper(state.profile.fotoOriginal, state.profile.fotoAjuste); return;
     case 'photo-view': { const a = findActivity(el.dataset.src); if (a?.foto) showPhoto(a); return; }
     case 'photo-close': document.getElementById('photo-view')?.remove(); return;
     case 'photo-del': { const a = findActivity(el.dataset.id); if (a) { delete a.foto; document.getElementById('photo-view')?.remove(); persist(); } return; }
@@ -2551,7 +2594,9 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.dataset.act === 'photo-profile' && el.files?.[0]) {
-    shrinkPhoto(el.files[0], 256, true).then((src) => { state.profile.foto = src; persist(); toast('Foto salva'); }).catch(() => toast('Não consegui ler a foto'));
+    // Guarda uma cópia maior para poder reenquadrar depois e abre o ajuste.
+    shrinkPhoto(el.files[0], 1024).then((src) => openCropper(src)).catch(() => toast('Não consegui ler a foto'));
+    el.value = '';
     return;
   }
   if (el.dataset.act === 'photo-act' && el.files?.[0]) {
@@ -2727,7 +2772,7 @@ document.addEventListener('submit', (e) => {
   }
   if (kind === 'profile') {
     const fd = new FormData(form);
-    state.profile = { ...(state.profile.foto ? { foto: state.profile.foto } : {}), nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: fd.get('nascimento'), altura: num(fd.get('altura')), atividade: fd.get('atividade'), objetivo: fd.get('objetivo') };
+    state.profile = { ...(state.profile.foto ? { foto: state.profile.foto, fotoOriginal: state.profile.fotoOriginal, fotoAjuste: state.profile.fotoAjuste } : {}), nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: fd.get('nascimento'), altura: num(fd.get('altura')), atividade: fd.get('atividade'), objetivo: fd.get('objetivo') };
     persist();
     toast('Perfil salvo');
   } else if (kind === 'assessment') {

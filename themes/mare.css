@@ -868,3 +868,17 @@ table.prazos td:last-child { text-align: right; white-space: nowrap; font-weight
 .aprender { padding: 0 1rem 1rem; }
 table.prazos td:first-child { width: 58%; }
 table.prazos td:last-child { white-space: normal; }
+
+/* topo: foto de perfil alinhada ao título */
+.top h1 { flex: 1; min-width: 0; }
+.top::after { order: 2; margin-left: 0 !important; margin-right: .5rem !important; }
+.top-prof { order: 3; position: static !important; transform: none !important; flex: none; margin-left: auto; }
+/* ajuste da foto */
+#cropper { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.7); display: grid; place-items: center; padding: 1rem; }
+#cropper .cr-box { background: var(--card); border-radius: 18px; padding: 1rem; max-width: 340px; width: 100%; text-align: center; }
+#cropper h3 { margin: 0 0 .2rem; }
+.cr-view { position: relative; margin: .8rem auto; border-radius: 50%; overflow: hidden; touch-action: none; cursor: grab; background: #000; box-shadow: 0 0 0 3px var(--line); }
+.cr-view img { position: absolute; left: 50%; top: 50%; max-width: none; user-select: none; pointer-events: none; }
+.cr-zoom { display: flex; align-items: center; gap: .6rem; justify-content: center; margin-bottom: .8rem; }
+.cr-zoom input { flex: 1; }
+#cropper .row { justify-content: center; }

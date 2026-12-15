@@ -128,6 +128,7 @@ export function parseBookFile(text) {
       rendimento: String(r.rendimento || ''),
       porcao: String(r.porcao || ''),
       ...(/^https:\/\//.test(r.link || '') ? { link: String(r.link) } : {}),
+      ...(Array.isArray(r.preparo) ? { preparo: r.preparo.map(String).slice(0, 40), preparoSugerido: !!r.preparoSugerido, notaPreparo: String(r.notaPreparo || '') } : {}),
     }));
   if (!receitas.length) return { erro: 'Nenhuma receita com calorias e macros nesse arquivo.' };
   return { receitas };
