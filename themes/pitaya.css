@@ -507,3 +507,24 @@ nav { border-bottom:none; }
 .theme-opt { display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: .6rem .4rem; min-height: 44px; }
 .theme-opt .swatch { width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); }
 .theme-opt.on { outline: 2px solid var(--brand); outline-offset: 1px; font-weight: 600; }
+
+/* Mapa do corpo (vale para todos os temas) */
+.seg.two { grid-template-columns: repeat(2, 1fr); margin: .8rem 0 .4rem; }
+.bodymap { width: 100%; height: auto; display: block; }
+.bm-body > * { fill: var(--brand-soft); stroke: var(--brand); stroke-width: 1.5; stroke-linejoin: round; }
+.bm-line { fill: none; stroke: var(--muted); stroke-width: 1; opacity: .7; }
+.bm-dot { fill: var(--brand); stroke: var(--card); stroke-width: 2; }
+.bm-name { font-size: 11.5px; fill: var(--muted); }
+.bm-val { font-size: 13.5px; font-weight: 700; fill: var(--text); }
+.bm-bom .bm-delta, .delta.good { fill: #2e8b57; color: #2e8b57; }
+.bm-atencao .bm-delta, .delta.bad { fill: #c0563b; color: #c0563b; }
+.bm-neutro .bm-delta { fill: #3b78c0; }
+.bm-bom .bm-dot { fill: #2e8b57; } .bm-atencao .bm-dot { fill: #c0563b; } .bm-neutro .bm-dot { fill: #3b78c0; }
+@media (prefers-color-scheme: dark) {
+  .bm-bom .bm-delta, .delta.good { fill: #7fd6a3; color: #7fd6a3; }
+  .bm-atencao .bm-delta, .delta.bad { fill: #ff9f86; color: #ff9f86; }
+  .bm-neutro .bm-delta { fill: #9cc4ff; }
+}
+.legend { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+.bm-key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-left: .4rem; }
+.bm-key.bom { background: #2e8b57; } .bm-key.atencao { background: #c0563b; } .bm-key.neutro { background: #3b78c0; }

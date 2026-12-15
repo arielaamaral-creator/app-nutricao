@@ -11,6 +11,7 @@ import { allRecipes, recipeFood, recipeTotals, normalizeRecipe } from './recipes
 import { coachMessages } from './coach.js';
 import { searchLocal, searchOFF, productOFF, findByBarcode, startScanner } from './lookup.js';
 import { lineChart } from './chart.js';
+import { compareRegions, bodySvg, compositionDelta } from './bodymap.js';
 import { buildContext, summarizeDay, applyProposal, bridgePrompt, parseBridge } from './chatcoach.js';
 import { sendChat, errorText } from './chatapi.js';
 import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
@@ -483,6 +484,41 @@ function renderWeek(wk) {
     </div>`;
 }
 
+function renderBodyMap() {
+  const list = sortedAssessments();
+  if (!list.length) return '';
+  const mode = ui.mapMode || 'circ';
+  const refMode = ui.mapRef || 'anterior';
+  const cur = list[list.length - 1];
+  const ref = list.length > 1 ? (refMode === 'primeira' ? list[0] : list[list.length - 2]) : null;
+  const regions = compareRegions(ref, cur, mode);
+  const comp = ref ? compositionDelta(evaluate(state.profile, ref), evaluate(state.profile, cur)) : null;
+  const evCur = evaluate(state.profile, cur);
+  const tile = (label, val, d, unit, dec = 1, goodDown = true) => {
+    const cls = d == null || Math.abs(d) < 0.05 ? '' : (d < 0) === goodDown ? 'good' : 'bad';
+    return `<div class="tile"><small>${label}</small><strong>${val == null ? '–' : `${fmt(val, dec)} ${unit}`}</strong>${d != null ? `<small class="delta ${cls}">${d > 0 ? '+' : d < 0 ? '−' : '±'}${fmt(Math.abs(d), dec)} ${unit}</small>` : ''}</div>`;
+  };
+  return `<section class="card bodymap-card">
+    <div class="row-between"><h2>Mapa do corpo</h2>
+      ${ref ? `<select data-act="map-ref" aria-label="Comparar com"><option value="anterior" ${refMode === 'anterior' ? 'selected' : ''}>vs. anterior</option><option value="primeira" ${refMode === 'primeira' ? 'selected' : ''}>vs. primeira</option></select>` : ''}
+    </div>
+    <p class="hint">${ref ? `Avaliação de ${dateBR(cur.data)} comparada com ${dateBR(ref.data)}.` : `Avaliação de ${dateBR(cur.data)}. Na próxima avaliação aparecem as diferenças.`}</p>
+    <div class="tiles">
+      ${tile('Peso', evCur.peso, comp?.peso, 'kg')}
+      ${tile('% gordura', evCur.percGordura, comp?.percGordura, '%')}
+      ${tile('Massa gorda', evCur.massaGorda, comp?.massaGorda, 'kg')}
+      ${tile('Massa magra', evCur.massaMagra, comp?.massaMagra, 'kg', 1, false)}
+    </div>
+    <div class="seg two" role="group" aria-label="O que mostrar">
+      <button class="${mode === 'circ' ? 'on' : ''}" data-act="map-mode" data-v="circ">Medidas (cm)</button>
+      <button class="${mode === 'dobras' ? 'on' : ''}" data-act="map-mode" data-v="dobras">Dobras (mm)</button>
+    </div>
+    ${regions.length ? bodySvg(regions, mode) : `<p class="muted">Esta avaliação não tem ${mode === 'dobras' ? 'dobras' : 'medidas'} registradas.</p>`}
+    ${regions.length && ref ? `<p class="hint legend"><span class="bm-key bom"></span> diminuiu <span class="bm-key atencao"></span> aumentou <span class="bm-key neutro"></span> aumento que pode ser músculo</p>` : ''}
+    ${mode === 'dobras' && comp?.somaDobras != null ? `<p class="hint">Soma das dobras: ${fmt(evCur.somaDobras, 1)} mm (${comp.somaDobras > 0 ? '+' : '−'}${fmt(Math.abs(comp.somaDobras), 1)} mm).</p>` : ''}
+  </section>`;
+}
+
 function renderProgress() {
   const p = state.profile;
   const assess = sortedAssessments().map((a) => ({ a, r: evaluate(p, a) }));
@@ -513,6 +549,7 @@ function renderProgress() {
         <button class="primary">Salvar check-in</button>
       </form>
     </section>
+    ${renderBodyMap()}
     ${renderConstancy(weight, fat)}
     ${chart('Peso', weight, 'kg', 1)}
     ${chart('% de gordura', fat, '%', 1)}
@@ -1258,6 +1295,7 @@ document.addEventListener('click', (e) => {
     case 'chat-new':
       if (confirm('Limpar a conversa? O que o nutri anotou e os ajustes aplicados continuam valendo.')) { state.chat = { messages: [], view: [], ctx: '' }; persist(); }
       return;
+    case 'map-mode': ui.mapMode = el.dataset.v; return render();
     case 'theme': applyTheme(el.dataset.id); return render();
     case 'sync-now': runSync(false).then(render); return;
     case 'sync-off':
@@ -1456,6 +1494,7 @@ document.addEventListener('change', (e) => {
     save(state); return;
   }
   if (act === 'month') { ui.month = el.value; return render(); }
+  if (act === 'map-ref') { ui.mapRef = el.value; return render(); }
   if (act === 'add-meal') { history.replaceState(null, '', '#adicionar/' + el.value); return; }
   if (el.dataset.act === 'import' && el.files?.[0]) {
     el.files[0].text().then((t) => {

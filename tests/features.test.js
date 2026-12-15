@@ -117,3 +117,22 @@ test('resumo automático da semana: refeições, água e exercício', async () =
   assert.equal(adherenceScore(100), 5);
   assert.equal(adherenceScore(10), 1);
 });
+
+test('mapa do corpo compara regiões entre avaliações', async () => {
+  const { compareRegions, bodySvg, compositionDelta } = await import('../js/bodymap.js');
+  const a = { circ: { cintura: 80, braco: 29.5, bracoContraido: 31 }, dobras: { triceps: 26 } };
+  const b = { circ: { cintura: 77, braco: 29.5, bracoContraido: 32, quadril: 101 }, dobras: { triceps: 23 } };
+  const c = compareRegions(a, b, 'circ');
+  const by = Object.fromEntries(c.map((r) => [r.key, r]));
+  assert.equal(by.cintura.delta, -3);
+  assert.equal(by.cintura.tom, 'bom');
+  assert.equal(by.bracoContraido.tom, 'neutro');
+  assert.equal(by.braco.tom, 'igual');
+  assert.equal(by.quadril.delta, null);
+  const d = compareRegions(a, b, 'dobras');
+  assert.equal(d[0].delta, -3);
+  const svg = bodySvg(c, 'circ');
+  assert.match(svg, /Cintura/);
+  assert.match(svg, /−3/);
+  assert.equal(compositionDelta({ peso: 70, percGordura: 30 }, { peso: 69, percGordura: 28.5 }).percGordura, -1.5);
+});
