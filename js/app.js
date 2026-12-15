@@ -651,17 +651,15 @@ function mealSheet(id) {
     sugs += `<div class="row more">${r.plan.receita ? `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : 'Trocar receita'}</button><button class="link" data-act="recipe-clear" data-meal="${meal.id}">Sem receita</button>` : `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : '📚 Usar uma receita'}</button>`}</div>
       ${ui.recipeFor === meal.id ? recipePicker(meal.id) : ''}`;
   }
-  // Comi / Troquei / Pulei logo abaixo dos alimentos, sem precisar rolar (ela pediu).
-  return `${head}${opts}${list}${macroLine(v.planned)}
+  return `${head}${opts}${list}${fichas}${macroLine(v.planned)}
+    <button class="ms-link" data-act="ed-open" data-mode="alter" data-meal="${meal.id}">✎ Comi com alterações (trocar, tirar ou mudar quantidade)</button>
+    <button class="ms-link" data-act="ed-open" data-mode="add" data-meal="${meal.id}">+ Adicionar mais um alimento</button>
+    ${sugs}
     <div class="ms-how"><p>Como foi esta refeição?</p><div class="ms-how-btns">
       <button data-act="${v.own ? 'plan-done' : 'meal-done'}" data-meal="${meal.id}" data-close="1">Comi</button>
       <button data-act="ed-open" data-mode="swap" data-meal="${meal.id}">Troquei</button>
       <button data-act="meal-skip" data-meal="${meal.id}" data-close="1">Pulei</button>
-    </div></div>
-    <button class="ms-link" data-act="ed-open" data-mode="alter" data-meal="${meal.id}">✎ Comi com alterações (trocar, tirar ou mudar quantidade)</button>
-    <button class="ms-link" data-act="ed-open" data-mode="add" data-meal="${meal.id}">+ Adicionar mais um alimento</button>
-    ${fichas}
-    ${sugs}`;
+    </div></div>`;
 }
 
 // ---------- "O que você comeu?": trocar, ajustar ou completar uma refeição ----------

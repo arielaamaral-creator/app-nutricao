@@ -1011,3 +1011,6 @@ button.fe-img { padding: 0; border: 0; background: none; width: 100%; display: b
 .ng-outro { font-size: .92rem; }
 .supl-manual { background: var(--bg); border-radius: 16px; padding: .9rem; margin: .6rem 0; }
 .supl-manual .ciclo-lab { margin: 0; }
+/* Comi/Troquei/Pulei com folga do fundo da tela (barra do celular). */
+@media (max-width: 600px) { dialog.sheet { max-height: 88dvh; padding-bottom: calc(2.2rem + env(safe-area-inset-bottom, 0px)); } }
+.ms-how { margin-bottom: .6rem; }
