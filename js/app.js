@@ -28,7 +28,7 @@ import { VONTADES, vontadeMacros, dicasDanos, vontadesSemana, tomVontade, TROCAS
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
 import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
-import { ACTIVITY_TYPES, INTENSITY, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK } from './activity.js';
+import { ACTIVITY_TYPES, INTENSITY, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK, nivelEfetivo, desafioComeco } from './activity.js';
 
 let state = load();
 refreshFoods();
@@ -49,6 +49,14 @@ function refreshFoods() {
 
 function sortedAssessments() { return [...state.assessments].sort((a, b) => a.data.localeCompare(b.data)); }
 
+// Nível de atividade: o do perfil, ou mais alto se os treinos registrados mostrarem (automático).
+function nivelAtual() { return nivelEfetivo(state.profile.atividade, state.days, todayStr()); }
+function perfilEfetivo() {
+  if (state.profile.atividadeAuto === false) return state.profile;
+  const n = nivelAtual();
+  return n.subiu ? { ...state.profile, atividade: n.nivel } : state.profile;
+}
+
 // Avaliação vigente: a última avaliação completa, com o peso do check-in mais recente se for mais novo.
 function currentEvaluation() {
   const list = sortedAssessments();
@@ -57,7 +65,7 @@ function currentEvaluation() {
   let a = list.length ? list[list.length - 1] : { data: lastW.x, peso: lastW.y, protocolo: 'nenhum', dobras: {}, circ: {} };
   const lastCheckin = [...state.checkins].sort((x, y) => x.data.localeCompare(y.data)).pop();
   if (lastCheckin && lastCheckin.data > a.data && lastCheckin.peso) a = { ...a, peso: lastCheckin.peso, data: lastCheckin.data };
-  const ev = evaluate(state.profile, a);
+  const ev = evaluate(perfilEfetivo(), a);
   return ev.get ? ev : null;
 }
 
@@ -152,6 +160,7 @@ function renderInicio() {
       <button class="primary demo-btn" data-act="demo-on">👀 Ver o app com dados de exemplo</button>
     </section>`}
     ${cicloCard(day)}
+    ${movimentoCard()}
     ${avaliacaoMesCard()}
     ${renderCoach(day)}
     <div class="in-atalhos">${atalhos.map(([i, l, h]) => `<a href="${h}"><span>${i}</span><small>${l}</small></a>`).join('')}</div>
@@ -213,6 +222,30 @@ function renderVontade() {
       ${trocas.length ? `<p class="ciclo-lab">Troca gostosa do seu acervo:</p><div class="vont-trocas">${trocas.map((f) => `<button class="small" data-act="vont-receita" data-v="${esc(f.nome)}">${esc(f.nome)}</button>`).join('')}</div>` : ''}
       <button class="${tom.nivel === 'firme' ? '' : 'primary'}" data-act="vont-save">${tom.nivel === 'livre' ? 'Vou comer e registrar' : 'Vou comer mesmo assim e registrar'}</button>
     </section>` : ''}`;
+}
+
+// Quem está sedentária: desafio de começo. Quando os treinos viram rotina, o plano sobe sozinho.
+function movimentoCard(compacto = false) {
+  if (isDemo() || state.profile.atividadeAuto === false) return '';
+  const n = nivelAtual();
+  if (n.subiu) {
+    const visto = state.nivelVisto === n.nivel;
+    if (visto && !compacto) return '';
+    if (!visto && !compacto) return `<section class="card callout"><strong>🎉 Seus treinos mudaram seu plano</strong>
+      <p class="hint">Você está treinando ${fmt(n.ritmo.porSemana, 1)} dias por semana. Seu nível de atividade subiu para <strong>${esc(ACTIVITY[n.nivel].nome.split(' (')[0].toLowerCase())}</strong> e as calorias do plano foram recalculadas. Continue assim!</p>
+      <button class="small" data-act="nivel-ok">Oba!</button></section>`;
+    return `<p class="hint">⚡ Nível de atividade pelos seus treinos: <strong>${esc(ACTIVITY[n.nivel].nome.split(' (')[0])}</strong> (${fmt(n.ritmo.porSemana, 1)} dias por semana). O gasto dos treinos já está no plano.</p>`;
+  }
+  if (state.profile.atividade !== 'sedentario') return '';
+  const d = desafioComeco(state.days, todayStr());
+  const pct = Math.min(100, (d.ativos / d.dias) * 100);
+  return `<section class="card mov">
+    <div class="row-between"><h3>🚶‍♀️ Bora se mexer? · ${esc(d.titulo)}</h3><small>${d.ativos}/${d.dias} dias</small></div>
+    <p class="hint">${esc(d.texto)}</p>
+    <div class="track"><div class="fill" style="width:${pct}%"></div></div>
+    <p class="hint">Movimento ajuda a preservar a massa magra, melhora o sono e o humor. Quando os treinos virarem rotina (2 semanas registrando), o app aumenta suas calorias sozinho.</p>
+    ${compacto ? '' : '<a class="button primary small" href="#treino">Registrar um treino</a>'}
+  </section>`;
 }
 
 // ---------- Plano do dia ----------
@@ -1239,6 +1272,7 @@ function renderTreino() {
       <button class="icon" data-act="day-next" aria-label="Próximo dia">›</button>
     </div>
     ${cicloCard(getDay(viewDate), true)}
+    ${movimentoCard(true)}
     <section class="card"><h3>Últimos 7 dias</h3><div class="tiles three">
       <div class="tile"><small>Dias treinados</small><strong>${wDias}</strong></div>
       <div class="tile"><small>Minutos</small><strong>${fmt(wAct.reduce((s, a) => s + (a.minutos || 0), 0))}</strong></div>
@@ -2116,6 +2150,7 @@ function renderProfile() {
         <label>Nível de atividade <select name="atividade">
           ${Object.entries(ACTIVITY).map(([k, v]) => `<option value="${k}" ${p.atividade === k ? 'selected' : ''}>${v.nome}</option>`).join('')}
         </select></label>
+        <label class="switch-row"><span>Ajustar sozinho pelos treinos que eu registrar${(() => { const n = nivelAtual(); return n.subiu && p.atividadeAuto !== false ? `<small class="block">Agora: ${esc(ACTIVITY[n.nivel].nome.split(' (')[0])}, pelos seus treinos.</small>` : ''; })()}</span><input type="checkbox" class="switch" name="atividadeAuto" ${p.atividadeAuto !== false ? 'checked' : ''}></label>
         <label>Objetivo <select name="objetivo">
           ${Object.entries(GOALS).map(([k, v]) => `<option value="${k}" ${p.objetivo === k ? 'selected' : ''}>${v.nome}</option>`).join('')}
         </select></label>
@@ -2443,7 +2478,7 @@ function openCropper(src, adj = { x: 0, y: 0, z: 1 }) {
   const V = 260; // tamanho do círculo na tela
   const el = document.createElement('div');
   el.id = 'cropper';
-  el.innerHTML = `<div class="cr-box"><h3>Ajustar foto</h3><p class="hint">Arraste a foto para centralizar e use o zoom.</p>
+  el.innerHTML = `<div class="cr-box"><h3>Ajustar foto</h3><p class="hint">Arraste a foto com o dedo ou o mouse para centralizar. Para o zoom, use a barra, a pinça com dois dedos ou a rodinha do mouse.</p>
     <div class="cr-view" style="width:${V}px;height:${V}px"><img alt="" draggable="false"></div>
     <label class="cr-zoom">Zoom <input type="range" min="1" max="4" step="0.01" value="${adj.z || 1}"></label>
     <div class="row"><button class="primary" data-cr="ok">Salvar</button><button data-cr="cancel">Cancelar</button></div></div>`;
@@ -2452,17 +2487,42 @@ function openCropper(src, adj = { x: 0, y: 0, z: 1 }) {
   const st = { x: adj.x || 0, y: adj.y || 0, z: adj.z || 1, w: 1, h: 1 };
   const base = () => Math.max(V / st.w, V / st.h); // escala que cobre o círculo
   const clamp = () => {
-    const k = base() * st.z, mx = Math.max(0, (st.w * k - V) / 2), my = Math.max(0, (st.h * k - V) / 2);
+    // Deixa passar um pouco da borda: assim dá para centralizar até uma foto quadrada sem zoom.
+    const k = base() * st.z, mx = Math.max(0, (st.w * k - V) / 2) + V * 0.3, my = Math.max(0, (st.h * k - V) / 2) + V * 0.3;
     st.x = Math.min(mx, Math.max(-mx, st.x)); st.y = Math.min(my, Math.max(-my, st.y));
   };
   const draw = () => { clamp(); const k = base() * st.z; img.style.width = st.w * k + 'px'; img.style.height = st.h * k + 'px'; img.style.transform = `translate(calc(-50% + ${st.x}px), calc(-50% + ${st.y}px))`; };
   img.onload = () => { st.w = img.naturalWidth; st.h = img.naturalHeight; draw(); };
   img.src = src;
   let drag = null;
-  view.addEventListener('pointerdown', (e) => { drag = { px: e.clientX, py: e.clientY, x: st.x, y: st.y }; view.setPointerCapture(e.pointerId); });
-  view.addEventListener('pointermove', (e) => { if (!drag) return; st.x = drag.x + e.clientX - drag.px; st.y = drag.y + e.clientY - drag.py; draw(); });
-  view.addEventListener('pointerup', () => { drag = null; });
-  view.addEventListener('pointercancel', () => { drag = null; });
+  // Arrastar com o dedo ou o mouse; com dois dedos, pinça para dar zoom; roda do mouse também dá zoom.
+  const pts = new Map();
+  let pinch = null;
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  view.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    view.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) { pinch = { d: dist(), z: st.z }; drag = null; }
+    else drag = { px: e.clientX, py: e.clientY, x: st.x, y: st.y };
+    view.classList.add('arrastando');
+  });
+  view.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pts.size === 2) { st.z = Math.min(4, Math.max(1, pinch.z * dist() / pinch.d)); range.value = st.z; draw(); return; }
+    if (!drag) return;
+    st.x = drag.x + e.clientX - drag.px; st.y = drag.y + e.clientY - drag.py; draw();
+  });
+  const solta = (e) => {
+    pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null;
+    if (pts.size === 1) { const [q] = pts.values(); drag = { px: q.x, py: q.y, x: st.x, y: st.y }; } else drag = null;
+    if (!pts.size) view.classList.remove('arrastando');
+  };
+  view.addEventListener('pointerup', solta);
+  view.addEventListener('pointercancel', solta);
+  view.addEventListener('wheel', (e) => { e.preventDefault(); st.z = Math.min(4, Math.max(1, st.z * (e.deltaY < 0 ? 1.08 : 0.93))); range.value = st.z; draw(); }, { passive: false });
   range.addEventListener('input', () => { st.z = Number(range.value); draw(); });
   el.addEventListener('click', (e) => {
     const a = e.target.dataset?.cr;
@@ -2471,7 +2531,8 @@ function openCropper(src, adj = { x: 0, y: 0, z: 1 }) {
       const out = 320, c = document.createElement('canvas'); c.width = c.height = out;
       const k = base() * st.z, f = out / V;
       const w = st.w * k * f, h = st.h * k * f;
-      c.getContext('2d').drawImage(img, out / 2 - w / 2 + st.x * f, out / 2 - h / 2 + st.y * f, w, h);
+      const cx = c.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, c.width, c.height);
+      cx.drawImage(img, out / 2 - w / 2 + st.x * f, out / 2 - h / 2 + st.y * f, w, h);
       state.profile.foto = c.toDataURL('image/jpeg', 0.85);
       state.profile.fotoOriginal = src;
       state.profile.fotoAjuste = { x: Math.round(st.x), y: Math.round(st.y), z: st.z };
@@ -2540,7 +2601,8 @@ function targetsFor(ev, tipo) {
 
 // Parte das calorias do exercício registrado volta para a meta (como carboidrato).
 function withBonus(t, day) {
-  const b = activityBonus(day);
+  // Quando o nível subiu pelos treinos, o gasto já está no nível: não soma o treino de novo.
+  const b = state.profile.atividadeAuto !== false && nivelAtual().subiu ? 0 : activityBonus(day);
   if (b) t = { ...t, kcal: t.kcal + b, c: t.c + b / 4, bonus: b };
   const ad = cicloDe(day.date);
   if (ad?.kcal) t = { ...t, kcal: t.kcal + ad.kcal, c: t.c + ad.kcal / 4, ciclo: ad.kcal };
@@ -2849,6 +2911,7 @@ document.addEventListener('click', (e) => {
     case 'fe-pose': ui.fotoPose = el.dataset.v; return render();
     case 'fe-view': return verFotoCorpo(el.dataset.id);
     case 'fe-del': state.fotosCorpo = (state.fotosCorpo || []).filter((f) => f.id !== el.dataset.id); document.getElementById('photo-view')?.remove(); return persist();
+    case 'nivel-ok': state.nivelVisto = nivelAtual().nivel; return persist();
     case 'import-pick': return document.getElementById('import-file')?.click();
     case 'water-open': ui.waterOpen = !ui.waterOpen; return render();
     case 'plan-pdf': return printPlan();
@@ -3104,7 +3167,7 @@ document.addEventListener('submit', (e) => {
   }
   if (kind === 'profile') {
     const fd = new FormData(form);
-    state.profile = { ...(state.profile.foto ? { foto: state.profile.foto, fotoOriginal: state.profile.fotoOriginal, fotoAjuste: state.profile.fotoAjuste } : {}), nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: fd.get('nascimento'), altura: num(fd.get('altura')), atividade: fd.get('atividade'), objetivo: fd.get('objetivo') };
+    state.profile = { ...(state.profile.foto ? { foto: state.profile.foto, fotoOriginal: state.profile.fotoOriginal, fotoAjuste: state.profile.fotoAjuste } : {}), nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: fd.get('nascimento'), altura: num(fd.get('altura')), atividade: fd.get('atividade'), atividadeAuto: fd.get('atividadeAuto') === 'on', objetivo: fd.get('objetivo') };
     persist();
     toast('Perfil salvo');
   } else if (kind === 'assessment') {

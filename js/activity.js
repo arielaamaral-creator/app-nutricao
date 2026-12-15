@@ -116,3 +116,51 @@ export async function stravaSync(cfg, { days = 14, knownIds = new Set(), pesoKg 
   }
   return { cfg, activities: out };
 }
+
+// ---------- Nível de atividade pelos treinos registrados ----------
+const ORDEM = ['sedentario', 'leve', 'moderado', 'intenso'];
+const somaDia = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const diaAtivo = (d) => (d?.atividades || []).length > 0 || (d?.passos || 0) >= 8000;
+
+/** Dias ativos por semana nas últimas 3 semanas (ou desde o primeiro treino, se for mais recente). */
+export function ritmoTreinos(days, today) {
+  const ini = somaDia(today, -20);
+  const ativos = [];
+  for (let d = ini; d <= today; d = somaDia(d, 1)) if (diaAtivo(days[d])) ativos.push(d);
+  if (!ativos.length) return { porSemana: 0, semanas: 3, dias: 0 };
+  const desde = ativos[0];
+  const n = Math.max(7, (new Date(today) - new Date(desde)) / 864e5 + 1);
+  return { porSemana: ativos.length / (n / 7), semanas: n / 7, dias: ativos.length };
+}
+
+/**
+ * Nível que os treinos mostram. Só sobe depois de 2 semanas registrando (não muda por 1 treino).
+ * Nunca fica abaixo do que ela marcou no perfil.
+ */
+export function nivelEfetivo(base, days, today) {
+  const b = ORDEM.includes(base) ? base : base || 'leve';
+  if (!ORDEM.includes(b)) return { nivel: b, subiu: false, ritmo: null };
+  const r = ritmoTreinos(days, today);
+  let pelo = 'sedentario';
+  if (r.semanas >= 2) pelo = r.porSemana >= 6 ? 'intenso' : r.porSemana >= 3 ? 'moderado' : r.porSemana >= 1 ? 'leve' : 'sedentario';
+  const nivel = ORDEM.indexOf(pelo) > ORDEM.indexOf(b) ? pelo : b;
+  return { nivel, subiu: nivel !== b, ritmo: r };
+}
+
+/** Desafio de começo para quem está sedentária: metas pequenas que crescem. */
+export function desafioComeco(days, today) {
+  const ini = somaDia(today, -6);
+  let ativos = 0, min = 0;
+  for (let d = ini; d <= today; d = somaDia(d, 1)) {
+    const x = days[d];
+    if (diaAtivo(x)) ativos++;
+    min += (x?.atividades || []).reduce((s, a) => s + (a.minutos || 0), 0);
+  }
+  const fase = ativos >= 3 && min >= 90 ? 3 : ativos >= 2 ? 2 : 1;
+  const metas = {
+    1: { titulo: 'Primeiro passo', texto: '2 caminhadas de 10 a 15 minutos nesta semana. Vale descer do ônibus antes, dar a volta no quarteirão, dançar na sala.', dias: 2 },
+    2: { titulo: 'Pegando o ritmo', texto: '3 dias de 20 a 30 minutos nesta semana. Se puder, inclua um treino de força leve (agachamento, ponte, flexão na parede).', dias: 3 },
+    3: { titulo: 'Virando hábito', texto: '3 a 4 dias de 30 minutos, com 2 de força. Seu plano já começa a acompanhar seus treinos.', dias: 4 },
+  };
+  return { ativos, minutos: min, fase, ...metas[fase] };
+}

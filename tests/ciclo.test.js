@@ -42,3 +42,15 @@ test('vontades: 2 livres por semana, depois fica firme', () => {
   assert.equal(tomVontade(2).nivel, 'atencao');
   assert.equal(tomVontade(4).nivel, 'firme');
 });
+
+import { nivelEfetivo, desafioComeco } from '../js/activity.js';
+test('nível de atividade sobe pelos treinos depois de 2 semanas e nunca fica abaixo do perfil', () => {
+  const days = {};
+  const add = (d) => { days[d] = { date: d, atividades: [{ kcal: 200, minutos: 40 }] }; };
+  ['2026-12-01', '2026-12-03', '2026-12-05', '2026-12-08', '2026-12-10', '2026-12-12', '2026-12-15'].forEach(add);
+  const n = nivelEfetivo('sedentario', days, '2026-12-15');
+  assert.equal(n.nivel, 'moderado'); assert.ok(n.subiu);
+  assert.equal(nivelEfetivo('intenso', days, '2026-12-15').nivel, 'intenso');
+  assert.equal(nivelEfetivo('sedentario', { '2026-12-14': { atividades: [{}] } }, '2026-12-15').nivel, 'sedentario');
+  assert.equal(desafioComeco({}, '2026-12-15').fase, 1);
+});
