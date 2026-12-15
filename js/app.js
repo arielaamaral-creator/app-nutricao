@@ -994,54 +994,66 @@ function recipePickerResults(mealId) {
   return out || '<p class="muted">Nenhuma receita encontrada.</p>';
 }
 
+// Acervo único de receitas: as do app, as suas e as dos seus livros/cursos, tudo junto.
+const TIPOS = [['', 'Todas'], ['cafe', 'Café e lanches'], ['principal', 'Pratos'], ['salada', 'Saladas'], ['petisco', 'Salgados'], ['sobremesa', 'Doces'], ['bebida', 'Bebidas'], ['basico', 'Básicos']];
+
+function ownRecipeCard(r) {
+  const t = recipeTotals(r);
+  const n = r.rendimento || 1;
+  const open = ui.recipeOpen === r.id;
+  const own = !r.id.startsWith('b_');
+  return `<section class="card recipe">
+    <button class="guide-head" data-act="recipe-open" data-id="${r.id}"><span class="rname"><strong>${esc(r.nome)}</strong><small>${fmt(t.kcal / n)} kcal por porção · P ${fmt(t.p / n)} C ${fmt(t.c / n)} G ${fmt(t.f / n)}</small></span><span class="chev">${open ? '▾' : '▸'}</span></button>
+    ${open ? `<div class="recipe-body">
+      <p class="muted">Rende ${n} porç${n > 1 ? 'ões' : 'ão'}${r.tempo ? ` · ⏱ ${esc(r.tempo)}` : ''}</p>
+      <h4>Ingredientes (receita inteira)</h4>
+      <ul>${r.ingredientes.map((i) => { const f = FOODS.find((x) => x.id === i.foodId); return `<li>${esc(f?.nome || '?')}: ${f ? esc(portionLabel(f, i.g)) : i.g + ' g'}</li>`; }).join('')}</ul>
+      ${r.preparo ? `<h4>Modo de preparo</h4><p>${esc(r.preparo).replace(/\n/g, '<br>')}</p>` : ''}
+      ${own ? `<div class="row"><button data-act="recipe-edit" data-id="${r.id}">Editar</button><button class="danger" data-act="recipe-del" data-id="${r.id}">Apagar</button></div>` : `<button data-act="recipe-copy" data-id="${r.id}">Copiar para editar</button>`}
+    </div>` : ''}
+  </section>`;
+}
+
+function bookCard(r) {
+  const m = r.macros;
+  const open = ui.bookOpen === r.id;
+  return `<section class="card recipe">
+    <button class="guide-head" data-act="book-open" data-id="${r.id}"><span class="rname"><strong>${esc(r.nome)}</strong><small>${fmt(m.kcal)} kcal por porção · P ${fmt(m.p)} C ${fmt(m.c)} G ${fmt(m.f)}${r.estimado ? ' · estimado' : ''}</small></span><span class="chev">${open ? '▾' : '▸'}</span></button>
+    ${open ? `<div class="recipe-body">
+      ${r.rendimento || r.porcao ? `<p class="muted">${r.rendimento ? `Rende ${esc(r.rendimento.toLowerCase())}` : ''}${r.rendimento && r.porcao ? ' · ' : ''}${r.porcao ? `porção: ${esc(r.porcao.toLowerCase())}` : ''}</p>` : ''}
+      <h4>Ingredientes</h4>
+      <ul>${r.ingredientesTexto.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
+      ${r.estimado ? '<p class="hint">Parte dos macros desta receita foi estimada.</p>' : ''}
+      <h4>Modo de preparo</h4>
+      ${r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir o preparo</a> (no site de onde veio, com o seu login).</p>` : `<p>Em <strong>${esc(r.livro)}</strong>${r.pagina ? `, página ${r.pagina}` : ''}.</p>`}
+    </div>` : ''}
+  </section>`;
+}
+
 function bookResults() {
-  const list = searchBookRecipes(state.receitasLivros, ui.bkQ || '', { livro: ui.bkLivro || '', categoria: ui.bkCat || '' });
+  const q = ui.bkQ || '', cat = ui.bkCat || '';
+  const own = cat ? [] : allRecipes(state.receitas || []).filter((r) => !q || norm(r.nome).includes(norm(q)));
+  const books = searchBookRecipes(state.receitasLivros, q, { categoria: cat });
+  const total = own.length + books.length;
   const lim = ui.bkLimit || 30;
-  if (!list.length) return '<p class="muted">Nenhuma receita encontrada.</p>';
-  return list.slice(0, lim).map((r) => {
-    const m = r.macros;
-    const open = ui.bookOpen === r.id;
-    return `<section class="card recipe">
-      <button class="guide-head" data-act="book-open" data-id="${r.id}"><span>📚</span><span class="rname"><strong>${esc(r.nome)}</strong><small>${fmt(m.kcal)} kcal por porção · P ${fmt(m.p)} C ${fmt(m.c)} G ${fmt(m.f)}${r.estimado ? ' · estimado' : ''}</small></span><span class="chev">${open ? '▾' : '▸'}</span></button>
-      ${open ? `<div class="recipe-body">
-        <p class="muted">${esc(r.livro)}${r.pagina ? ` · página ${r.pagina}` : ''} · ${esc(BOOK_CATEGORIES[r.categoria] || '')}</p>
-        ${r.rendimento || r.porcao ? `<p class="muted">${r.rendimento ? `Rende ${esc(r.rendimento.toLowerCase())}` : ''}${r.rendimento && r.porcao ? ' · ' : ''}${r.porcao ? `porção: ${esc(r.porcao.toLowerCase())}` : ''}</p>` : ''}
-        <h4>Ingredientes</h4>
-        <ul>${r.ingredientesTexto.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
-        ${r.estimado ? '<p class="hint">O livro não traz os valores desta receita. Calorias e macros foram estimados pelos ingredientes.</p>' : ''}
-        <h4>Modo de preparo</h4>
-        ${r.link ? `<p>No site: <a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.livro)}</a> (entre com seu login).</p>` : `<p>No livro <strong>${esc(r.livro)}</strong>${r.pagina ? `, página ${r.pagina}` : ''}.</p>`}
-      </div>` : ''}
-    </section>`;
-  }).join('') + (list.length > lim ? `<button data-act="book-more">Mostrar mais (${list.length - lim} restantes)</button>` : `<p class="muted">${list.length} receita${list.length > 1 ? 's' : ''}</p>`);
+  if (!total) return '<p class="muted">Nenhuma receita encontrada.</p>';
+  const ownShown = own.slice(0, lim);
+  const bookShown = books.slice(0, Math.max(0, lim - ownShown.length));
+  return `<p class="muted">${total} receita${total > 1 ? 's' : ''}</p>` + ownShown.map(ownRecipeCard).join('') + bookShown.map(bookCard).join('')
+    + (total > lim ? `<button data-act="book-more">Mostrar mais (${total - lim} restantes)</button>` : '');
 }
 
 function renderBooks() {
   const list = state.receitasLivros || [];
   const importBtn = (label) => `<label class="button${list.length ? '' : ' primary'}">${label}<input type="file" accept="application/json,.json" data-act="book-import" hidden></label>`;
-  if (!list.length) {
-    return `<section class="card">
-      <h3>📚 Receitas dos seus livros</h3>
-      <p class="hint">Importe o arquivo de receitas dos seus e-books e cursos (receitas-livros.json). Elas ficam só nos seus dados, aparecem em "Usar uma receita" no Hoje e na busca do diário.</p>
-      ${importBtn('Importar arquivo de receitas')}
-    </section>`;
-  }
-  const livros = [...new Set(list.map((r) => r.livro))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  const cats = Object.entries(BOOK_CATEGORIES).filter(([k]) => list.some((r) => r.categoria === k));
   return `<section class="card">
-    <h3>📚 Receitas dos seus livros <small class="muted">${list.length}</small></h3>
-    <label>No cardápio automático
+    <h3>Acervo de receitas</h3>
+    ${list.length ? `<label>No cardápio automático
       <select data-act="bk-pordia">${[[0, 'Não incluir receitas'], [1, '1 refeição por dia com receita'], [2, '2 refeições por dia com receita'], [3, '3 refeições por dia com receita']].map(([v, t]) => `<option value="${v}" ${Number(state.prefs?.receitasPorDia ?? 1) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
     </label>
-    <p class="hint">O app escolhe receitas que cabem nas calorias da refeição e calcula as porções. No Hoje você pode trocar a receita ou voltar ao cardápio normal.</p>
-    <input type="search" placeholder="Buscar por nome ou ingrediente" data-act="bk-q" value="${esc(ui.bkQ || '')}">
-    <div class="row">
-      <select data-act="bk-livro"><option value="">Todos os livros</option>${livros.map((l) => `<option ${ui.bkLivro === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
-      <select data-act="bk-cat"><option value="">Todas as categorias</option>${cats.map(([k, v]) => `<option value="${k}" ${ui.bkCat === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
-    </div>
-  </section>
-  <div id="bk-results">${bookResults()}</div>
-  <section class="card"><div class="row">${importBtn('Atualizar arquivo')}<button class="danger" data-act="book-clear">Remover receitas dos livros</button></div></section>`;
+    <p class="hint">Em todas as refeições do Hoje aparecem sugestões do acervo que cabem no seu plano.</p>` : '<p class="hint">Importe o arquivo de receitas (receitas-livros.json) para juntar ao acervo as receitas dos seus e-books e cursos. Elas ficam só nos seus dados.</p>'}
+    <div class="row">${importBtn(list.length ? 'Atualizar arquivo de receitas' : 'Importar arquivo de receitas')}${list.length ? '<button class="danger" data-act="book-clear">Remover receitas importadas</button>' : ''}</div>
+  </section>`;
 }
 
 function importBooks(text) {
@@ -1054,38 +1066,20 @@ function importBooks(text) {
 }
 
 function renderRecipes() {
-  const recipes = allRecipes(state.receitas || []);
   const D = ui.recipeDraft;
+  const n = allRecipes(state.receitas || []).length + (state.receitasLivros || []).length;
   return `
     <a class="back" href="#hoje">‹ Voltar</a>
     <section class="card">
-      <h2>Receitas</h2>
-      <p class="hint">Cada receita vira uma opção nas refeições: no Hoje, toque em "Usar uma receita" e o app calcula as porções. Também aparecem na busca do diário e em Meu plano.</p>
-      <div class="row">
-        <button class="${ui.recipeTab === 'livros' ? '' : 'primary'}" data-act="recipe-tab" data-tab="app">Do app e minhas</button>
-        <button class="${ui.recipeTab === 'livros' ? 'primary' : ''}" data-act="recipe-tab" data-tab="livros">📚 Dos livros${(state.receitasLivros || []).length ? ` (${state.receitasLivros.length})` : ''}</button>
-      </div>
+      <h2>Receitas <small class="muted">${n}</small></h2>
+      <input type="search" placeholder="Buscar por nome ou ingrediente" data-act="bk-q" value="${esc(ui.bkQ || '')}">
+      <div class="chips-field tipo-chips">${TIPOS.map(([k, l]) => `<button class="chip ${(ui.bkCat || '') === k ? 'on' : ''}" data-act="bk-tipo" data-v="${k}">${l}</button>`).join('')}</div>
+      ${D ? '' : '<button class="primary" data-act="recipe-new">+ Nova receita</button>'}
     </section>
-    ${ui.recipeTab === 'livros' ? renderBooks() : `
-    ${D ? '' : '<section class="card"><button class="primary" data-act="recipe-new">+ Nova receita</button></section>'}
     ${D ? renderRecipeForm(D) : ''}
-    ${recipes.map((r) => {
-      const t = recipeTotals(r);
-      const n = r.rendimento || 1;
-      const open = ui.recipeOpen === r.id;
-      const own = !r.id.startsWith('b_');
-      return `<section class="card recipe">
-        <button class="guide-head" data-act="recipe-open" data-id="${r.id}"><span>📖</span><span class="rname"><strong>${esc(r.nome)}</strong><small>${fmt(t.kcal / n)} kcal por porção · rende ${n} · P ${fmt(t.p / n)} C ${fmt(t.c / n)} G ${fmt(t.f / n)}</small></span><span class="chev">${open ? '▾' : '▸'}</span></button>
-        ${open ? `<div class="recipe-body">
-          ${r.tempo ? `<p class="muted">⏱ ${esc(r.tempo)}</p>` : ''}
-          <h4>Ingredientes (receita inteira)</h4>
-          <ul>${r.ingredientes.map((i) => { const f = FOODS.find((x) => x.id === i.foodId); return `<li>${esc(f?.nome || '?')}: ${f ? esc(portionLabel(f, i.g)) : i.g + ' g'}</li>`; }).join('')}</ul>
-          ${r.preparo ? `<h4>Modo de preparo</h4><p>${esc(r.preparo).replace(/\n/g, '<br>')}</p>` : ''}
-          ${own ? `<div class="row"><button data-act="recipe-edit" data-id="${r.id}">Editar</button><button class="danger" data-act="recipe-del" data-id="${r.id}">Apagar</button></div>` : `<button data-act="recipe-copy" data-id="${r.id}">Copiar para editar</button>`}
-        </div>` : ''}
-      </section>`;
-    }).join('')}
-    ${foodDatalist(true)}`}`;
+    <div id="bk-results">${bookResults()}</div>
+    ${renderBooks()}
+    ${foodDatalist(true)}`;
 }
 
 function renderRecipeForm(D) {
@@ -1501,6 +1495,8 @@ function route() { return (location.hash.slice(1) || 'hoje').split('/')[0]; }
 function render() {
   const r = ROUTES[route()] ? route() : 'hoje';
   $('#view').innerHTML = ROUTES[r]();
+  const sp = $('#splash');
+  if (sp && !sp.dataset.out) { sp.dataset.out = '1'; setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); }, 700); }
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (NAV_OF[r] || r)));
   const name = state.profile.nome && !isDemo() ? `Olá, ${esc(state.profile.nome)}` : 'Nutri';
   $('#hello').innerHTML = name;
@@ -1602,7 +1598,7 @@ document.addEventListener('click', (e) => {
     }
     case 'add-unsel': ui.add.sel = null; ui.add.notFound = ''; ui.add.g = null; return render();
     case 'add-qty': ui.add.g = Number(el.dataset.g); return render();
-    case 'recipe-tab': ui.recipeTab = el.dataset.tab; return render();
+    case 'bk-tipo': ui.bkCat = el.dataset.v; ui.bkLimit = 30; return render();
     case 'book-open': ui.bookOpen = ui.bookOpen === el.dataset.id ? null : el.dataset.id; $('#bk-results').innerHTML = bookResults(); return;
     case 'book-more': ui.bkLimit = (ui.bkLimit || 30) + 30; $('#bk-results').innerHTML = bookResults(); return;
     case 'book-clear':

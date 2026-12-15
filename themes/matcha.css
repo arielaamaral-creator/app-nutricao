@@ -651,3 +651,14 @@ button.help { width: 1.35rem; height: 1.35rem; min-height: 0; padding: 0; border
 .ht-wrap { flex-direction: column; align-items: stretch; }
 .ht-3d .b3-stage canvas { height: min(52svh, 22rem); }
 .ht-3d .b3-views { margin: 0 10px 10px; }
+.tipo-chips { margin: .7rem 0; }
+.tipo-chips .chip { background: var(--card); cursor: pointer; min-height: 0; box-shadow: none; font: inherit; font-size: .85rem; }
+.tipo-chips .chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+/* Logo e tela de abertura */
+img.logo { width: 36px; height: 36px; border-radius: 50%; display: block; }
+#splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #420a33; transition: opacity .4s ease; }
+#splash img { width: min(56vw, 260px); height: auto; border-radius: 50%; animation: splash-in .6s ease-out both; }
+#splash.out { opacity: 0; pointer-events: none; }
+@keyframes splash-in { from { transform: scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #splash img { animation: none; } }
