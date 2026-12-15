@@ -107,6 +107,7 @@ export function parseBookFile(text) {
       estimado: !!r.estimado,
       rendimento: String(r.rendimento || ''),
       porcao: String(r.porcao || ''),
+      ...(/^https:\/\//.test(r.link || '') ? { link: String(r.link) } : {}),
     }));
   if (!receitas.length) return { erro: 'Nenhuma receita com calorias e macros nesse arquivo.' };
   return { receitas };

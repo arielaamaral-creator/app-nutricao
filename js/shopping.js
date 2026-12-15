@@ -43,7 +43,7 @@ export function shoppingList(items) {
     else if (grams >= 1000) qtd = `${(Math.ceil(grams / 100) / 10).toLocaleString('pt-BR')} kg`;
     else qtd = `${Math.ceil(grams / 10) * 10} g`;
     if (food.unidade.nome.includes('(ml)')) qtd = qtd.replace(' kg', ' L').replace(/ g$/, ' ml');
-    const nome = food.livro ? `${food.nome} (ingredientes no livro ${food.livro}${food.pagina ? `, p. ${food.pagina}` : ''})` : raw?.nome || food.nome;
+    const nome = food.livro ? `${food.nome} (ingredientes em ${food.livro}${food.pagina ? `, p. ${food.pagina}` : ''})` : raw?.nome || food.nome;
     return { id, nome, grupo: food.grupo, qtd };
   }).filter(Boolean).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }

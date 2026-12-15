@@ -883,7 +883,7 @@ function bookResults() {
         <ul>${r.ingredientesTexto.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
         ${r.estimado ? '<p class="hint">O livro não traz os valores desta receita. Calorias e macros foram estimados pelos ingredientes.</p>' : ''}
         <h4>Modo de preparo</h4>
-        <p>No livro <strong>${esc(r.livro)}</strong>${r.pagina ? `, página ${r.pagina}` : ''}.</p>
+        ${r.link ? `<p>No site: <a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.livro)}</a> (entre com seu login).</p>` : `<p>No livro <strong>${esc(r.livro)}</strong>${r.pagina ? `, página ${r.pagina}` : ''}.</p>`}
       </div>` : ''}
     </section>`;
   }).join('') + (list.length > lim ? `<button data-act="book-more">Mostrar mais (${list.length - lim} restantes)</button>` : `<p class="muted">${list.length} receita${list.length > 1 ? 's' : ''}</p>`);
@@ -895,7 +895,7 @@ function renderBooks() {
   if (!list.length) {
     return `<section class="card">
       <h3>📚 Receitas dos seus livros</h3>
-      <p class="hint">Importe o arquivo de receitas dos seus e-books (receitas-livros.json). Elas ficam só nos seus dados, aparecem em "Usar uma receita" no Hoje e na busca do diário.</p>
+      <p class="hint">Importe o arquivo de receitas dos seus e-books e cursos (receitas-livros.json). Elas ficam só nos seus dados, aparecem em "Usar uma receita" no Hoje e na busca do diário.</p>
       ${importBtn('Importar arquivo de receitas')}
     </section>`;
   }
