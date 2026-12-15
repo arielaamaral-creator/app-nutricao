@@ -379,6 +379,9 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
   const supl = {};
   const ids = new Set(MEALS_ON.map((m) => m.id));
   for (const [ref, l] of Object.entries(prefs.suplementos || {})) { const k = ids.has(ref) ? ref : (ids.has('almoco') ? 'almoco' : MEALS_ON[0]?.id); if (k) (supl[k] ||= []).push(...l); }
+  // Combinados com o nutri ("um chocolatinho no almoço"): entram na refeição e saem da meta dela.
+  const adic = {};
+  for (const [ref, l] of Object.entries(adicoesDoDia(day, prefs))) if (ids.has(ref)) (adic[ref] ||= []).push(...l);
   const suplWhey = Object.values(supl).some((l) => l.some((x) => x.foodId === 'whey'));
   const lancheDoce = (MEALS_ON.find((m) => m.id === 'lancheTarde') || MEALS_ON.find((m) => m.id === 'lancheManha'))?.id;
   const used = new Set();
@@ -413,11 +416,12 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     // Fase do ciclo pedindo doce: um docinho de verdade no lanche da tarde, já descontado da meta.
     const doce = !recipe && prefs.conforto && meal.id === lancheDoce && chocDoce(excluded)
       ? { slot: 'doce', tipo: 'fixo', food: chocDoce(excluded), g: 20, ...macrosOf(chocDoce(excluded), 20) } : null;
-    const extras = [...(doce ? [doce] : []), ...(supl[meal.id] || []).filter((x) => FOOD_BY_ID[x.foodId]).map((x) => ({ slot: 'supl_' + x.foodId, tipo: 'fixo', suplemento: true, food: FOOD_BY_ID[x.foodId], g: x.g, ...macrosOf(FOOD_BY_ID[x.foodId], x.g) }))];
+    const extras = [...(doce ? [doce] : []), ...(supl[meal.id] || []).filter((x) => FOOD_BY_ID[x.foodId]).map((x) => ({ slot: 'supl_' + x.foodId, tipo: 'fixo', suplemento: true, food: FOOD_BY_ID[x.foodId], g: x.g, ...macrosOf(FOOD_BY_ID[x.foodId], x.g) })),
+      ...(adic[meal.id] || []).filter((x) => FOOD_BY_ID[x.foodId] && x.g > 0).map((x) => ({ slot: 'add_' + x.foodId, tipo: 'fixo', adicao: true, food: FOOD_BY_ID[x.foodId], g: x.g, ...macrosOf(FOOD_BY_ID[x.foodId], x.g) }))];
     const ext = sumMacros(extras);
     const tgt = extras.length ? { p: Math.max(0, target.p - ext.p), c: Math.max(0, target.c - ext.c), f: Math.max(0, target.f - ext.f) } : target;
-    const built = recipe ? buildRecipeMeal(recipe, supl[meal.id] ? tgt : target) : buildMeal(meal, tgt, foodsBySlot);
-    const addIt = recipe ? extras.filter((x) => x.suplemento) : extras;
+    const built = recipe ? buildRecipeMeal(recipe, extras.some((x) => x.suplemento || x.adicao) ? tgt : target) : buildMeal(meal, tgt, foodsBySlot);
+    const addIt = recipe ? extras.filter((x) => x.suplemento || x.adicao) : extras;
     if (addIt.length) { built.items.push(...addIt); built.total = sumMacros([built.total, ...addIt]); }
     if (doce && !recipe) built.conforto = true;
     if (main) carry = { p: 0, c: 0, f: 0 };
@@ -428,6 +432,13 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
 
   const plannedPending = sumMacros(result.filter((r) => r.status === 'pendente').map((r) => r.plan.total));
   return { meals: result, consumed, remaining, projected: sumMacros([consumed, plannedPending]) };
+}
+
+/** Alimentos combinados para entrar nas refeições: fixos (prefs.adicoes) + só daquele dia (day.adicoes). */
+export function adicoesDoDia(day, prefs = {}) {
+  const out = {};
+  for (const src of [prefs?.adicoes, day?.adicoes]) for (const [k, l] of Object.entries(src || {})) (out[k] ||= []).push(...(l || []));
+  return out;
 }
 
 /** Estimativa de macros de uma refeição feita fora, a partir das calorias. */

@@ -52,7 +52,7 @@ export function menuText(state, date) {
   const day = { ...emptyDay(date), ...(state.days?.[date] || {}) };
   const ev = currentEvaluation(state);
   if (usingOwnPlan(state)) {
-    const plan = planDayCustom(state.plan, day);
+    const plan = planDayCustom(state.plan, day, state.prefs);
     return 'Ela segue o próprio plano (Meu plano):\n' + plan.meals.map((r) => `${r.meal.nome}${r.meal.hora ? ` (${r.meal.hora})` : ''}: ${r.status !== 'pendente' ? r.status : `${r.option?.nome || 'opção'}: ${r.items.map((it) => `${it.food?.nome || it.nome} ${Math.round(it.g || 0)} g`).join('; ')} (~${Math.round(r.total.kcal)} kcal)`}`).join('\n');
   }
   const t = targetsFor(state, ev, day);

@@ -1,6 +1,6 @@
 // Plano próprio: refeições com várias opções, montado pela usuária (ou copiado do plano da nutricionista).
 import { FOOD_BY_ID } from './foods.js';
-import { macrosOf, sumMacros, dayNumber, planDay, autoRecipe, buildRecipeMeal, portionLabel } from './menu.js';
+import { macrosOf, sumMacros, dayNumber, adicoesDoDia, planDay, autoRecipe, buildRecipeMeal, portionLabel } from './menu.js';
 
 export function emptyPlan() {
   return { ativo: false, refeicoes: [] };
@@ -48,17 +48,19 @@ export function recipeOption(day, mealId) {
  * day.planChoice: { [mealId]: optionId }
  * day.meals: { [mealId]: { status: 'feita'|'pulada'|'fora', eaten } }
  */
-export function planDayCustom(plan, day) {
+export function planDayCustom(plan, day, prefs = {}) {
+  const adic = adicoesDoDia(day, prefs);
   let consumed = { kcal: 0, p: 0, c: 0, f: 0 };
   let pending = { kcal: 0, p: 0, c: 0, f: 0 };
   const dn = dayNumber(day.date);
   const meals = plan.refeicoes.map((meal) => {
     const option = recipeOption(day, meal.id) || chosenOption(meal, day, dn);
-    const total = optionTotal(option);
+    const add = (adic[meal.id] || []).filter((x) => x.g > 0).map(itemMacros).filter(Boolean).map((x) => ({ ...x, adicao: true }));
+    const total = sumMacros([optionTotal(option), ...add]);
     const st = day.meals?.[meal.id];
     if (st?.status === 'feita' || st?.status === 'fora') consumed = sumMacros([consumed, st.eaten]);
     else if (st?.status !== 'pulada') pending = sumMacros([pending, total]);
-    return { meal, option, total, status: st?.status || 'pendente', eaten: st?.eaten, items: (option?.itens || []).map(itemMacros).filter(Boolean) };
+    return { meal, option, total, status: st?.status || 'pendente', eaten: st?.eaten, items: [...(option?.itens || []).map(itemMacros).filter(Boolean), ...add] };
   });
   for (const x of day.extras || []) consumed = sumMacros([consumed, x]);
   return { meals, consumed, projected: sumMacros([consumed, pending]) };
@@ -84,7 +86,7 @@ export function generatePlan(targets, { excluded = [], prefs = {}, date, opcoes 
   const byMeal = new Map();
   const plans = [];
   for (let i = 0; i < n + 3 && plans.length < n + 3; i++) {
-    plans.push(planDay(targets, { date: addDays(date, i), meals: {}, extras: [] }, excluded, { ...prefs, receitasPorDia: 0 }));
+    plans.push(planDay(targets, { date: addDays(date, i), meals: {}, extras: [] }, excluded, { ...prefs, receitasPorDia: 0, adicoes: null, suplementos: null }));
   }
   for (const p of plans) {
     for (const r of p.meals) {

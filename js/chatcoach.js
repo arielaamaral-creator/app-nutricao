@@ -83,6 +83,21 @@ export const TOOLS = [
     },
   },
   {
+    name: 'adicionar_na_refeicao',
+    description: 'Propõe colocar um alimento numa refeição (ex.: um quadradinho de chocolate ao leite no almoço). quando "hoje" vale só para hoje; "sempre" entra todo dia. As calorias dele saem do resto da refeição, então o dia continua na meta. gramas 0 tira o alimento que tinha sido colocado. Use o id da lista de alimentos.',
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {
+        refeicao: { type: 'string', enum: mealIds },
+        alimento: { type: 'string' },
+        gramas: { type: 'number' },
+        quando: { type: 'string', enum: ['hoje', 'sempre'] },
+      },
+      required: ['refeicao', 'alimento', 'gramas', 'quando'], additionalProperties: false,
+    },
+  },
+  {
     name: 'anotar',
     description: 'Guarda uma observação curta sobre a pessoa para as próximas conversas (rotina, preferências, alergias, o que funcionou). Salva na hora, sem precisar aplicar.',
     strict: true,
@@ -134,7 +149,28 @@ export function toProposal(name, input, state) {
     const t = [objetivo && `Objetivo: ${nomes[objetivo]}`, g && `Proteína: ${g.toLocaleString('pt-BR')} g por kg`].filter(Boolean).join(' · ');
     return { tipo: name, objetivo, proteinaGkg: g, texto: t };
   }
+  if (name === 'adicionar_na_refeicao') {
+    const meal = MEALS.find((m) => m.id === input.refeicao);
+    const f = FOOD_BY_ID[input.alimento];
+    if (!meal) return { erro: `Refeição "${input.refeicao}" não existe.` };
+    if (!f) return { erro: `Alimento "${input.alimento}" não existe na lista. Procure o id em ver_situacao.` };
+    const g = Math.round(Number(input.gramas) || 0);
+    if (g < 0 || g > 1000) return { erro: 'Quantidade fora do normal (0 a 1000 g).' };
+    const sempre = input.quando === 'sempre';
+    const data = hojeSP();
+    const texto = g ? `${meal.nome}: + ${f.nome} (${g} g)${sempre ? ' todo dia' : ' hoje'}, descontado do resto da refeição` : `${meal.nome}: tirar ${f.nome}`;
+    return { tipo: name, refeicao: meal.id, alimento: f.id, g, sempre, data, texto };
+  }
   return { erro: 'Ferramenta desconhecida.' };
+}
+
+const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+/** Coloca, troca a quantidade ou tira (g = 0) um alimento combinado numa refeição. */
+export function setAdicao(lista, foodId, g) {
+  const l = (lista || []).filter((x) => x.foodId !== foodId);
+  if (g > 0) l.push({ foodId, g });
+  return l;
 }
 
 /** Aplica uma proposta aceita no estado do app. */
@@ -153,6 +189,21 @@ export function applyProposal(state, p) {
     if (p.alimento) fixos[p.chave] = p.alimento; else delete fixos[p.chave];
     state.prefs.fixos = fixos;
   }
+  if (p.tipo === 'adicionar_na_refeicao') {
+    if (p.sempre || !p.g) {
+      const a = { ...(state.prefs.adicoes || {}) };
+      a[p.refeicao] = setAdicao(a[p.refeicao], p.alimento, p.sempre ? p.g : 0);
+      if (!a[p.refeicao].length) delete a[p.refeicao];
+      state.prefs.adicoes = a;
+    }
+    if (!p.sempre || !p.g) {
+      state.days ||= {};
+      const d = (state.days[p.data] ||= { date: p.data, tipo: 'normal', meals: {}, overrides: {}, extras: [], planChoice: {} });
+      d.adicoes = { ...(d.adicoes || {}) };
+      d.adicoes[p.refeicao] = setAdicao(d.adicoes[p.refeicao], p.alimento, p.sempre ? 0 : p.g);
+      if (!d.adicoes[p.refeicao].length) delete d.adicoes[p.refeicao];
+    }
+  }
   if (p.tipo === 'ajustar_metas') {
     if (p.objetivo) state.profile.objetivo = p.objetivo;
     if (p.proteinaGkg) state.prefs.proteinaGkg = p.proteinaGkg;
@@ -168,6 +219,8 @@ export function buildContext({ state, ev, targets, recentDays, today, semana }) 
   lines.push(`Perfil: ${p.nome || 'sem nome'}, sexo ${p.sexo || '?'}, nascimento ${p.nascimento || '?'}, altura ${p.altura || '?'} cm, atividade ${p.atividade || '?'}, objetivo ${p.objetivo || 'manter'}.`);
   if (ev) lines.push(`Avaliação: peso ${ev.peso} kg${ev.percGordura ? `, gordura ${ev.percGordura.toFixed(1)}%` : ''}${ev.massaMagra ? `, massa magra ${ev.massaMagra.toFixed(1)} kg` : ''}, TMB ${Math.round(ev.tmb)} kcal, gasto total ${Math.round(ev.get)} kcal.`);
   else lines.push('Ainda sem avaliação física no app.');
+  const ad = Object.entries(prefs.adicoes || {}).flatMap(([m, l]) => l.map((x) => `${mealName(m)}: ${foodName(x.foodId)} ${x.g} g`));
+  if (ad.length) lines.push(`Combinado para entrar todo dia: ${ad.join('; ')}.`);
   if (targets) lines.push(`Metas do dia: ${Math.round(targets.kcal)} kcal, proteína ${Math.round(targets.p)} g, carboidrato ${Math.round(targets.c)} g, gordura ${Math.round(targets.f)} g.`);
   if (prefs.proteinaGkg) lines.push(`Proteína combinada: ${prefs.proteinaGkg} g/kg.`);
   const qt = questionarioTexto(state.questionario);

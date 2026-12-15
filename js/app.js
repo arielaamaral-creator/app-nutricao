@@ -79,7 +79,7 @@ function weightPoints() {
 function getDay(date) {
   if (!state.days[date]) state.days[date] = { date, tipo: 'normal', meals: {}, overrides: {}, extras: [], planChoice: {} };
   const d = state.days[date];
-  d.extras ||= []; d.planChoice ||= {}; d.overrides ||= {}; d.meals ||= {};
+  d.date ||= date; d.extras ||= []; d.planChoice ||= {}; d.overrides ||= {}; d.meals ||= {};
   return d;
 }
 
@@ -94,7 +94,7 @@ function currentWeight() {
 // Cardápio do dia (meu plano ou automático), usado no Início e no Plano.
 function dayPlan(day) {
   const own = usingOwnPlan();
-  if (own) return { own, plan: planDayCustom(state.plan, day), targets: planAverage(state.plan) };
+  if (own) return { own, plan: planDayCustom(state.plan, day, state.prefs), targets: planAverage(state.plan) };
   const ev = currentEvaluation();
   if (!ev) return { own, plan: null, targets: null };
   const targets = withBonus(targetsFor(ev, day.tipo), day);
@@ -594,10 +594,11 @@ function renderPlanMeal(r) { return mealCard(mealView(r)); }
 
 function renderItem(meal, it) {
   const key = `${meal.id}.${it.slot}`;
-  const subs = it.suplemento ? [] : substitutes(it, state.excluded, meal);
+  const subs = it.suplemento || it.adicao ? [] : substitutes(it, state.excluded, meal);
   const open = ui.openSubs === key;
   return `<li>
-    <div class="ms-item"><span><b>${it.suplemento ? '💊 ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))}</small></span>
+    <div class="ms-item"><span><b>${it.suplemento ? '💊 ' : it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))}${it.adicao ? ' · combinado com o nutri' : ''}</small></span>
+    ${it.adicao ? `<button class="link" data-act="adicao-del" data-meal="${meal.id}" data-food="${it.food.id}">Tirar</button>` : ''}
     ${subs.length ? `<button class="link" data-act="subs" data-key="${key}">${open ? 'Fechar' : 'Trocar'}</button>` : ''}</div>
     ${open ? `<div class="subs">${subs.map((s) => `<button data-act="pick" data-key="${key}" data-food="${s.food.id}">${esc(s.food.nome)} <small>${esc(portionLabel(s.food, s.g))}</small></button>`).join('')}</div>` : ''}
   </li>`;
@@ -606,7 +607,7 @@ function renderItem(meal, it) {
 // Linha do dia para uma refeição (recalcula como o Hoje).
 function mealRowById(id) {
   const day = getDay(viewDate);
-  if (usingOwnPlan()) return planDayCustom(state.plan, day).meals.find((m) => m.meal.id === id);
+  if (usingOwnPlan()) return planDayCustom(state.plan, day, state.prefs).meals.find((m) => m.meal.id === id);
   const ev = currentEvaluation();
   if (!ev) return null;
   return planDay(withBonus(targetsFor(ev, day.tipo), day), day, state.excluded, prefsDoDia(day)).meals.find((m) => m.meal.id === id);
@@ -2915,7 +2916,7 @@ document.addEventListener('click', (e) => {
     case 'plan-choose': day.planChoice[el.dataset.meal] = el.dataset.opt; if (day.receitas) delete day.receitas[el.dataset.meal]; return persist();
     case 'plan-recipe': day.receitas = { ...(day.receitas || {}), [el.dataset.meal]: `${el.dataset.food}|${el.dataset.g}` }; return persist();
     case 'plan-done': {
-      const r = planDayCustom(state.plan, day).meals.find((m) => m.meal.id === el.dataset.meal);
+      const r = planDayCustom(state.plan, day, state.prefs).meals.find((m) => m.meal.id === el.dataset.meal);
       day.meals[el.dataset.meal] = { status: 'feita', eaten: r.total, opcao: r.option?.id, nome: r.option?.id === 'receita' ? r.option.nome : undefined };
       return persist();
     }
@@ -2997,6 +2998,10 @@ document.addEventListener('click', (e) => {
     case 'nivel-ok': state.nivelVisto = nivelAtual().nivel; return persist();
     case 'sint-caneta': { const d = getDay(todayStr()); const set = new Set(d.sintomasCaneta || []); set.has(el.dataset.v) ? set.delete(el.dataset.v) : set.add(el.dataset.v); d.sintomasCaneta = [...set]; return persist(); }
     case 'caneta-todas': ui.canetaTodas = !ui.canetaTodas; return render();
+    case 'adicao-del': {
+      applyProposal(state, { tipo: 'adicionar_na_refeicao', refeicao: el.dataset.meal, alimento: el.dataset.food, g: 0, sempre: false, data: viewDate });
+      toast('Tirado da refeição'); return persist();
+    }
     case 'supl-sug': { const k = el.dataset.v, S = SUPLEMENTOS[k]; state.suplementos ||= []; state.suplementos.push({ tipo: k, foodId: S.foodId, g: S.g, refeicao: S.ref, ativo: true }); toast('Adicionado ao plano'); return persist(); }
     case 'supl-del': state.suplementos.splice(Number(el.dataset.i), 1); return persist();
     case 'supl-ok': { const d = getDay(todayStr()); d.suplOk = { ...(d.suplOk || {}), [el.dataset.v]: !d.suplOk?.[el.dataset.v] }; return persist(); }
