@@ -18,6 +18,7 @@ import { ALERGIAS, RESTRICOES, PERGUNTAS, emptyQuestionario, applyQuestionario }
 import { compareRegions, compositionDelta } from './bodymap.js';
 import { buildContext, summarizeDay, applyProposal, bridgePrompt, parseBridge } from './chatcoach.js';
 import { sendChat, errorText } from './chatapi.js';
+import { DIAS, describe as descLembrete, checkinDue, syncReminders, askPermission, permissionState, tick as tickLembrete } from './lembretes.js';
 import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
 import { ACTIVITY_TYPES, INTENSITY, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK } from './activity.js';
 
@@ -98,7 +99,11 @@ function renderToday() {
     </div>`;
   };
 
-  const head = `
+  const L = state.lembretes?.checkin;
+  const lembrete = !isToday || isDemo() ? '' : checkinDue(L, state.checkins)
+    ? `<section class="card callout"><strong>Hoje é dia de check-in 📏</strong><p class="hint">Leva 1 minuto: peso, energia, fome e sono. Ajuda o nutri de bolso a ajustar a semana.</p><a class="button primary" href="#evolucao">Fazer check-in</a></section>`
+    : (!L && !state.lembretes?.adiado && state.assessments.length ? lembreteCard(true) : '');
+  const head = lembrete + `
     <div class="daynav">
       <button class="icon" data-act="day-prev" aria-label="Dia anterior">‹</button>
       <div><strong>${isToday ? 'Hoje' : new Date(viewDate + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' })}</strong><small>${dateBR(viewDate)}</small></div>
@@ -785,6 +790,37 @@ async function bodyMapPdf() {
   setTimeout(() => window.print(), 50);
 }
 
+function lembreteCard(compact = false) {
+  const L = state.lembretes?.checkin || {};
+  const perm = permissionState();
+  const set = L.dia !== undefined && L.dia !== '';
+  if (compact) {
+    return `<section class="card callout"><strong>Quando você quer fazer o check-in?</strong>
+      <p class="hint">Escolha o dia e a hora da semana, e o app te lembra. Leva 1 minuto: peso, energia, fome e sono.</p>
+      <div class="row"><a class="button primary" href="#evolucao">Escolher dia e hora</a><button data-act="lembrete-depois">Agora não</button></div></section>`;
+  }
+  return `<section class="card">
+    <h3>⏰ Dia do check-in</h3>
+    <form data-form="lembrete" class="grid2">
+      <label>Dia da semana <select name="dia" required>
+        <option value="" ${!set ? 'selected' : ''} disabled>Escolha</option>
+        ${DIAS.map((d, i) => `<option value="${i}" ${set && Number(L.dia) === i ? 'selected' : ''}>${d}</option>`).join('')}
+      </select></label>
+      <label>Hora <input name="hora" type="time" value="${esc(L.hora || '08:00')}" required></label>
+      <label class="switch-row span2"><span>Me mandar lembrete</span><input type="checkbox" class="switch" name="ativo" ${L.ativo !== false ? 'checked' : ''}></label>
+      <button class="primary span2">${set ? 'Salvar' : 'Combinar'}</button>
+    </form>
+    ${set ? `<p class="hint">Combinado: <strong>${descLembrete(L)}</strong>${L.ativo === false ? ' (sem lembrete)' : ''}.</p>` : ''}
+    ${set && L.ativo !== false ? ({
+      denied: '<p class="hint">As notificações estão bloqueadas para o app. Libere nas configurações do celular (Notificações) para receber o lembrete.</p>',
+      'sem-suporte': '<p class="hint">Este navegador não mostra notificações. O lembrete aparece aqui dentro do app, na tela Hoje.</p>',
+      default: '<p class="hint">Falta permitir as notificações. <button class="link" data-act="lembrete-perm">Permitir agora</button></p>',
+      granted: '<p class="hint">No navegador o aviso chega quando o Chrome acorda o app (pode atrasar um pouco). No app Android ele chega na hora certa. Também aparece um aviso na tela Hoje.</p>',
+      app: '<p class="hint">Lembrete agendado no celular. 👍</p>',
+    }[perm] || '') : ''}
+  </section>`;
+}
+
 function renderProgress() {
   const p = state.profile;
   const assess = sortedAssessments().map((a) => ({ a, r: evaluate(p, a) }));
@@ -799,6 +835,7 @@ function renderProgress() {
   const scale = (name, label, sel = 3) => `<label>${label}<select name="${name}">${[1, 2, 3, 4, 5].map((n) => `<option ${n === sel ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
 
   return `
+    ${lembreteCard()}
     <section class="card">
       <h2>Check-in semanal</h2>
       ${renderWeek(wk)}
@@ -2110,6 +2147,8 @@ document.addEventListener('click', (e) => {
     case 'howto-close': return $('#howto-dlg')?.close();
     case 'watch-help': ui.watchHelp = !ui.watchHelp; return render();
     case 'act-open': ui.actOpen = !ui.actOpen; return render();
+    case 'lembrete-depois': state.lembretes = { ...(state.lembretes || {}), adiado: true }; return persist();
+    case 'lembrete-perm': return askPermission().then(() => { syncReminders(state.lembretes?.checkin, state.checkins); render(); });
     case 'photo-profile-del': delete state.profile.foto; return persist();
     case 'photo-view': { const a = findActivity(el.dataset.src); if (a?.foto) showPhoto(a); return; }
     case 'photo-close': document.getElementById('photo-view')?.remove(); return;
@@ -2450,6 +2489,16 @@ document.addEventListener('submit', (e) => {
     toast('Respostas salvas. O cardápio já foi ajustado.');
     return;
   }
+  if (kind === 'lembrete') {
+    const fd = new FormData(form);
+    state.lembretes = { ...(state.lembretes || {}), checkin: { dia: Number(fd.get('dia')), hora: fd.get('hora') || '08:00', ativo: fd.get('ativo') === 'on' } };
+    persist();
+    const c = state.lembretes.checkin;
+    if (c.ativo) askPermission().finally(() => { syncReminders(c, state.checkins); render(); });
+    else syncReminders(c, state.checkins);
+    toast(`Check-in combinado: ${descLembrete(c)}`);
+    return;
+  }
   if (kind === 'profile') {
     const fd = new FormData(form);
     state.profile = { ...(state.profile.foto ? { foto: state.profile.foto } : {}), nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: fd.get('nascimento'), altura: num(fd.get('altura')), atividade: fd.get('atividade'), objetivo: fd.get('objetivo') };
@@ -2472,6 +2521,7 @@ document.addEventListener('submit', (e) => {
     const fd = new FormData(form);
     state.checkins.push({ id: uid(), data: fd.get('data'), peso: num(fd.get('peso')), adesao: +fd.get('adesao'), energia: +fd.get('energia'), fome: +fd.get('fome'), sono: +fd.get('sono'), obs: fd.get('obs').trim(), semana: currentWeek(fd.get('data')) });
     persist();
+    syncReminders(state.lembretes?.checkin, state.checkins);
     toast('Check-in salvo');
   } else if (kind === 'extra-food') {
     const fd = new FormData(form);
@@ -2630,3 +2680,9 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
 }
 
+
+// Lembrete do check-in: confere ao abrir, ao voltar para o app e a cada 5 minutos.
+const lembreteTick = () => { if (!isDemo()) tickLembrete(state.lembretes?.checkin, state.checkins); };
+setTimeout(() => { if (!isDemo() && state.lembretes?.checkin) syncReminders(state.lembretes.checkin, state.checkins); lembreteTick(); }, 2000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lembreteTick(); });
+setInterval(lembreteTick, 5 * 60e3);

@@ -1,7 +1,7 @@
 // Guarda os arquivos do app para abrir sem internet. Mude a versão a cada atualização.
-const CACHE = 'nutri-v32';
+const CACHE = 'nutri-v33';
 const ASSETS = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'logo.png', 'favicon.png',
-  'js/app.js', 'js/calc.js', 'js/menu.js', 'js/foods.js', 'js/store.js', 'js/chart.js', 'js/plan.js', 'js/extras.js', 'js/shopping.js', 'js/progress.js', 'js/demo.js', 'js/coach.js', 'js/recipes.js', 'js/lookup.js', 'js/activity.js', 'js/chatcoach.js', 'js/chatapi.js', 'js/ops.js', 'js/snapshot.js', 'js/sync.js', 'js/bodymap.js', 'js/body3d.js', 'js/howto.js', 'js/planimport.js', 'js/questionario.js', 'js/health.js', 'themes/amora.css', 'themes/matcha.css', 'themes/mare.css', 'themes/pitaya.css', 'vendor/zxing/zxing.min.js', 'vendor/anthropic/anthropic.js'];
+  'js/app.js', 'js/calc.js', 'js/menu.js', 'js/foods.js', 'js/store.js', 'js/chart.js', 'js/plan.js', 'js/extras.js', 'js/shopping.js', 'js/progress.js', 'js/demo.js', 'js/coach.js', 'js/recipes.js', 'js/lookup.js', 'js/activity.js', 'js/chatcoach.js', 'js/chatapi.js', 'js/ops.js', 'js/snapshot.js', 'js/sync.js', 'js/bodymap.js', 'js/body3d.js', 'js/howto.js', 'js/planimport.js', 'js/questionario.js', 'js/health.js', 'js/lembretes.js', 'themes/amora.css', 'themes/matcha.css', 'themes/mare.css', 'themes/pitaya.css', 'vendor/zxing/zxing.min.js', 'vendor/anthropic/anthropic.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -26,4 +26,36 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('index.html')))
   );
+});
+
+// Lembrete do check-in: o Chrome acorda o app de vez em quando (app instalado) e avisamos se for a hora.
+self.addEventListener('periodicsync', (e) => {
+  if (e.tag !== 'nutri-lembrete') return;
+  e.waitUntil((async () => {
+    const r = await (await caches.open('nutri-lembretes')).match('lembretes.json');
+    if (!r) return;
+    const { cfg, feitos = [] } = await r.json();
+    if (!cfg) return;
+    const now = new Date();
+    const [h, m] = String(cfg.hora || '08:00').split(':').map(Number);
+    const last = new Date(now); last.setHours(h || 0, m || 0, 0, 0);
+    last.setDate(last.getDate() - ((last.getDay() - Number(cfg.dia) + 7) % 7));
+    if (last > now) last.setDate(last.getDate() - 7);
+    if (now - last > 3 * 864e5) return;
+    const desde = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}`;
+    if (feitos.some((d) => d >= desde)) return;
+    const shown = await self.registration.getNotifications({ tag: 'checkin' });
+    if (shown.length) return;
+    await self.registration.showNotification('Hora do check-in 📏', { body: 'Leva 1 minuto: peso, energia, fome e sono. Toque para abrir.', icon: 'icon-192.png', badge: 'favicon.png', tag: 'checkin', data: { rota: 'evolucao' } });
+  })());
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL('./#' + (e.notification.data?.rota || 'hoje'), self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const w = list[0];
+    if (w) { w.navigate(url).catch(() => {}); return w.focus(); }
+    return self.clients.openWindow(url);
+  }));
 });
