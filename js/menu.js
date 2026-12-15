@@ -375,6 +375,11 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     if (r) { auto[meal.id] = r; want--; }
   }
 
+  // Suplementos combinados: entram na refeição escolhida e saem da meta dela.
+  const supl = {};
+  const ids = new Set(MEALS_ON.map((m) => m.id));
+  for (const [ref, l] of Object.entries(prefs.suplementos || {})) { const k = ids.has(ref) ? ref : (ids.has('almoco') ? 'almoco' : MEALS_ON[0]?.id); if (k) (supl[k] ||= []).push(...l); }
+  const suplWhey = Object.values(supl).some((l) => l.some((x) => x.foodId === 'whey'));
   const lancheDoce = (MEALS_ON.find((m) => m.id === 'lancheTarde') || MEALS_ON.find((m) => m.id === 'lancheManha'))?.id;
   const used = new Set();
   // O que café e lanches não conseguem cobrir (porções reais têm limite) passa para o almoço/jantar seguinte.
@@ -383,7 +388,7 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     const mi = MEALS.findIndex((m) => m.id === meal.id);
     const st = meals[meal.id] || { status: 'pendente' };
     const foodsBySlot = {};
-    const combo = pickCombo(meal, dn, mi, excluded, used, meal.id === 'cafe' || meal.id.startsWith('lanche') ? prefs.sabor : '');
+    const combo = pickCombo(meal, dn, mi, suplWhey ? [...excluded, 'whey'] : excluded, used, meal.id === 'cafe' || meal.id.startsWith('lanche') ? prefs.sabor : '');
     meal.slots.forEach((slot, si) => {
       const key = `${meal.id}.${slot.key}`;
       const over = day.overrides?.[key] || fixos[key];
@@ -408,9 +413,13 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     // Fase do ciclo pedindo doce: um docinho de verdade no lanche da tarde, já descontado da meta.
     const doce = !recipe && prefs.conforto && meal.id === lancheDoce && chocDoce(excluded)
       ? { slot: 'doce', tipo: 'fixo', food: chocDoce(excluded), g: 20, ...macrosOf(chocDoce(excluded), 20) } : null;
-    const tgt = doce ? { p: Math.max(0, target.p - doce.p), c: Math.max(0, target.c - doce.c), f: Math.max(0, target.f - doce.f) } : target;
-    const built = recipe ? buildRecipeMeal(recipe, target) : buildMeal(meal, tgt, foodsBySlot);
-    if (doce) { built.items.push(doce); built.total = sumMacros([built.total, doce]); built.conforto = true; }
+    const extras = [...(doce ? [doce] : []), ...(supl[meal.id] || []).filter((x) => FOOD_BY_ID[x.foodId]).map((x) => ({ slot: 'supl_' + x.foodId, tipo: 'fixo', suplemento: true, food: FOOD_BY_ID[x.foodId], g: x.g, ...macrosOf(FOOD_BY_ID[x.foodId], x.g) }))];
+    const ext = sumMacros(extras);
+    const tgt = extras.length ? { p: Math.max(0, target.p - ext.p), c: Math.max(0, target.c - ext.c), f: Math.max(0, target.f - ext.f) } : target;
+    const built = recipe ? buildRecipeMeal(recipe, supl[meal.id] ? tgt : target) : buildMeal(meal, tgt, foodsBySlot);
+    const addIt = recipe ? extras.filter((x) => x.suplemento) : extras;
+    if (addIt.length) { built.items.push(...addIt); built.total = sumMacros([built.total, ...addIt]); }
+    if (doce && !recipe) built.conforto = true;
     if (main) carry = { p: 0, c: 0, f: 0 };
     else carry = { p: carry.p + base.p - built.total.p, c: carry.c + base.c - built.total.c, f: carry.f + base.f - built.total.f };
     if (recipe && chosen === undefined) built.auto = true;

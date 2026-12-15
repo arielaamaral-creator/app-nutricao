@@ -43,6 +43,14 @@ export const FOODS = [
   { id: 'polpaMaracuja', nome: 'Polpa de maracujá congelada', grupo: 'outros', kcal: 39, p: 0.8, c: 9.6, f: 0.2, unidade: { nome: 'pacote', g: 100 } },
   { id: 'creatina', nome: 'Creatina', grupo: 'outros', kcal: 0, p: 0, c: 0, f: 0, unidade: { nome: 'sachê', g: 3 } },
   { id: 'multivit', nome: 'Multivitamínico (cápsula)', grupo: 'outros', kcal: 0, p: 0, c: 0, f: 0, unidade: { nome: 'cápsula', g: 1 } },
+  { id: 'colageno', nome: 'Colágeno hidrolisado', grupo: 'outros', kcal: 360, p: 90, c: 0, f: 0, unidade: { nome: 'dose', g: 10 } },
+  { id: 'albumina', nome: 'Albumina', grupo: 'outros', kcal: 380, p: 80, c: 6, f: 0.5, unidade: { nome: 'dose', g: 30 } },
+  { id: 'omega3', nome: 'Ômega 3 (cápsula)', grupo: 'outros', kcal: 900, p: 0, c: 0, f: 100, unidade: { nome: 'cápsula', g: 1 } },
+  { id: 'cafeina', nome: 'Cafeína (cápsula)', grupo: 'outros', kcal: 0, p: 0, c: 0, f: 0, unidade: { nome: 'cápsula', g: 1 } },
+  { id: 'preTreino', nome: 'Pré-treino', grupo: 'outros', kcal: 0, p: 0, c: 0, f: 0, unidade: { nome: 'dose', g: 10 } },
+  { id: 'vitD', nome: 'Vitamina D (gota/cápsula)', grupo: 'outros', kcal: 0, p: 0, c: 0, f: 0, unidade: { nome: 'dose', g: 1 } },
+  { id: 'magnesio', nome: 'Magnésio (cápsula)', grupo: 'outros', kcal: 0, p: 0, c: 0, f: 0, unidade: { nome: 'cápsula', g: 1 } },
+  { id: 'ferro', nome: 'Ferro (cápsula)', grupo: 'outros', kcal: 0, p: 0, c: 0, f: 0, unidade: { nome: 'cápsula', g: 1 } },
   { id: 'whey', nome: 'Whey protein', grupo: 'laticinio', kcal: 400, p: 80.0, c: 8.0, f: 6.0, unidade: { nome: 'scoop', g: 30 } },
 
   // Frutas

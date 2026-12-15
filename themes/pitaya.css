@@ -1003,3 +1003,7 @@ button.fe-img { padding: 0; border: 0; background: none; width: 100%; display: b
 .fe-comp.grande img { max-height: 60vh; }
 .cr-view img { pointer-events: none; user-select: none; -webkit-user-drag: none; }
 .cr-view.arrastando { cursor: grabbing; }
+.supl-lista { list-style: none; padding: 0; margin: .5rem 0; }
+.supl-lista li { border-top: 1px solid var(--line); padding: .6rem 0; }
+.supl-lista small.hint { display: block; margin-top: .2rem; }
+.supl-sug { margin: .6rem 0; }

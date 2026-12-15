@@ -25,6 +25,7 @@ import { hcAvailable, hcConnect, hcPull } from './healthconnect.js';
 import { applyOp } from './ops.js';
 import { NIVEIS, COMPRAS, DOBRAS_O_QUE, CIRC_O_QUE, DICAS_MEDIR } from './avalguia.js';
 import { REMEDIOS, SINTOMAS_CANETA, adaptacaoCaneta, metasCaneta, diasDaDose } from './caneta.js';
+import { SUPLEMENTOS, suplementosPorRefeicao, sugerirSuplementos } from './suplementos.js';
 import { VONTADES, vontadeMacros, dicasDanos, vontadesSemana, tomVontade, TROCAS } from './vontades.js';
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
@@ -162,6 +163,7 @@ function renderInicio() {
     </section>`}
     ${cicloCard(day)}
     ${canetaCard(day)}
+    ${suplHoje(day)}
     ${movimentoCard()}
     ${avaliacaoMesCard()}
     ${renderCoach(day)}
@@ -592,10 +594,10 @@ function renderPlanMeal(r) { return mealCard(mealView(r)); }
 
 function renderItem(meal, it) {
   const key = `${meal.id}.${it.slot}`;
-  const subs = substitutes(it, state.excluded, meal);
+  const subs = it.suplemento ? [] : substitutes(it, state.excluded, meal);
   const open = ui.openSubs === key;
   return `<li>
-    <div class="ms-item"><span><b>${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))}</small></span>
+    <div class="ms-item"><span><b>${it.suplemento ? '💊 ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))}</small></span>
     ${subs.length ? `<button class="link" data-act="subs" data-key="${key}">${open ? 'Fechar' : 'Trocar'}</button>` : ''}</div>
     ${open ? `<div class="subs">${subs.map((s) => `<button data-act="pick" data-key="${key}" data-food="${s.food.id}">${esc(s.food.nome)} <small>${esc(portionLabel(s.food, s.g))}</small></button>`).join('')}</div>` : ''}
   </li>`;
@@ -2160,6 +2162,7 @@ function renderProfile() {
         <button class="primary">Salvar</button>
       </form>
     </section>
+    ${suplConfig()}
     ${canetaConfig()}
 `,
     gostos: () => renderQuestionario() + `
@@ -2631,6 +2634,46 @@ function canetaCard(day) {
   </section>`;
 }
 
+function sugestoesSupl() {
+  const wk = currentWeek();
+  const q = state.questionario || {};
+  return sugerirSuplementos({
+    objetivo: state.profile.objetivo, treinosSemana: Math.max(wk.exercicio || 0, ['moderado', 'intenso', 'muitoIntenso'].includes(state.profile.atividade) ? 3 : 0),
+    caneta: !!state.caneta?.usa, alergias: q.alergias, restricoes: q.restricoes,
+    naoComePeixe: (state.excluded || []).filter((id) => ['tilapia', 'salmao', 'merluza', 'atum', 'sardinha'].includes(id)).length >= 3,
+    ja: new Set((state.suplementos || []).map((x) => x.tipo)),
+  });
+}
+
+function suplConfig() {
+  const L = state.suplementos || [];
+  const refs = MEALS.map((m) => [m.id, m.nome]);
+  const usados = new Set(L.map((x) => x.tipo));
+  return `<section class="card supl">
+    <h3>💊 Meus suplementos</h3>
+    <p class="hint">Diga o que você toma e em qual refeição. O app coloca no cardápio do dia, desconta as calorias e a proteína do resto da refeição e te lembra no Início.</p>
+    ${L.length ? `<ul class="supl-lista">${L.map((x, i) => { const f = FOOD_BY_ID[x.foodId]; return `<li>
+      <div class="row-between"><strong>${esc(f?.nome || x.tipo)}</strong><button class="link danger" data-act="supl-del" data-i="${i}">Remover</button></div>
+      <div class="grid2">
+        <label>Quanto (${esc(f?.unidade?.nome || 'g')}) <input type="number" min="0.5" max="10" step="0.5" inputmode="decimal" data-act="supl-qtd" data-i="${i}" value="${fmt(x.g / (f?.unidade?.g || 1), 1).replace(',', '.')}"></label>
+        <label>Quando <select data-act="supl-ref" data-i="${i}">${refs.map(([k, l]) => `<option value="${k}" ${x.refeicao === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      </div>
+      <small class="hint">${esc(SUPLEMENTOS[x.tipo]?.dica || '')}${f && f.kcal ? ` · ${fmt(macrosOf(f, x.g).kcal)} kcal, P ${fmt(macrosOf(f, x.g).p)} g` : ''}</small>
+    </li>`; }).join('')}</ul>` : ''}
+    ${(() => { const sg = sugestoesSupl(); return sg.length ? `<div class="supl-sug"><p class="ciclo-lab">💡 O nutri sugere</p><ul class="ciclo-dicas">${sg.map((x) => `<li>${x.tipo ? `<b>${esc(FOOD_BY_ID[SUPLEMENTOS[x.tipo].foodId].nome)}:</b> ` : ''}${esc(x.porque)}${x.tipo ? ` <button class="link" data-act="supl-sug" data-v="${x.tipo}">Adicionar</button>` : ''}</li>`).join('')}</ul></div>` : ''; })()}
+    <label>Adicionar <select data-act="supl-add"><option value="">Escolha um suplemento</option>${Object.entries(SUPLEMENTOS).filter(([k]) => !usados.has(k)).map(([k, v]) => `<option value="${k}">${esc(FOOD_BY_ID[v.foodId]?.nome || k)}</option>`).join('')}</select></label>
+    <p class="hint">Suplemento não substitui comida de verdade. Ferro, vitamina D e doses altas: só com orientação de um profissional.</p>
+  </section>`;
+}
+
+function suplHoje(day) {
+  const L = (state.suplementos || []).filter((x) => x.ativo !== false);
+  if (!L.length) return '';
+  const ok = day.suplOk || {};
+  return `<section class="card supl-hoje"><div class="row-between"><h3>💊 Suplementos de hoje</h3><small>${L.filter((x) => ok[x.tipo]).length}/${L.length}</small></div>
+    <div class="ciclo-sint">${L.map((x) => `<button class="chip ${ok[x.tipo] ? 'on' : ''}" data-act="supl-ok" data-v="${x.tipo}" aria-pressed="${!!ok[x.tipo]}">${ok[x.tipo] ? '✓' : '○'} ${esc(FOOD_BY_ID[x.foodId]?.nome.replace(/ \(.*\)/, '') || x.tipo)} <small>· ${esc(mealNameOf(x.refeicao))}</small></button>`).join('')}</div></section>`;
+}
+
 function canetaConfig() {
   const c = state.caneta || {};
   return `<section class="card">
@@ -2654,6 +2697,7 @@ function prefsDoDia(day) {
   const ad = cicloDe(day.date);
   let pr = ad?.conforto ? { ...state.prefs, sabor: 'doce', conforto: true } : state.prefs;
   if (state.caneta?.usa) pr = { ...pr, caneta: true };
+  if ((state.suplementos || []).length) pr = { ...pr, suplementos: suplementosPorRefeicao(state.suplementos) };
   return pr;
 }
 function cicloDe(date) { const i = cicloInfo(date); return i ? adaptacaoCiclo(i, state.days[date]?.sintomas || []) : null; }
@@ -2953,6 +2997,9 @@ document.addEventListener('click', (e) => {
     case 'nivel-ok': state.nivelVisto = nivelAtual().nivel; return persist();
     case 'sint-caneta': { const d = getDay(todayStr()); const set = new Set(d.sintomasCaneta || []); set.has(el.dataset.v) ? set.delete(el.dataset.v) : set.add(el.dataset.v); d.sintomasCaneta = [...set]; return persist(); }
     case 'caneta-todas': ui.canetaTodas = !ui.canetaTodas; return render();
+    case 'supl-sug': { const k = el.dataset.v, S = SUPLEMENTOS[k]; state.suplementos ||= []; state.suplementos.push({ tipo: k, foodId: S.foodId, g: S.g, refeicao: S.ref, ativo: true }); toast('Adicionado ao plano'); return persist(); }
+    case 'supl-del': state.suplementos.splice(Number(el.dataset.i), 1); return persist();
+    case 'supl-ok': { const d = getDay(todayStr()); d.suplOk = { ...(d.suplOk || {}), [el.dataset.v]: !d.suplOk?.[el.dataset.v] }; return persist(); }
     case 'import-pick': return document.getElementById('import-file')?.click();
     case 'water-open': ui.waterOpen = !ui.waterOpen; return render();
     case 'plan-pdf': return printPlan();
@@ -3056,6 +3103,9 @@ document.addEventListener('change', (e) => {
   if (el.dataset.act === 'imp-mhora') { ui.imp.plano.refeicoes[Number(el.dataset.m)].hora = el.value; return; }
   if (el.dataset.act === 'food-group') return filterFoods();
   const act = el.dataset.act;
+  if (act === 'supl-add') { const k = el.value; const S = SUPLEMENTOS[k]; if (S) { state.suplementos ||= []; state.suplementos.push({ tipo: k, foodId: S.foodId, g: S.g, refeicao: S.ref, ativo: true }); persist(); toast('Suplemento adicionado ao plano'); } return; }
+  if (act === 'supl-ref') { state.suplementos[Number(el.dataset.i)].refeicao = el.value; return persist(); }
+  if (act === 'supl-qtd') { const x = state.suplementos[Number(el.dataset.i)]; const f = FOOD_BY_ID[x.foodId]; const q = num(el.value); if (q > 0) { x.g = q * (f?.unidade?.g || 1); persist(); } return; }
   if (act === 'vont-ref') { ui.vont.ref = el.value; return; }
   if (act === 'ciclo-data') { if (el.value) { cicloInicio(el.value); persist(); toast('Registrado.'); } return; }
   if (act === 'act-tipo') {

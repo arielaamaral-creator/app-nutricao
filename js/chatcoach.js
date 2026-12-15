@@ -183,6 +183,8 @@ export function buildContext({ state, ev, targets, recentDays, today, semana }) 
     const sint = (state.days?.[today]?.sintomasCaneta || []).map((k) => SINTOMAS_CANETA[k]?.nome).filter(Boolean);
     lines.push(`Usa caneta emagrecedora (${state.caneta.remedio || 'GLP-1'})${ad?.dose != null ? `, ${ad.dose} dia(s) depois da última aplicação` : ''}.${sint.length ? ` Hoje: ${sint.join(', ')}.` : ''} Priorize proteína (mín. 1,6 g/kg), refeições pequenas e frequentes, hidratação e fibras; não deixe comer pouco demais; dose e efeitos são com o médico.`);
   }
+  if ((state.suplementos || []).length) lines.push(`Suplementos que toma: ${state.suplementos.map((x) => `${x.tipo} ${x.g} g (${x.refeicao})`).join(', ')}.`);
+  lines.push('Você pode sugerir suplementos quando fizer sentido (creatina para quem treina, whey/albumina para fechar a proteína, ômega 3 para quem não come peixe, B12 para vegetarianos), explicando o porquê; ferro, vitamina D e doses altas só com exame e profissional.');
   if (state.plan?.ativo) lines.push('Ela está seguindo um plano próprio (Meu plano), não o cardápio automático. As ferramentas mexem no cardápio automático.');
 
   lines.push('\nRefeições do cardápio automático (id: nome, horário, componentes e opções em rodízio):');

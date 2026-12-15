@@ -75,3 +75,19 @@ test('caneta: lanches ligados e principais menores', () => {
   assert.ok(pl.meals.some((m) => m.meal.id === 'lancheManha'));
   assert.equal(pl.meals.find((m) => m.meal.id === 'almoco').meal.share, 0.25);
 });
+
+import { sugerirSuplementos, suplementosPorRefeicao } from '../js/suplementos.js';
+test('suplementos: sugestões pelo perfil e itens no cardápio descontando a meta', () => {
+  const sg = sugerirSuplementos({ objetivo: 'perder', treinosSemana: 3, caneta: false, alergias: ['lactose'], restricoes: [] });
+  assert.deepEqual(sg.map((x) => x.tipo), ['creatina', 'albumina']);
+  assert.equal(sugerirSuplementos({ objetivo: 'perder', treinosSemana: 3, ja: new Set(['creatina', 'whey']) }).length, 0);
+  const t = { kcal: 1800, p: 130, c: 190, f: 55 };
+  const day = { date: '2026-12-15', meals: {}, extras: [] };
+  const sup = suplementosPorRefeicao([{ tipo: 'whey', foodId: 'whey', g: 30, refeicao: 'lancheTarde' }, { tipo: 'creatina', foodId: 'creatina', g: 3, refeicao: 'lancheManha' }]);
+  const pl = planDay(t, day, [], { receitasPorDia: 0, suplementos: sup, off: ['lancheManha'] });
+  const lt = pl.meals.find((m) => m.meal.id === 'lancheTarde').plan.items;
+  assert.ok(lt.some((i) => i.food.id === 'whey' && i.suplemento));
+  assert.equal(lt.filter((i) => i.food.id === 'whey').length, 1);
+  assert.ok(pl.meals.find((m) => m.meal.id === 'almoco').plan.items.some((i) => i.food.id === 'creatina'));
+  assert.ok(Math.abs(pl.projected.kcal - t.kcal) < 250);
+});
