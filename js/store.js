@@ -8,6 +8,8 @@ const EMPTY = () => ({
   days: {},
   excluded: [],
   customFoods: [],
+  plan: { ativo: false, refeicoes: [] },
+  compras: { chave: '', marcados: [] },
 });
 
 export function load() {

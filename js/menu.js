@@ -184,6 +184,8 @@ export function planDay(targets, day, excluded = []) {
     if (st?.status === 'feita' || st?.status === 'fora') consumed = sumMacros([consumed, st.eaten]);
     else if (st?.status !== 'pulada') pendingShare += m.share;
   }
+  // Lançamentos fora do plano (comida extra, bebida) também contam.
+  for (const x of day.extras || []) consumed = sumMacros([consumed, x]);
   const remaining = {
     kcal: targets.kcal - consumed.kcal,
     p: Math.max(0, targets.p - consumed.p),

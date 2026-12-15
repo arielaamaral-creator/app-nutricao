@@ -8,7 +8,12 @@ App web (PWA) para uso pessoal. Funciona no navegador do celular, pode ser insta
 - **Alimentos:** tabela com mais de 100 alimentos (TACO), busca por nome e grupo, marcar o que você não come e cadastrar alimentos próprios a partir do rótulo.
 - **Avaliação:** peso, dobras cutâneas (Jackson-Pollock 3 ou 7) e circunferências. Calcula % de gordura, massa magra e gorda, IMC, cintura/quadril, cintura/altura, metabolismo basal e gasto total do dia, e define a meta de calorias e macros.
 - **Hoje:** cardápio do dia com 5 refeições em medidas caseiras, rodízio de alimentos e trocas equivalentes. Escolha dia normal, de treino ou de descanso, e marque cada refeição como feita, pulada ou feita fora: o app redistribui o que falta entre as próximas.
-- **Evolução:** check-in semanal (peso, adesão, energia, fome, sono) e gráficos de peso, % de gordura, massa magra e cintura.
+- **Água, sono e estresse:** registro rápido no Hoje, com meta de água de 35 ml/kg.
+- **Fora do plano:** lance comida da tabela, bebidas (cerveja, vinho, drinks) ou só as calorias. Desconta das próximas refeições.
+- **Meu plano:** monte suas refeições com várias opções cada (por exemplo, o plano da sua nutricionista) e use no lugar do cardápio automático.
+- **Lista de compras:** soma o cardápio dos próximos 7 dias, com arroz, feijão e carnes em peso cru. Dá para marcar e copiar.
+- **Vou comer fora:** dicas por situação (bar, churrasco, restaurante, delivery, festa, doce, viagem).
+- **Evolução:** check-in semanal, constância (semanas com check-in no ano), conquistas, relatório do mês e gráficos de peso, % de gordura, massa magra e cintura.
 - **Backup:** os dados ficam só no aparelho (localStorage). Baixe um arquivo de backup no Perfil para guardar ou passar para outro celular.
 
 ## Fórmulas

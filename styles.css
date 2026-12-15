@@ -179,3 +179,53 @@ form.inline { margin-top: .75rem; }
 .foods .tag { font-size: .7rem; background: var(--brand-soft); color: var(--brand); padding: .05rem .4rem; border-radius: 99px; margin-left: .3rem; }
 .count { font-size: .85rem; color: var(--muted); margin: 0 0 .5rem; }
 .foods li[hidden] { display: none; }
+
+/* Hoje: extras */
+.row-between { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.row-between h2, .row-between h3 { margin: 0; }
+button.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+.water .actions { margin-top: .6rem; }
+.water-fill { background: #3b8fd1; }
+.well { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .5rem; font-size: .95rem; }
+.faces { display: flex; gap: 4px; }
+.faces button { width: 40px; height: 40px; padding: 0; font-size: 1.25rem; border-radius: 50%; filter: grayscale(.6); }
+.faces button.on { filter: none; }
+.inline-label { flex-direction: row; align-items: center; justify-content: space-between; margin: .25rem 0 0; color: var(--text); font-size: .95rem; }
+.inline-label input { width: 110px; }
+.options { display: flex; gap: 6px; overflow-x: auto; margin-top: .6rem; padding-bottom: 2px; }
+.options button { flex-direction: column; align-items: flex-start; flex: 0 0 auto; font-size: .85rem; padding: .4rem .7rem; }
+.options button small { font-size: .72rem; }
+.shortcuts { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin-bottom: .75rem; }
+.shortcuts .button { text-decoration: none; font-size: .82rem; padding: .7rem .3rem; text-align: center; }
+.drinks { max-height: none; margin-top: .6rem; }
+
+/* Páginas internas */
+.back { display: inline-block; margin: .25rem 0 .6rem; text-decoration: none; font-size: .95rem; }
+.center { text-align: center; }
+.guide { padding: 0; }
+.guide-head { width: 100%; border: 0; background: none; justify-content: flex-start; gap: .6rem; padding: 1rem; font-size: 1rem; }
+.guide-head span:first-child { font-size: 1.4rem; }
+.guide-head .chev { margin-left: auto; color: var(--muted); }
+.tips { margin: 0; padding: 0 1rem 1rem 2.4rem; }
+.tips li { margin-bottom: .45rem; font-size: .93rem; }
+.switch { flex-direction: row; align-items: center; gap: .5rem; color: var(--text); font-size: .95rem; margin: .5rem 0; }
+.switch input { width: 20px; height: 20px; }
+.grid-meal { display: grid; grid-template-columns: 1fr 110px auto; gap: .5rem; align-items: center; margin-bottom: .5rem; }
+.grid-meal input:first-child { font-weight: 600; }
+.option-box { border: 1px dashed var(--line); border-radius: 10px; padding: .6rem; margin-bottom: .6rem; }
+.opt-name { border: 0; background: none; padding: 0; font-weight: 600; width: auto; flex: 1; }
+.add-item { display: grid; grid-template-columns: 1fr 70px auto; gap: .4rem; margin-top: .5rem; }
+.add-item button { padding: .5rem .8rem; }
+.shop li { grid-template-columns: auto 1fr auto; }
+
+/* Constância */
+.weeks { display: grid; grid-template-columns: repeat(13, 1fr); gap: 5px; margin-top: .5rem; }
+.weeks .dot { aspect-ratio: 1; border-radius: 4px; background: var(--line); }
+.weeks .dot.on { background: var(--brand); }
+.weeks .dot.now { outline: 2px solid var(--brand); outline-offset: 1px; }
+.mt { margin-top: 1rem; }
+.ach { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+.ach li { display: flex; gap: .4rem; align-items: center; font-size: .82rem; padding: .45rem .5rem; border-radius: 10px; background: var(--bg); color: var(--muted); filter: grayscale(1); opacity: .7; }
+.ach li.ok { color: var(--text); filter: none; opacity: 1; background: var(--brand-soft); }
+.ach li span { font-size: 1.1rem; }
+.row-between select { width: auto; }
