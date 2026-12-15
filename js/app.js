@@ -1,4 +1,5 @@
 import { pessoal, instalarPreparos, removerPreparos } from './preparos.js';
+import receitasSerie from './receitas-serie.js';
 import { evaluate, dailyTargets, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
 import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf, MEALS, recipeSuggestions, dayNumber, mealKind } from './menu.js';
 import { planDayCustom, planAverage, optionTotal, chosenOption, generatePlan, recipeOption, refeicaoDoPlano } from './plan.js';
@@ -1914,29 +1915,37 @@ function prepControl() {
     <small>Selecione Preparos-pessoais.json uma vez neste navegador. O arquivo fica fora do backup e da sincronização do perfil.</small></div>`;
 }
 
-function bookCard(r) {
+// O livro dela: fichas do acervo + receitas da série, numeradas em sequência.
+const MEU_LIVRO = [...ACERVO, ...receitasSerie];
+const SERIE_NUM = new Map(receitasSerie.map((r, i) => [r.id, ACERVO.length + i + 1]));
+const numeroSerie = (id) => SERIE_NUM.get(id);
+
+function bookCard(r, colecao = '') {
   const m = r.macros;
   const open = ui.bookOpen === r.id;
-  const numero = numeroFicha(r.id);
+  const numero = numeroFicha(r.id) || numeroSerie(r.id);
   const porcao = r.porcao && norm(r.porcao) !== 'porcao' ? r.porcao : '';
   const dados = [r.rendimento && 'Rende ' + r.rendimento, porcao && 'Porção de referência · ' + porcao].filter(Boolean);
   return `<section class="card recipe">
     ${favoriteButton(r)}
     <button class="guide-head" data-act="book-open" data-id="${esc(r.id)}" aria-expanded="${open}">
       <span class="rname">
-        <small class="bk-kicker">${esc(BOOK_CATEGORIES[r.categoria])} · ${numero ? 'Ficha ' + String(numero).padStart(4,'0') : esc(r.livro)}</small>
+        <small class="bk-kicker">${esc(BOOK_CATEGORIES[r.categoria])} · ${numero ? 'Ficha ' + String(numero).padStart(4,'0') : esc(colecao || r.livro)}</small>
         <strong>${esc(r.nome)}</strong>
-        <small>${fmt(m.kcal)} kcal por porção${r.estimado ? ' · estimativa' : ''}</small>
+        ${m ? `<small>${fmt(m.kcal)} kcal por porção${r.estimado ? ' · estimativa' : ''}</small>` : ''}
       </span><span class="chev">${open ? '▾' : '▸'}</span>
     </button>
     ${open ? `<div class="recipe-body">
-      <div class="bk-macros">${[['p','Proteínas'],['c','Carboidratos'],['f','Gorduras']].map(([k,l]) => `<div><strong>${fmt(m[k],1)} g</strong><small>${l}</small></div>`).join('')}</div>
+      ${m ? `<div class="bk-macros">${[['p','Proteínas'],['c','Carboidratos'],['f','Gorduras']].map(([k,l]) => `<div><strong>${fmt(m[k],1)} g</strong><small>${l}</small></div>`).join('')}</div>` : ''}
       ${dados.length ? `<p class="muted">${esc(dados.join(' · '))}</p>` : ''}
       ${state.excluded.includes('r_' + r.id) ? '<p class="hint">Fora das sugestões pelas suas preferências. Confira os ingredientes.</p>' : ''}
-      <h4>Ingredientes e notas</h4>
-      <ul>${r.ingredientesTexto.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
+      ${r.ingredientesTexto.length ? `<h4>Ingredientes</h4>
+      <ul>${r.ingredientesTexto.map((i) => i.endsWith(':') && colecao ? `<li><strong>${esc(i)}</strong></li>` : `<li>${esc(i)}</li>`).join('')}</ul>` : ''}
+      ${r.nutricaoTexto?.length ? `<h4>Informações nutricionais</h4>
+      <ul>${r.nutricaoTexto.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : ''}
       ${r.preparo ? renderSteps(r) : ''}
-      ${r.preparo ? '' : numero ? '<p class="hint">Use “Importar preparos” no topo de Receitas.</p>'
+      ${r.notas?.map((nota) => `<p>${esc(nota)}</p>`).join('') || ''}
+      ${r.preparo ? '' : numeroFicha(r.id) ? '<p class="hint">Use “Importar preparos” no topo de Receitas.</p>'
         : r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir o preparo</a></p>` : r.pagina ? `<p class="hint">${esc(r.livro)} · página ${r.pagina}</p>` : ''}
     </div>` : ''}
   </section>`;
@@ -1951,7 +1960,11 @@ function bookResults() {
     const text = norm([r.nome, ...r.ingredientes.map((it) => FOOD_BY_ID[it.foodId]?.nome)].join(' '));
     return norm(q).split(/\s+/).every((term) => text.includes(term));
   });
-  const list = src === 'book' ? ACERVO : src === 'import' ? importedRecipes(state) : src === 'mine' ? [] : bookRecipes(state);
+  const catalog = bookRecipes(state);
+  const listBySource = {
+    book: MEU_LIVRO, import: importedRecipes(state), mine: [],
+  };
+  const list = listBySource[src] || [...catalog, ...receitasSerie];
   const books = searchBookRecipes(src === 'stars' ? list.filter(ok) : list, q, { categoria: cat }).filter(r=>!ui.onlySuggested || r.preparoSugerido);
   const total = own.length + books.length;
   const lim = ui.bkLimit || 30;
@@ -1962,7 +1975,7 @@ function bookResults() {
   }
   const ownShown = own.slice(0, lim);
   const bookShown = books.slice(0, Math.max(0, lim - ownShown.length));
-  return `<p class="muted bk-total" role="status">${fmt(total)} receita${total > 1 ? 's' : ''}</p>` + ownShown.map(ownRecipeCard).join('') + bookShown.map(bookCard).join('')
+  return `<p class="muted bk-total" role="status">${fmt(total)} receita${total > 1 ? 's' : ''}</p>` + ownShown.map(ownRecipeCard).join('') + bookShown.map((r) => bookCard(r, r.id.startsWith('serie_') ? 'Meu livro' : '')).join('')
     + (total > lim ? `<button data-act="book-more">Mostrar mais (${fmt(total - lim)} restantes)</button>` : '');
 }
 
@@ -2005,7 +2018,7 @@ function renderRecipes() {
       <div class="bk-title"><h2>Receitas</h2>${D ? '' : '<button class="link" data-act="recipe-new">+ Nova receita</button>'}</div>
       <div class="bk-book">
         <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6q7-3 13 1 6-4 13-1v20q-7-3-13 1-6-4-13-1ZM16 7v20M7 11l5 1m-5 4 5 1m8-5 5-1m-5 6 5-1"/></svg>
-        <div><strong>Meu livro de receitas</strong><small>${fmt(ACERVO.length)} fichas · ${Object.keys(BOOK_CATEGORIES).length} categorias</small></div>
+        <div><strong>Meu livro de receitas</strong><small>${fmt(MEU_LIVRO.length)} fichas · ${Object.keys(BOOK_CATEGORIES).length} categorias</small></div>
       </div>
       ${prepControl()}
       <a class="cz-quick" href="#guia">Congelamento, conservação e utensílios ›</a>
