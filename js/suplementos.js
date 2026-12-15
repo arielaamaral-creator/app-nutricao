@@ -38,3 +38,24 @@ export function sugerirSuplementos(ctx) {
   if (al.has('vegana') || al.has('vegetariana')) out.push({ tipo: null, porque: 'Na alimentação vegetariana ou vegana, a vitamina B12 costuma precisar de suplemento. Confirme com exame e um profissional.' });
   return out;
 }
+
+/**
+ * Suplemento que a pessoa cadastrou à mão (fora da lista do app).
+ * Vira um "alimento" só para o cardápio: 1 unidade = 1 dose, com kcal e proteína por dose (opcionais).
+ * Guardado em state.suplementos como { tipo: 'c_sp…', foodId: igual, manual: { nome, unidade, kcal, p, c, f }, g, refeicao, ativo }.
+ */
+export function suplementoManualFood(s) {
+  const m = s?.manual;
+  if (!m?.nome) return null;
+  const n = (v) => Math.max(0, Number(v) || 0) * 100;
+  return {
+    id: s.foodId, nome: String(m.nome), grupo: 'outros', suplementoManual: true,
+    kcal: n(m.kcal), p: n(m.p), c: n(m.c), f: n(m.f),
+    unidade: { nome: String(m.unidade || 'dose'), g: 1 },
+  };
+}
+
+/** Registra os suplementos manuais na tabela (só no índice, não aparecem na lista de alimentos). */
+export function registrarSuplementosManuais(lista = [], foodById) {
+  for (const s of lista) { const f = suplementoManualFood(s); if (f) foodById[f.id] = f; }
+}

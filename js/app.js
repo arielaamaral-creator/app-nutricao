@@ -25,7 +25,7 @@ import { DIAS, describe as descLembrete, checkinDue, syncReminders, askPermissio
 import { hcAvailable, hcConnect, hcPull } from './healthconnect.js';
 import { applyOp } from './ops.js';
 import { NIVEIS, COMPRAS, DOBRAS_O_QUE, CIRC_O_QUE, DICAS_MEDIR } from './avalguia.js';
-import { REMEDIOS, SINTOMAS_CANETA, adaptacaoCaneta, metasCaneta, diasDaDose } from './caneta.js';
+import { REMEDIOS, SINTOMAS_CANETA, adaptacaoCaneta, metasCaneta, diasDaDose, sintomasDoRemedio } from './caneta.js';
 import { SUPLEMENTOS, suplementosPorRefeicao, sugerirSuplementos } from './suplementos.js';
 import { VONTADES, vontadeMacros, dicasDanos, vontadesSemana, tomVontade, TROCAS } from './vontades.js';
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
@@ -2240,10 +2240,14 @@ function renderQuestionario() {
       <fieldset class="chips-field"><legend>Segue alguma restrição?</legend>
         ${Object.entries(RESTRICOES).map(([k, v]) => check('restricoes', k, v, q.restricoes.includes(k))).join('')}</fieldset>
       <label>Outra alergia ou restrição <input name="outras" maxlength="200" value="${esc(q.outras)}" placeholder="ex.: kiwi, corante, FODMAP"></label>
-      <label>Alimentos que você não gosta <input name="naoGosta" maxlength="200" value="${esc(q.naoGosta)}" placeholder="ex.: fígado, quiabo, beterraba"></label>
-      <details class="ng-list" ${(q.naoGostaIds || []).length ? 'open' : ''}><summary>Marcar na lista os alimentos que você não gosta${(q.naoGostaIds || []).length ? ` (${q.naoGostaIds.length})` : ''}</summary>
-        ${Object.entries(GROUP_NAMES).map(([g, gn]) => { const fs = FOODS.filter((f) => f.grupo === g && !f.receita).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')); return fs.length ? `<fieldset class="chips-field"><legend>${esc(gn)}</legend>${fs.map((f) => `<label class="chip"><input type="checkbox" name="naoGostaIds" value="${f.id}" ${(q.naoGostaIds || []).includes(f.id) ? 'checked' : ''}> ${esc(f.nome)}</label>`).join('')}</fieldset>` : ''; }).join('')}
-      </details>
+      <div class="ng-list">
+        <p class="ng-title">Alimentos que você não gosta <small class="muted" id="ng-count">${(q.naoGostaIds || []).length ? `${q.naoGostaIds.length} marcado${q.naoGostaIds.length > 1 ? 's' : ''}` : 'toque para marcar'}</small></p>
+        <input type="search" data-act="ng-q" placeholder="Buscar na lista (ex.: quiabo)" aria-label="Buscar alimento na lista" autocomplete="off">
+        <div class="ng-box">
+        ${Object.entries(GROUP_NAMES).map(([g, gn]) => { const fs = FOODS.filter((f) => f.grupo === g && !f.receita).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')); return fs.length ? `<fieldset class="chips-field"><legend>${esc(gn)}</legend>${fs.map((f) => `<label class="chip" data-ng="${esc(norm(f.nome))}"><input type="checkbox" name="naoGostaIds" value="${f.id}" ${(q.naoGostaIds || []).includes(f.id) ? 'checked' : ''}> ${esc(f.nome)}</label>`).join('')}</fieldset>` : ''; }).join('')}
+              </div>
+        <label class="ng-outro">Não achou na lista? Escreva aqui <input name="naoGosta" maxlength="200" value="${esc(q.naoGosta)}" placeholder="ex.: fígado, jiló"></label>
+      </div>
       <p class="hint">O que você marcar ou escrever aqui sai do cardápio, das trocas e das receitas sugeridas.</p>
       ${PERGUNTAS.map((pg) => `<fieldset class="chips-field"><legend>${esc(pg.titulo)}</legend>
         ${Object.entries(pg.op).map(([k, l]) => `<label class="chip"><input type="radio" name="q_${pg.id}" value="${k}" ${String(r[pg.id]) === k ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</fieldset>`).join('')}
@@ -2723,7 +2727,14 @@ function canetaCard(day) {
   return `<section class="card ciclo caneta">
     <div class="row-between"><h3>💉 Caneta</h3><small>${d === null ? esc(state.caneta.remedio || '') : d === 0 ? 'hoje é dia da aplicação' : d === 1 ? '1 dia após a aplicação' : `${d} dias após a aplicação`}</small></div>
     <p class="ciclo-lab">Como você está hoje?</p>
-    <div class="ciclo-sint">${Object.entries(SINTOMAS_CANETA).map(([k, v]) => `<button class="chip ${sint.has(k) ? 'on' : ''}" data-act="sint-caneta" data-v="${k}" aria-pressed="${sint.has(k)}">${v.emoji} ${v.nome}</button>`).join('')}</div>
+    ${(() => {
+      const { comuns, resto } = sintomasDoRemedio(state.caneta.remedio);
+      const chip = (k) => { const v = SINTOMAS_CANETA[k]; return `<button class="chip ${sint.has(k) ? 'on' : ''}" data-act="sint-caneta" data-v="${k}" aria-pressed="${sint.has(k)}">${v.emoji} ${esc(v.nome)}</button>`; };
+      const nome = (state.caneta.remedio || '').split(' (')[0];
+      const outrosAbertos = ui.canetaOutros || resto.some((k) => sint.has(k)) || !comuns.length;
+      return (comuns.length ? `<p class="hint">Mais comuns com ${esc(nome)}:</p><div class="ciclo-sint">${comuns.map(chip).join('')}</div>` : '')
+        + (outrosAbertos ? `${comuns.length ? '<p class="hint">Outros:</p>' : ''}<div class="ciclo-sint">${resto.map(chip).join('')}</div>` : `<button class="link" data-act="caneta-outros">+ Outros sintomas</button>`);
+    })()}
     <ul class="ciclo-dicas">${(ver ? cn.dicas : cn.dicas.slice(0, 3)).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
     ${cn.dicas.length > 3 ? `<button class="link" data-act="caneta-todas">${ver ? 'Ver menos' : `Ver todas as dicas (${cn.dicas.length})`}</button>` : ''}
     <p class="hint">O plano já está ajustado: proteína alta, refeições menores e mais frequentes${cn.fatorGordura < 1 ? ', menos gordura hoje' : ''} e calorias sem cair abaixo do mínimo seguro. Siga sempre a orientação do seu médico.</p>
@@ -2757,7 +2768,21 @@ function suplConfig() {
       <small class="hint">${esc(SUPLEMENTOS[x.tipo]?.dica || '')}${f && f.kcal ? ` · ${fmt(macrosOf(f, x.g).kcal)} kcal, P ${fmt(macrosOf(f, x.g).p)} g` : ''}</small>
     </li>`; }).join('')}</ul>` : ''}
     ${(() => { const sg = sugestoesSupl(); return sg.length ? `<div class="supl-sug"><p class="ciclo-lab">💡 O nutri sugere</p><ul class="ciclo-dicas">${sg.map((x) => `<li>${x.tipo ? `<b>${esc(FOOD_BY_ID[SUPLEMENTOS[x.tipo].foodId].nome)}:</b> ` : ''}${esc(x.porque)}${x.tipo ? ` <button class="link" data-act="supl-sug" data-v="${x.tipo}">Adicionar</button>` : ''}</li>`).join('')}</ul></div>` : ''; })()}
-    <label>Adicionar <select data-act="supl-add"><option value="">Escolha um suplemento</option>${Object.entries(SUPLEMENTOS).filter(([k]) => !usados.has(k)).map(([k, v]) => `<option value="${k}">${esc(FOOD_BY_ID[v.foodId]?.nome || k)}</option>`).join('')}</select></label>
+    <label>Adicionar <select data-act="supl-add"><option value="">Escolha um suplemento</option>${Object.entries(SUPLEMENTOS).filter(([k]) => !usados.has(k)).map(([k, v]) => `<option value="${k}">${esc(FOOD_BY_ID[v.foodId]?.nome || k)}</option>`).join('')}<option value="__manual">✏️ Outro (escrever o meu)</option></select></label>
+    ${ui.suplManual ? `<form data-form="supl-manual" class="grid2 supl-manual">
+      <p class="ciclo-lab span2">✏️ Cadastrar o que eu tomo</p>
+      <label class="span2">Nome <input name="nome" required maxlength="60" placeholder="Ex.: Vitamina B12, Probiótico, Glutamina" autocomplete="off"></label>
+      <label>Quantidade por vez <input name="qtd" type="number" min="0.5" max="20" step="0.5" inputmode="decimal" value="1" required></label>
+      <label>Unidade <input name="unidade" maxlength="20" value="cápsula" list="supl-unidades"></label>
+      <datalist id="supl-unidades"><option value="cápsula"><option value="comprimido"><option value="gota"><option value="scoop"><option value="sachê"><option value="colher"><option value="ml"></datalist>
+      <label class="span2">Quando <select name="refeicao">${refs.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
+      <details class="span2"><summary>Tem calorias? (opcional, veja no rótulo)</summary>
+        <div class="grid2"><label>kcal por unidade <input name="kcal" type="number" min="0" max="1000" step="0.1" inputmode="decimal"></label>
+        <label>Proteína (g) por unidade <input name="p" type="number" min="0" max="100" step="0.1" inputmode="decimal"></label>
+        <label>Carboidrato (g) <input name="c" type="number" min="0" max="100" step="0.1" inputmode="decimal"></label>
+        <label>Gordura (g) <input name="f" type="number" min="0" max="100" step="0.1" inputmode="decimal"></label></div></details>
+      <button class="primary">Adicionar</button><button type="button" data-act="supl-manual-cancel">Cancelar</button>
+    </form>` : ''}
     <p class="hint">Suplemento não substitui comida de verdade. Ferro, vitamina D e doses altas: só com orientação de um profissional.</p>
   </section>`;
 }
@@ -3097,6 +3122,7 @@ document.addEventListener('click', (e) => {
     case 'fe-view': return verFotoCorpo(el.dataset.id);
     case 'fe-del': state.fotosCorpo = (state.fotosCorpo || []).filter((f) => f.id !== el.dataset.id); document.getElementById('photo-view')?.remove(); return persist();
     case 'nivel-ok': state.nivelVisto = nivelAtual().nivel; return persist();
+    case 'caneta-outros': ui.canetaOutros = true; return render();
     case 'sint-caneta': { const d = getDay(todayStr()); const set = new Set(d.sintomasCaneta || []); set.has(el.dataset.v) ? set.delete(el.dataset.v) : set.add(el.dataset.v); d.sintomasCaneta = [...set]; return persist(); }
     case 'caneta-todas': ui.canetaTodas = !ui.canetaTodas; return render();
     case 'adicao-del': {
@@ -3105,7 +3131,8 @@ document.addEventListener('click', (e) => {
       toast('Tirado da refeição'); return persist();
     }
     case 'supl-sug': { const k = el.dataset.v, S = SUPLEMENTOS[k]; state.suplementos ||= []; state.suplementos.push({ tipo: k, foodId: S.foodId, g: S.g, refeicao: S.ref, ativo: true }); toast('Adicionado ao plano'); return persist(); }
-    case 'supl-del': state.suplementos.splice(Number(el.dataset.i), 1); return persist();
+    case 'supl-del': state.suplementos.splice(Number(el.dataset.i), 1); refreshFoods(); return persist();
+    case 'supl-manual-cancel': ui.suplManual = false; return render();
     case 'supl-ok': { const d = getDay(todayStr()); d.suplOk = { ...(d.suplOk || {}), [el.dataset.v]: !d.suplOk?.[el.dataset.v] }; return persist(); }
     case 'import-pick': return document.getElementById('import-file')?.click();
     case 'water-open': ui.waterOpen = !ui.waterOpen; return render();
@@ -3210,6 +3237,8 @@ document.addEventListener('change', (e) => {
   if (el.dataset.act === 'imp-mhora') { ui.imp.plano.refeicoes[Number(el.dataset.m)].hora = el.value; return; }
   if (el.dataset.act === 'food-group') return filterFoods();
   const act = el.dataset.act;
+  if (el.name === 'naoGostaIds') { const n = document.querySelectorAll('input[name="naoGostaIds"]:checked').length; const c = $('#ng-count'); if (c) c.textContent = n ? `${n} marcado${n > 1 ? 's' : ''}` : 'toque para marcar'; }
+  if (act === 'supl-add' && el.value === '__manual') { ui.suplManual = true; render(); document.querySelector('.supl-manual input[name="nome"]')?.focus(); return; }
   if (act === 'supl-add') { const k = el.value; const S = SUPLEMENTOS[k]; if (S) { state.suplementos ||= []; state.suplementos.push({ tipo: k, foodId: S.foodId, g: S.g, refeicao: S.ref, ativo: true }); persist(); toast('Suplemento adicionado ao plano'); } return; }
   if (act === 'supl-ref') { state.suplementos[Number(el.dataset.i)].refeicao = el.value; return persist(); }
   if (act === 'supl-qtd') { const x = state.suplementos[Number(el.dataset.i)]; const f = FOOD_BY_ID[x.foodId]; const q = num(el.value); if (q > 0) { x.g = q * (f?.unidade?.g || 1); persist(); } return; }
@@ -3299,6 +3328,11 @@ document.addEventListener('input', (e) => {
     $('#cz-results').innerHTML=kitchenResults();
     $('#cz-out').hidden=Boolean(ui.czGroup || ui.czQ);
   }
+  if (el.dataset.act === 'ng-q') {
+    const t = norm(el.value.trim());
+    document.querySelectorAll('.ng-box label.chip').forEach((l) => { l.hidden = !!t && !l.dataset.ng.includes(t); });
+    document.querySelectorAll('.ng-box fieldset').forEach((f) => { f.hidden = ![...f.querySelectorAll('label.chip')].some((l) => !l.hidden); });
+  }
   if (el.dataset.act === 'bk-q') { ui.bkQ = el.value; ui.bkLimit = 30; $('#bk-results').innerHTML = bookResults(); }
   if (el.dataset.act === 'rp-q') { ui.rpQ = el.value; $('#rp-results').innerHTML = recipePickerResults(el.dataset.meal); }
   if (el.dataset.act === 'add-q') {
@@ -3373,6 +3407,20 @@ document.addEventListener('submit', (e) => {
     if (c.ativo) askPermission().finally(() => { syncReminders(c, state.checkins); render(); });
     else syncReminders(c, state.checkins);
     toast(`Check-in combinado: ${descLembrete(c)}`);
+    return;
+  }
+  if (kind === 'supl-manual') {
+    const fd = new FormData(form);
+    const nome = String(fd.get('nome') || '').trim();
+    if (!nome) return;
+    const id = 'c_sp' + Date.now().toString(36);
+    const v = (k) => Math.max(0, num(fd.get(k)) || 0);
+    state.suplementos ||= [];
+    state.suplementos.push({ tipo: id, foodId: id, manual: { nome, unidade: String(fd.get('unidade') || 'dose').trim() || 'dose', kcal: v('kcal'), p: v('p'), c: v('c'), f: v('f') },
+      g: num(fd.get('qtd')) || 1, refeicao: fd.get('refeicao'), ativo: true });
+    ui.suplManual = false;
+    refreshFoods(); persist();
+    toast('Suplemento adicionado ao plano');
     return;
   }
   if (kind === 'caneta') {

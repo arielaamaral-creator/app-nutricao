@@ -3,7 +3,8 @@
 import { evaluate, dailyTargets } from './calc.js';
 import { planDay, portionLabel, MEALS } from './menu.js';
 import { planAverage, planDayCustom } from './plan.js';
-import { setCustomFoods } from './foods.js';
+import { setCustomFoods, FOOD_BY_ID } from './foods.js';
+import { registrarSuplementosManuais } from './suplementos.js';
 import { refreshBookRestrictions } from './questionario.js';
 import { recipeFoods } from './recipes.js';
 import { activityBonus } from './activity.js';
@@ -17,6 +18,7 @@ export function loadFoods(state) {
   refreshBookRestrictions(state);
   setCustomFoods(state.customFoods || []);
   setCustomFoods(state.customFoods || [], recipeFoods(state));
+  registrarSuplementosManuais(state.suplementos || [], FOOD_BY_ID);
 }
 
 export function currentEvaluation(state) {
