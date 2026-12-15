@@ -225,7 +225,7 @@ function renderActivity(day) {
   const total = list.reduce((a, x) => a + (x.kcal || 0), 0);
   return `<section class="card">
     <header class="row-between"><h3>🏃‍♀️ Atividade</h3>${total ? `<small>${fmt(total)} kcal gastas</small>` : ''}</header>
-    ${list.length ? `<ul class="items done">${list.map((x) => `<li><span>${ACTIVITY_TYPES[x.tipo]?.emoji || '⚡'} ${esc(x.nome)}<small class="block">${fmt(x.minutos)} min${x.distanciaKm ? ` · ${fmt(x.distanciaKm, 1)} km` : ''}${x.fonte === 'strava' ? ' · Strava' : x.fonte === 'relogio' ? ' · Relógio' : ''}</small></span><span>${fmt(x.kcal)} kcal <button class="link danger" data-act="del-act" data-id="${x.id}" aria-label="Remover">✕</button></span></li>`).join('')}</ul>` : `<p class="muted">Registre seus treinos: ${Math.round(EAT_BACK * 100)}% das calorias gastas voltam para a meta do dia.</p>`}
+    ${list.length ? `<ul class="items done">${list.map((x) => `<li>${x.foto ? `<button class="act-thumb" data-act="photo-view" data-src="${x.id}" aria-label="Ver foto do treino"><img src="${x.foto}" alt=""></button>` : ''}<span class="grow">${ACTIVITY_TYPES[x.tipo]?.emoji || '⚡'} ${esc(x.nome)}<small class="block">${fmt(x.minutos)} min${x.distanciaKm ? ` · ${fmt(x.distanciaKm, 1)} km` : ''}${x.fonte === 'strava' ? ' · Strava' : x.fonte === 'relogio' ? ' · Relógio' : ''}</small></span><span class="nowrap">${fmt(x.kcal)} kcal <label class="link file-btn" title="${x.foto ? 'Trocar foto' : 'Pôr foto'}" aria-label="Foto do treino">📷<input type="file" accept="image/*" data-act="photo-act" data-id="${x.id}" hidden></label> <button class="link danger" data-act="del-act" data-id="${x.id}" aria-label="Remover">✕</button></span></li>`).join('')}</ul>` : `<p class="muted">Registre seus treinos: ${Math.round(EAT_BACK * 100)}% das calorias gastas voltam para a meta do dia.</p>`}
     <label class="inline-label">Passos <input type="number" min="0" max="100000" step="100" inputmode="numeric" data-act="steps" value="${day.passos ?? ''}" placeholder="ex.: 8000"></label>
     <div class="row actions">
       <button data-act="act-open" class="${open ? 'on' : 'primary'}">${open ? 'Fechar' : '+ Registrar treino'}</button>
@@ -244,6 +244,7 @@ function renderActivity(day) {
         <label>Calorias (do relógio, se tiver) <input name="kcal" type="number" min="0" max="5000" inputmode="numeric" placeholder="Em branco: o app estima"></label>
         <label>Distância em km (opcional) <input name="km" type="number" min="0" max="300" step="0.1" inputmode="decimal"></label>
       </div>
+      <label>Foto do treino (opcional) <input name="foto" type="file" accept="image/*"></label>
       <button class="primary">Salvar treino</button>
     </form>` : ''}
   </section>`;
@@ -972,7 +973,7 @@ function renderTreino() {
       <div class="tile"><small>kcal gastas</small><strong>${fmt(wAct.reduce((s, a) => s + (a.kcal || 0), 0))}</strong></div>
     </div></section>
     ${renderActivity(getDay(viewDate))}
-    ${days.length ? `<section class="card"><h2>Últimos treinos</h2><ul class="history">${days.flatMap((d) => state.days[d].atividades.map((a) => `<li><span>${dateBR(d)}</span><span>${esc(a.nome)}</span><span>${fmt(a.minutos || 0)} min · ${fmt(a.kcal || 0)} kcal</span></li>`)).join('')}</ul></section>` : ''}`;
+    ${days.length ? `<section class="card"><h2>Últimos treinos</h2><ul class="history">${days.flatMap((d) => state.days[d].atividades.map((a) => `<li><span>${dateBR(d)}</span><span>${a.foto ? `<button class="act-thumb sm" data-act="photo-view" data-src="${a.id}" aria-label="Ver foto"><img src="${a.foto}" alt=""></button>` : ''}${esc(a.nome)}</span><span>${fmt(a.minutos || 0)} min · ${fmt(a.kcal || 0)} kcal</span></li>`)).join('')}</ul></section>` : ''}`;
 }
 
 // ---------- Alimentos ----------
@@ -1676,6 +1677,13 @@ function renderProfile() {
     ? '<section class="card callout"><strong>Conte seus gostos</strong><p class="hint">Alergias, restrições, se prefere doce ou salgado, lanche à noite… O cardápio fica com a sua cara.</p><a class="button primary" href="#perfil/gostos">Responder o questionário</a></section>' : '';
   const body = {
     dados: () => `
+    <section class="card avatar-card">
+      <div class="avatar big">${p.foto ? `<img src="${p.foto}" alt="Sua foto">` : '👤'}</div>
+      <div><h3>Foto de perfil</h3>
+        <div class="row"><label class="button primary file-btn">${p.foto ? 'Trocar foto' : 'Escolher foto'}<input type="file" accept="image/*" data-act="photo-profile" hidden></label>
+        ${p.foto ? '<button data-act="photo-profile-del">Remover</button>' : ''}</div>
+        <p class="hint">Aparece no botão do perfil, lá no topo. Fica só neste aparelho (e na sincronização, se estiver ligada).</p></div>
+    </section>
     <section class="card">
       <h2>Seus dados</h2>
       <form data-form="profile">
@@ -1980,11 +1988,45 @@ function render() {
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (NAV_OF[r] || r)));
   const name = state.profile.nome && !isDemo() ? `Olá, ${esc(state.profile.nome)}` : 'Nutri de Bolso';
   $('#hello').innerHTML = name;
+  const tp = document.querySelector('.top-prof');
+  if (tp) { tp.innerHTML = state.profile.foto && !isDemo() ? `<img src="${state.profile.foto}" alt="">` : '👤'; tp.classList.toggle('has-photo', !!(state.profile.foto && !isDemo())); }
   $('#demo-bar').hidden = !isDemo();
   const b3 = document.getElementById('body3d');
   if (b3 && ui.body3d) mountBody3D(b3, ui.body3d);
   if (r === 'alimentos') filterFoods();
   syncSheet();
+}
+
+// Fotos: reduz no aparelho antes de guardar (o espaço do navegador é pequeno).
+function shrinkPhoto(file, max, square = false) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let sx = 0, sy = 0, sw = img.width, sh = img.height;
+      if (square) { const m = Math.min(sw, sh); sx = (sw - m) / 2; sy = (sh - m) / 2; sw = sh = m; }
+      const k = Math.min(1, max / Math.max(sw, sh));
+      const c = document.createElement('canvas');
+      c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+      c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      resolve(c.toDataURL('image/jpeg', square ? 0.82 : 0.7));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('foto')); };
+    img.src = url;
+  });
+}
+function findActivity(id) {
+  for (const d of Object.values(state.days)) { const a = (d.atividades || []).find((x) => x.id === id); if (a) return a; }
+  return null;
+}
+function showPhoto(a) {
+  document.getElementById('photo-view')?.remove();
+  const el = document.createElement('div');
+  el.id = 'photo-view';
+  el.innerHTML = `<div class="pv-box"><img src="${a.foto}" alt="Foto do treino"><p>${esc(a.nome)} · ${fmt(a.minutos || 0)} min</p><div class="row"><button data-act="photo-close" class="primary">Fechar</button><button data-act="photo-del" data-id="${a.id}" class="danger">Apagar foto</button></div></div>`;
+  el.addEventListener('click', (e) => { if (e.target === el) el.remove(); });
+  document.body.appendChild(el);
 }
 
 function num(v) { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : undefined; }
@@ -2068,6 +2110,10 @@ document.addEventListener('click', (e) => {
     case 'howto-close': return $('#howto-dlg')?.close();
     case 'watch-help': ui.watchHelp = !ui.watchHelp; return render();
     case 'act-open': ui.actOpen = !ui.actOpen; return render();
+    case 'photo-profile-del': delete state.profile.foto; return persist();
+    case 'photo-view': { const a = findActivity(el.dataset.src); if (a?.foto) showPhoto(a); return; }
+    case 'photo-close': document.getElementById('photo-view')?.remove(); return;
+    case 'photo-del': { const a = findActivity(el.dataset.id); if (a) { delete a.foto; document.getElementById('photo-view')?.remove(); persist(); } return; }
     case 'del-act': day.atividades = (day.atividades || []).filter((x) => x.id !== el.dataset.id); return persist();
     case 'strava-sync': return syncStrava();
     case 'strava-off':
@@ -2269,6 +2315,15 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.dataset.act === 'photo-profile' && el.files?.[0]) {
+    shrinkPhoto(el.files[0], 256, true).then((src) => { state.profile.foto = src; persist(); toast('Foto salva'); }).catch(() => toast('Não consegui ler a foto'));
+    return;
+  }
+  if (el.dataset.act === 'photo-act' && el.files?.[0]) {
+    const a = findActivity(el.dataset.id);
+    if (a) shrinkPhoto(el.files[0], 900).then((src) => { a.foto = src; persist(); toast('Foto do treino salva'); }).catch(() => toast('Não consegui ler a foto'));
+    return;
+  }
   if (el.dataset.act === 'proto') {
     // Re-renderiza o formulário mantendo o que já foi digitado.
     ui.draft = formToAssessment(el.form, true);
@@ -2397,7 +2452,7 @@ document.addEventListener('submit', (e) => {
   }
   if (kind === 'profile') {
     const fd = new FormData(form);
-    state.profile = { nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: fd.get('nascimento'), altura: num(fd.get('altura')), atividade: fd.get('atividade'), objetivo: fd.get('objetivo') };
+    state.profile = { ...(state.profile.foto ? { foto: state.profile.foto } : {}), nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: fd.get('nascimento'), altura: num(fd.get('altura')), atividade: fd.get('atividade'), objetivo: fd.get('objetivo') };
     persist();
     toast('Perfil salvo');
   } else if (kind === 'assessment') {
@@ -2435,8 +2490,11 @@ document.addEventListener('submit', (e) => {
     const day = getDay(viewDate);
     day.atividades ||= [];
     const nome = String(fd.get('nome') || '').trim() || ACTIVITY_TYPES[tipo].nome;
-    day.atividades.push({ id: uid(), fonte: 'manual', tipo, nome, minutos, kcal, intensidade, distanciaKm: num(fd.get('km')) || undefined });
+    const act = { id: uid(), fonte: 'manual', tipo, nome, minutos, kcal, intensidade, distanciaKm: num(fd.get('km')) || undefined };
+    day.atividades.push(act);
     ui.actOpen = false;
+    const file = fd.get('foto');
+    if (file && file.size) shrinkPhoto(file, 900).then((src) => { act.foto = src; persist(); }).catch(() => toast('Não consegui ler a foto'));
     persist();
   } else if (kind === 'strava') {
     const fd = new FormData(form);
