@@ -1,5 +1,6 @@
 import { bookRecipes } from './recipes.js';
 import { questionarioTexto } from './questionario.js';
+import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 // Nutri de bolso que conversa: chat com a IA (Claude, da Anthropic) usando a chave
 // da própria pessoa, guardada só neste aparelho. A IA pode propor mudanças no
 // cardápio; o app só aplica quando a pessoa toca em "Aplicar".
@@ -169,6 +170,12 @@ export function buildContext({ state, ev, targets, recentDays, today, semana }) 
   if (prefs.proteinaGkg) lines.push(`Proteína combinada: ${prefs.proteinaGkg} g/kg.`);
   const qt = questionarioTexto(state.questionario);
   if (qt) lines.push('\nQuestionário de gostos e restrições (respeite sempre, principalmente alergias):\n' + qt);
+  const ci = p.sexo === 'F' ? faseDoCiclo(state.ciclo?.registros || [], today) : null;
+  if (ci) {
+    const sint = (state.days?.[today]?.sintomas || []).map((k) => SINTOMAS[k]?.nome).filter(Boolean);
+    const ad = adaptacaoCiclo(ci, state.days?.[today]?.sintomas || []);
+    lines.push(`Ciclo menstrual: ${FASES[ci.fase].nome}, dia ${ci.dia} de ~${ci.duracao}; próxima menstruação prevista ${ci.proxima}.${sint.length ? ` Sintomas hoje: ${sint.join(', ')}.` : ''}${ad?.kcal ? ` O app deu +${ad.kcal} kcal de folga hoje.` : ''} Leve isso em conta (fome, retenção, rendimento no treino) e acolha.`);
+  }
   if (state.plan?.ativo) lines.push('Ela está seguindo um plano próprio (Meu plano), não o cardápio automático. As ferramentas mexem no cardápio automático.');
 
   lines.push('\nRefeições do cardápio automático (id: nome, horário, componentes e opções em rodízio):');

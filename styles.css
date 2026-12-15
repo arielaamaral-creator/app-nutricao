@@ -730,3 +730,17 @@ button.in-water { cursor: pointer; font: inherit; font-size: .9rem; font-weight:
 .rep-head select { width: 100%; min-width: 0; }
 .ng-list { margin: .3rem 0 .6rem; }
 .ng-list summary { cursor: pointer; font-weight: 600; padding: .5rem 0; color: var(--brand); }
+
+/* Check-in 1 a 10 e ciclo menstrual */
+.notas label.nota small { display: block; color: var(--muted); font-size: .76rem; font-weight: normal; margin-top: .2rem; line-height: 1.25; }
+.ciclo .row { margin: .4rem 0; }
+.ciclo-outra { font-size: .85rem; color: var(--muted); }
+.ciclo-outra input { width: auto; }
+.ciclo-lab { margin: .6rem 0 .3rem; font-weight: 600; font-size: .9rem; }
+.ciclo-sint { display: flex; flex-wrap: wrap; gap: .35rem; }
+.ciclo-sint .chip { font: inherit; font-size: .82rem; padding: .35rem .7rem; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; min-height: 0; }
+.ciclo-sint .chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.ciclo-dicas { margin: .7rem 0 0; padding-left: 1.1rem; font-size: .88rem; }
+.ciclo-dicas li { margin: .25rem 0; }
+.ciclo-hist { margin-top: .6rem; font-size: .85rem; }
+.ciclo-hist summary { cursor: pointer; color: var(--muted); }

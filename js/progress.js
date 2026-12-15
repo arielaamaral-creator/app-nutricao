@@ -58,7 +58,7 @@ export function monthReport({ month, checkins, days, weights, fats, waterGoalMl 
   const logged = ds.filter((d) => Object.keys(d.meals || {}).length);
   return {
     checkins: cks.length,
-    adesao: avg(cks.map((c) => c.adesao).filter(Boolean)),
+    adesao: avg(cks.map((c) => nota10(c, 'adesao')).filter(Boolean)),
     pesoVar: w.length >= 2 ? w[w.length - 1].y - w[0].y : null,
     pesoAtual: w.length ? w[w.length - 1].y : null,
     gorduraVar: f.length >= 2 ? f[f.length - 1].y - f[0].y : null,
@@ -127,4 +127,41 @@ export function ajusteRitmo({ weights, objetivo, today }) {
   }
   if (objetivo === 'ganhar' && pct < 0.1 && dias >= 21) return { fator: 1.05, motivo: 'Seu peso não subiu nas últimas semanas. Aumentei um pouco as calorias.' };
   return { fator: 1, motivo: '' };
+}
+
+/** Nota de 1 a 10 de um check-in (os antigos eram de 1 a 5). */
+export const nota10 = (c, k) => (c[k] == null ? null : c.escala === 10 ? c[k] : c[k] * 2);
+
+const clamp10 = (v) => (v == null || Number.isNaN(v) ? null : Math.min(10, Math.max(1, Math.round(v))));
+
+/**
+ * Notas do check-in (1 a 10) calculadas pelo que ela registrou na semana.
+ * null = sem registro suficiente (ela escolhe).
+ */
+export function notasSemana({ days, wk }) {
+  const ds = [];
+  for (let d = wk.inicio; d <= wk.fim; d = addDays(d, 1)) if (days[d]) ds.push(days[d]);
+  const sonoDia = ds.map((d) => {
+    const v = [];
+    if (d.sono) v.push(d.sono * 2);
+    if (d.horasSono) v.push(d.horasSono >= 7 ? 10 : d.horasSono >= 6 ? 7 : d.horasSono >= 5 ? 5 : 3);
+    return v.length ? avg(v) : null;
+  }).filter((v) => v != null);
+  const calmaDia = ds.filter((d) => d.estresse).map((d) => (6 - d.estresse) * 2);
+  const sono = clamp10(avg(sonoDia));
+  const calma = clamp10(avg(calmaDia));
+  const temRegistro = ds.some((d) => Object.keys(d.meals || {}).length || (d.extras || []).length || (d.sintomas || []).length);
+  const deslizes = ds.filter((d) => Object.values(d.meals || {}).some((m) => m.status === 'fora') || (d.extras || []).some((x) => !x.refeicao || x.refeicao === 'extra')).length;
+  const fomeSint = ds.filter((d) => (d.sintomas || []).some((x) => x === 'fome' || x === 'doce')).length;
+  const exercicio = wk.exercicio ? clamp10((wk.exercicio / 4) * 10) : wk.dias >= 3 ? 1 : null;
+  const energiaBase = [sono, calma, exercicio && exercicio >= 5 ? 8 : null].filter((v) => v != null);
+  return {
+    adesao: wk.pct == null ? null : clamp10(wk.pct / 10),
+    agua: wk.dias ? clamp10((wk.aguaOk / wk.dias) * 10) : null,
+    exercicio,
+    sono,
+    estresse: calma,
+    energia: energiaBase.length ? clamp10(avg(energiaBase)) : null,
+    fome: temRegistro ? clamp10(10 - deslizes * 1.5 - fomeSint) : null,
+  };
 }

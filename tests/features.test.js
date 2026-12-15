@@ -82,7 +82,7 @@ test('conquistas e relatório do mês', () => {
   assert.ok(!ach.find((a) => a.nome === '5% do peso inicial').ok);
   const r = monthReport({ month: '2026-12', checkins, days, weights, fats: [], waterGoalMl: 2400 });
   assert.equal(r.checkins, 2);
-  assert.equal(r.adesao, 3);
+  assert.equal(r.adesao, 6); // check-ins antigos (1 a 5) contam em dobro na escala de 10
   assert.equal(r.pesoVar, -0.5);
   assert.equal(r.diasAgua, 1);
   assert.equal(r.extras, 1);

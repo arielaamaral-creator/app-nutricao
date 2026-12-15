@@ -4,7 +4,7 @@ import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf, M
 import { planDayCustom, planAverage, optionTotal, chosenOption, generatePlan, recipeOption } from './plan.js';
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
 import { shoppingList } from './shopping.js';
-import { isoWeek, weekStreak, achievements, monthReport, weekSummary, adherenceScore, ajusteRitmo } from './progress.js';
+import { isoWeek, weekStreak, achievements, monthReport, weekSummary, adherenceScore, ajusteRitmo, notasSemana, nota10 } from './progress.js';
 import { FOODS, FOOD_BY_ID, GROUP_NAMES } from './foods.js';
 import { load, save, exportJson, importJson, reset, todayStr, isDemo, enterDemo, exitDemo } from './store.js';
 import { buildDemo } from './demo.js';
@@ -23,6 +23,7 @@ import { sendChat, errorText } from './chatapi.js';
 import { DIAS, describe as descLembrete, checkinDue, syncReminders, askPermission, permissionState, tick as tickLembrete } from './lembretes.js';
 import { hcAvailable, hcConnect, hcPull } from './healthconnect.js';
 import { applyOp } from './ops.js';
+import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
 import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
 import { ACTIVITY_TYPES, INTENSITY, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK } from './activity.js';
@@ -148,6 +149,7 @@ function renderInicio() {
       <p>Para o cardápio automático, preencha o <a href="#perfil">Perfil</a> e faça uma <a href="#avaliacao">Avaliação</a> (ou só um check-in de peso). Se preferir seguir um plano seu, monte em <a href="#plano">Meu plano</a>.</p>
       <button class="primary demo-btn" data-act="demo-on">👀 Ver o app com dados de exemplo</button>
     </section>`}
+    ${cicloCard(day)}
     ${avaliacaoMesCard()}
     ${renderCoach(day)}
     <div class="in-atalhos">${atalhos.map(([i, l, h]) => `<a href="${h}"><span>${i}</span><small>${l}</small></a>`).join('')}</div>
@@ -210,6 +212,7 @@ function renderToday() {
     ${nutriPanel(plan, targets, own)}
       ${targets.bonus ? `<p class="hint">Inclui +${fmt(targets.bonus)} kcal pela atividade de hoje.</p>` : ''}
       ${targets.ajuste ? `<p class="hint">⚖️ ${esc(targets.ajuste)}</p>` : ''}
+      ${targets.ciclo ? `<p class="hint">${FASES[cicloInfo(day.date)?.fase]?.emoji || '🌙'} Inclui +${fmt(targets.ciclo)} kcal de folga pela fase do ciclo e sintomas de hoje.</p>` : ''}
     </section>
     <h3 class="sec-title">Refeições ${isToday ? 'de hoje' : 'do dia'}</h3>
     <p class="hint sec-hint">${own ? 'Toque na refeição para ver as opções. O círculo marca como feita.' : 'Toque na refeição para ver os alimentos. O círculo marca como feita; o app redistribui o que falta.'}</p>` : `
@@ -799,7 +802,7 @@ function renderConstancy(weights, fats) {
       <div class="rep-head"><h2>Relatório do mês</h2>
         <select data-act="month" aria-label="Mês">${months.map((m) => `<option value="${m}" ${m === month ? 'selected' : ''}>${monthName(m)}</option>`).join('')}</select></div>
       <div class="tiles">
-        ${tile('Check-ins', fmt(r.checkins), r.adesao != null ? `adesão média ${fmt(r.adesao, 1)} de 5` : '')}
+        ${tile('Check-ins', fmt(r.checkins), r.adesao != null ? `nota média do plano ${fmt(r.adesao, 1)} de 10` : '')}
         ${tile('Peso no mês', signed(r.pesoVar, 1, 'kg'), r.pesoAtual ? `atual ${fmt(r.pesoAtual, 1)} kg` : '')}
         ${tile('% de gordura', signed(r.gorduraVar, 1, 'p.p.'))}
         ${tile('Refeições feitas', fmt(r.refeicoesFeitas), `${r.diasRegistrados} dias com registro`)}
@@ -949,7 +952,12 @@ function renderProgress() {
   const waist = assess.filter(({ a }) => a.circ?.cintura).map(({ a }) => ({ x: a.data, y: Number(a.circ.cintura) }));
   const chart = (title, pts, unit, d) => `<section class="card"><h3>${title}</h3>${pts.length >= 2 ? lineChart(pts, unit, d) : `<p class="muted">${pts.length ? `Último: ${fmt(pts[0].y, d)} ${unit}. ` : ''}O gráfico aparece a partir de 2 registros.</p>`}</section>`;
   const wk = currentWeek();
-  const scale = (name, label, sel = 3) => `<label>${label}<select name="${name}">${[1, 2, 3, 4, 5].map((n) => `<option ${n === sel ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+  const notas = notasSemana({ days: state.days, wk });
+  const scale = (name, label, dica) => {
+    const auto = notas[name];
+    return `<label class="nota">${label}<select name="${name}">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) => `<option ${n === (auto ?? 5) ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <small>${auto != null ? `Calculada: ${auto}. ${dica}` : 'Sem registros na semana: escolha você.'}</small></label>`;
+  };
 
   return `
     ${lembreteCard()}
@@ -960,10 +968,17 @@ function renderProgress() {
         <div class="grid2">
           <label>Data <input name="data" type="date" value="${todayStr()}" required></label>
           <label>Peso (kg) <input name="peso" type="number" step="0.1" min="20" max="300" inputmode="decimal" required></label>
-          ${scale('adesao', 'Segui o cardápio (1 a 5)', adherenceScore(wk.pct))}
-          ${scale('energia', 'Energia (1 a 5)')}
-          ${scale('fome', 'Fome (1 a 5)')}
-          ${scale('sono', 'Sono (1 a 5)')}
+        </div>
+        ${cicloDe(todayStr())?.pesoOscila ? '<p class="hint">🌙 Nesta fase do ciclo o corpo retém líquido: o peso pode subir 1 a 2 kg e voltar depois. Não é gordura.</p>' : ''}
+        <p class="hint">Notas de 1 a 10, já calculadas pelo que você registrou no app nesta semana. Se achar que não combina, mude.</p>
+        <div class="grid2 notas">
+          ${scale('adesao', 'Segui o plano', 'Pelas refeições marcadas.')}
+          ${scale('agua', 'Água', 'Pelos dias na meta.')}
+          ${scale('exercicio', 'Exercício', 'Pelos treinos e passos.')}
+          ${scale('sono', 'Sono', 'Pelo sono registrado.')}
+          ${scale('estresse', 'Calma (pouco estresse)', 'Pelo estresse registrado.')}
+          ${scale('energia', 'Energia', 'Pelo sono, estresse e treinos.')}
+          ${scale('fome', 'Controle da fome', 'Pelos deslizes e vontades.')}
         </div>
         <label>Observações <textarea name="obs" rows="2" placeholder="Como foi a semana?"></textarea></label>
         <button class="primary">Salvar check-in</button>
@@ -972,7 +987,7 @@ function renderProgress() {
     ${renderConstancy(weight, fat)}
     ${chart('Cintura', waist, 'cm', 1)}
     ${checks.length ? `<section class="card"><h2>Check-ins</h2><ul class="history">
-      ${[...checks].reverse().map((c) => `<li><span>${dateBR(c.data)}</span><span>${fmt(c.peso, 1)} kg</span><span>${c.adesao != null ? `adesão ${c.adesao} · energia ${c.energia} · fome ${c.fome} · sono ${c.sono ?? '–'}` : 'só peso'}${c.semana ? `<br><small>refeições ${c.semana.seguidas}/${c.semana.previstas}${c.semana.pct != null ? ` (${c.semana.pct}%)` : ''} · água ${c.semana.aguaOk}/${c.semana.dias} dias · exercício ${c.semana.exercicio} ${c.semana.exercicio === 1 ? 'dia' : 'dias'}</small>` : ''}</span>
+      ${[...checks].reverse().map((c) => `<li><span>${dateBR(c.data)}</span><span>${fmt(c.peso, 1)} kg</span><span>${c.adesao != null ? `plano ${nota10(c, 'adesao')} · energia ${nota10(c, 'energia') ?? '–'} · fome ${nota10(c, 'fome') ?? '–'} · sono ${nota10(c, 'sono') ?? '–'}${c.escala === 10 ? ` · água ${c.agua} · exercício ${c.exercicio} · calma ${c.estresse}` : ''} <small>(de 10)</small>` : 'só peso'}${c.semana ? `<br><small>refeições ${c.semana.seguidas}/${c.semana.previstas}${c.semana.pct != null ? ` (${c.semana.pct}%)` : ''} · água ${c.semana.aguaOk}/${c.semana.dias} dias · exercício ${c.semana.exercicio} ${c.semana.exercicio === 1 ? 'dia' : 'dias'}</small>` : ''}</span>
         <span><button class="link danger" data-act="del-check" data-id="${c.id}">Apagar</button></span>${c.obs ? `<p class="obs">${esc(c.obs)}</p>` : ''}</li>`).join('')}
     </ul></section>` : ''}`;
 }
@@ -1121,6 +1136,7 @@ function renderTreino() {
       <div><strong>${isToday ? 'Hoje' : new Date(viewDate + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' })}</strong><small>${dateBR(viewDate)}</small></div>
       <button class="icon" data-act="day-next" aria-label="Próximo dia">›</button>
     </div>
+    ${cicloCard(getDay(viewDate), true)}
     <section class="card"><h3>Últimos 7 dias</h3><div class="tiles three">
       <div class="tile"><small>Dias treinados</small><strong>${wDias}</strong></div>
       <div class="tile"><small>Minutos</small><strong>${fmt(wAct.reduce((s, a) => s + (a.minutos || 0), 0))}</strong></div>
@@ -2423,7 +2439,44 @@ function targetsFor(ev, tipo) {
 // Parte das calorias do exercício registrado volta para a meta (como carboidrato).
 function withBonus(t, day) {
   const b = activityBonus(day);
-  return b ? { ...t, kcal: t.kcal + b, c: t.c + b / 4, bonus: b } : t;
+  if (b) t = { ...t, kcal: t.kcal + b, c: t.c + b / 4, bonus: b };
+  const ad = cicloDe(day.date);
+  if (ad?.kcal) t = { ...t, kcal: t.kcal + ad.kcal, c: t.c + ad.kcal / 4, ciclo: ad.kcal };
+  return t;
+}
+
+// Ciclo menstrual (só para quem marcou sexo feminino no perfil).
+const cicloOn = () => state.profile.sexo === 'F';
+function cicloInfo(date) { return cicloOn() ? faseDoCiclo(state.ciclo?.registros || [], date) : null; }
+function cicloDe(date) { const i = cicloInfo(date); return i ? adaptacaoCiclo(i, state.days[date]?.sintomas || []) : null; }
+
+function cicloCard(day, compacto = false) {
+  if (!cicloOn()) return '';
+  const info = cicloInfo(day.date);
+  const ad = info ? adaptacaoCiclo(info, day.sintomas || []) : null;
+  const regs = state.ciclo?.registros || [];
+  const aberto = info?.menstruando && !info.registro.fim;
+  const sint = new Set(day.sintomas || []);
+  if (compacto) return ad?.treino ? `<section class="card ciclo"><strong>${FASES[info.fase].emoji} ${FASES[info.fase].nome}</strong><p class="hint">${esc(ad.treino)}</p></section>` : '';
+  return `<section class="card ciclo">
+    <div class="row-between"><h3>${info ? `${FASES[info.fase].emoji} ${FASES[info.fase].nome}` : '🩸 Ciclo menstrual'}</h3>${info ? `<small>dia ${info.dia} · próxima ~${dateBR(info.proxima).slice(0, 5)}</small>` : ''}</div>
+    ${info ? '' : `<p class="hint">Registre quando a menstruação descer. O plano e o treino se adaptam a cada fase e aos seus sintomas.</p>`}
+    <div class="row">
+      ${aberto ? `<button data-act="ciclo-fim">Menstruação terminou hoje</button>` : `<button class="primary" data-act="ciclo-inicio">🩸 Menstruei hoje</button>`}
+    </div>
+    <label class="inline-label ciclo-outra">Desceu em outro dia? <input type="date" data-act="ciclo-data" max="${todayStr()}"></label>
+    <p class="ciclo-lab">Como você está hoje?</p>
+    <div class="ciclo-sint">${Object.entries(SINTOMAS).map(([k, v]) => `<button class="chip ${sint.has(k) ? 'on' : ''}" data-act="sintoma" data-v="${k}" aria-pressed="${sint.has(k)}">${v.emoji} ${v.nome}</button>`).join('')}</div>
+    ${ad && (ad.dicas.length || ad.treino) ? `<ul class="ciclo-dicas">${ad.dicas.map((d) => `<li>${esc(d)}</li>`).join('')}${ad.treino ? `<li>🏋️ ${esc(ad.treino)}</li>` : ''}</ul>` : ''}
+    ${regs.length ? `<details class="ciclo-hist"><summary>Ciclos registrados (${regs.length})</summary><ul class="plain">${[...regs].sort((a, b) => b.inicio.localeCompare(a.inicio)).slice(0, 6).map((r) => `<li>${dateBR(r.inicio)}${r.fim ? ` a ${dateBR(r.fim)}` : ''} <button class="link danger" data-act="ciclo-del" data-v="${r.inicio}">Apagar</button></li>`).join('')}</ul></details>` : ''}
+  </section>`;
+}
+
+function cicloInicio(date) {
+  state.ciclo ||= { registros: [] };
+  const regs = state.ciclo.registros.filter((r) => Math.abs(new Date(r.inicio) - new Date(date)) > 10 * 864e5);
+  regs.push({ inicio: date });
+  state.ciclo.registros = regs.sort((a, b) => a.inicio.localeCompare(b.inicio));
 }
 
 document.addEventListener('click', (e) => {
@@ -2669,6 +2722,10 @@ document.addEventListener('click', (e) => {
     }
     case 'day-set': viewDate = el.dataset.v; ui.openSubs = ui.outFor = ui.extraOpen = null; return render();
     case 'aval-depois': state.lembretes = { ...(state.lembretes || {}), avalAdiado: todayStr().slice(0, 7) }; return persist();
+    case 'ciclo-inicio': cicloInicio(todayStr()); toast('Registrado. O plano se adapta a esta fase.'); return persist();
+    case 'ciclo-fim': { const r = cicloInfo(todayStr())?.registro; if (r) r.fim = todayStr(); return persist(); }
+    case 'ciclo-del': state.ciclo.registros = state.ciclo.registros.filter((r) => r.inicio !== el.dataset.v); return persist();
+    case 'sintoma': { const d = getDay(ui.sintDia || todayStr()); const set = new Set(d.sintomas || []); set.has(el.dataset.v) ? set.delete(el.dataset.v) : set.add(el.dataset.v); d.sintomas = [...set]; return persist(); }
     case 'import-pick': return document.getElementById('import-file')?.click();
     case 'water-open': ui.waterOpen = !ui.waterOpen; return render();
     case 'plan-pdf': return printPlan();
@@ -2760,6 +2817,7 @@ document.addEventListener('change', (e) => {
   if (el.dataset.act === 'imp-mhora') { ui.imp.plano.refeicoes[Number(el.dataset.m)].hora = el.value; return; }
   if (el.dataset.act === 'food-group') return filterFoods();
   const act = el.dataset.act;
+  if (act === 'ciclo-data') { if (el.value) { cicloInicio(el.value); persist(); toast('Registrado.'); } return; }
   if (act === 'act-tipo') {
     const f = el.form, outro = el.value === 'outro';
     f.querySelector('.act-nome-lab').textContent = outro ? 'Nome do exercício' : 'O que fez (opcional)';
@@ -2928,7 +2986,10 @@ document.addEventListener('submit', (e) => {
     toast('Avaliação salva');
   } else if (kind === 'checkin') {
     const fd = new FormData(form);
-    state.checkins.push({ id: uid(), data: fd.get('data'), peso: num(fd.get('peso')), adesao: +fd.get('adesao'), energia: +fd.get('energia'), fome: +fd.get('fome'), sono: +fd.get('sono'), obs: fd.get('obs').trim(), semana: currentWeek(fd.get('data')) });
+    const wkC = currentWeek(fd.get('data'));
+    const auto = notasSemana({ days: state.days, wk: wkC });
+    const n = (k) => +fd.get(k);
+    state.checkins.push({ id: uid(), data: fd.get('data'), peso: num(fd.get('peso')), escala: 10, adesao: n('adesao'), agua: n('agua'), exercicio: n('exercicio'), sono: n('sono'), estresse: n('estresse'), energia: n('energia'), fome: n('fome'), auto, obs: fd.get('obs').trim(), semana: wkC });
     persist();
     syncReminders(state.lembretes?.checkin, state.checkins);
     toast('Check-in salvo');
