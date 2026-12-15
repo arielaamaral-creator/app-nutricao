@@ -23,7 +23,7 @@ import { sendChat, errorText } from './chatapi.js';
 import { DIAS, describe as descLembrete, checkinDue, syncReminders, askPermission, permissionState, tick as tickLembrete } from './lembretes.js';
 import { hcAvailable, hcConnect, hcPull } from './healthconnect.js';
 import { applyOp } from './ops.js';
-import { VONTADES, vontadeMacros, dicasDanos } from './vontades.js';
+import { VONTADES, vontadeMacros, dicasDanos, vontadesSemana, tomVontade, TROCAS } from './vontades.js';
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
 import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
@@ -174,6 +174,7 @@ function avaliacaoMesCard() {
 }
 
 // ---------- Bateu vontade (redução de danos) ----------
+const semAc = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function renderVontade() {
   const V = ui.vont || (ui.vont = { id: '', qtd: 1, ref: 'extra', feito: null });
   const day = getDay(viewDate);
@@ -189,7 +190,11 @@ function renderVontade() {
       <ul class="ciclo-dicas">${V.feito.dicas.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>
       <div class="row"><a class="button primary" href="#hoje">Ver o plano do dia</a><button data-act="vont-novo">Registrar outra coisa</button></div></section>`;
   }
+  const nSem = vontadesSemana(state.days, viewDate);
+  const tom = tomVontade(nSem);
+  const trocas = v && tom.nivel !== 'livre' ? (TROCAS[v.id] || []).length ? FOODS.filter((f) => f.livro && !state.excluded.includes(f.id) && TROCAS[v.id].some((w) => semAc(f.nome).includes(semAc(w)))).filter((f, i, a) => a.findIndex((x) => x.nome === f.nome) === i).slice(0, 4) : [] : [];
   return `<a class="back" href="#hoje">‹ Voltar</a>
+    <section class="card vont-tom ${tom.nivel}"><strong>${tom.nivel === 'livre' ? '💛' : tom.nivel === 'atencao' ? '👀' : '✋'} ${nSem} ${nSem === 1 ? 'vontade' : 'vontades'} nos últimos 7 dias (2 livres por semana)</strong><p class="hint">${esc(tom.texto)}</p></section>
     <section class="card"><h2>Bateu vontade? 🍫</h2>
       <p class="hint">Se a vontade veio, coma o que quer, com equilíbrio. Registre aqui que o app ajusta o resto do dia para reduzir os danos, sem pular refeição e sem compensar amanhã.</p>
       <div class="vont-grid">${VONTADES.map((x) => `<button class="vont ${x.id === V.id ? 'on' : ''}" data-act="vont-pick" data-v="${x.id}"><span>${x.emoji}</span><small>${esc(x.nome)}</small></button>`).join('')}</div>
@@ -204,7 +209,8 @@ function renderVontade() {
           ${pend.map((m) => `<option value="${m.meal.id}" ${V.ref === m.meal.id ? 'selected' : ''}>No lugar do ${esc(m.meal.nome.toLowerCase())}</option>`).join('')}
         </select></label>
       <ul class="ciclo-dicas">${dicasDanos(v, V.qtd).slice(0, 3).map((d) => `<li>${esc(d)}</li>`).join('')}</ul>
-      <button class="primary" data-act="vont-save">Vou comer e registrar</button>
+      ${trocas.length ? `<p class="ciclo-lab">Troca gostosa do seu acervo:</p><div class="vont-trocas">${trocas.map((f) => `<button class="small" data-act="vont-receita" data-v="${esc(f.nome)}">${esc(f.nome)}</button>`).join('')}</div>` : ''}
+      <button class="${tom.nivel === 'firme' ? '' : 'primary'}" data-act="vont-save">${tom.nivel === 'livre' ? 'Vou comer e registrar' : 'Vou comer mesmo assim e registrar'}</button>
     </section>` : ''}`;
 }
 
@@ -328,6 +334,8 @@ function renderCoach(day) {
     waterGoalMl: waterGoal(currentWeight()), today: todayStr(), semAnimo: day.semAnimo,
     streak: weekStreak(state.checkins, todayStr()),
   });
+  const nV = vontadesSemana(state.days, todayStr());
+  if (nV > 2) msgs.unshift({ tipo: 'puxao', texto: `${nV} vontades nos últimos 7 dias. Vamos voltar para 2 por semana? Se a fome está grande, me conta: pode ser que as refeições precisem de ajuste.` });
   const icon = { parabens: '👏', puxao: '👀', consolo: '🤗', dica: '💡' };
   const shown = msgs.slice(0, ui.coachAll ? 10 : 2);
   return `<section class="card coach">
@@ -2769,6 +2777,7 @@ document.addEventListener('click', (e) => {
     case 'sintoma': { const d = getDay(ui.sintDia || todayStr()); const set = new Set(d.sintomas || []); set.has(el.dataset.v) ? set.delete(el.dataset.v) : set.add(el.dataset.v); d.sintomas = [...set]; return persist(); }
     case 'vont-pick': ui.vont = { ...(ui.vont || {}), id: el.dataset.v, qtd: 1, feito: null }; return render();
     case 'vont-qtd': { const v = VONTADES.find((x) => x.id === ui.vont.id); ui.vont.qtd = Math.min(v.max, Math.max(0.5, ui.vont.qtd + Number(el.dataset.v) * (ui.vont.qtd < 1 || (ui.vont.qtd === 1 && el.dataset.v === '-1') ? 0.5 : 1))); return render(); }
+    case 'vont-receita': ui.bkQ = el.dataset.v; ui.bkSource = 'all'; ui.bkCat = ''; location.hash = '#receitas'; return;
     case 'vont-novo': ui.vont = null; return render();
     case 'vont-save': {
       const V = ui.vont, v = VONTADES.find((x) => x.id === V.id);

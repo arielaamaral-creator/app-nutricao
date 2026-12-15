@@ -33,3 +33,12 @@ test('modo conforto: docinho no lanche da tarde e jantar aconchegante, dentro da
   assert.ok(Math.abs(conf.projected.kcal - normal.projected.kcal) < 200);
   assert.ok(!normal.meals.some((m) => m.plan?.items?.some((i) => i.food.id.startsWith('chocolate'))));
 });
+
+import { vontadesSemana, tomVontade } from '../js/vontades.js';
+test('vontades: 2 livres por semana, depois fica firme', () => {
+  const days = { '2026-12-10': { date: '2026-12-10', extras: [{ vontade: 'pizza' }] }, '2026-12-14': { date: '2026-12-14', extras: [{ vontade: 'sorvete' }, { nome: 'x' }] }, '2026-12-01': { date: '2026-12-01', extras: [{ vontade: 'bolo' }] } };
+  assert.equal(vontadesSemana(days, '2026-12-15'), 2);
+  assert.equal(tomVontade(0).nivel, 'livre');
+  assert.equal(tomVontade(2).nivel, 'atencao');
+  assert.equal(tomVontade(4).nivel, 'firme');
+});

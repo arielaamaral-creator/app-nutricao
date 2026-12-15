@@ -35,3 +35,26 @@ export function dicasDanos(v, qtd) {
   d.push('Beba água ao longo do dia e mantenha a proteína nas próximas refeições.');
   return d;
 }
+
+/** Quantas "vontades" ela registrou nos últimos 7 dias (até a data). */
+export function vontadesSemana(days, date) {
+  const ini = new Date(date + 'T12:00:00'); ini.setDate(ini.getDate() - 6);
+  const desde = ini.toISOString().slice(0, 10);
+  return Object.values(days).filter((d) => d.date >= desde && d.date <= date)
+    .reduce((n, d) => n + (d.extras || []).filter((x) => x.vontade).length, 0);
+}
+export const VONTADES_LIVRES = 2;
+
+// Trocas gostosas quando a vontade vira rotina (busca no acervo de receitas).
+export const TROCAS = {
+  pizza: ['pizza'], hamburguer: ['hamburguer', 'hambúrguer'], batataFrita: ['batata', 'chips'], salgado: ['coxinha', 'empada', 'pastel', 'esfiha'],
+  brigadeiro: ['brigadeiro', 'docinho'], chocolate: ['chocolate', 'brownie'], bolo: ['bolo'], sorvete: ['sorvete', 'picolé', 'nice cream'],
+  acai: ['açaí', 'acai'], lasanha: ['lasanha', 'escondidinho'], refri: ['refrigerante', 'suco'], cerveja: [], vinho: [],
+};
+
+/** Tom da tela conforme a frequência: livre, atenção ou firme. */
+export function tomVontade(n) {
+  if (n < VONTADES_LIVRES) return { nivel: 'livre', texto: `Você tem ${VONTADES_LIVRES - n} vontade${VONTADES_LIVRES - n > 1 ? 's' : ''} livre${VONTADES_LIVRES - n > 1 ? 's' : ''} nesta semana. Aproveite sem culpa.` };
+  if (n === VONTADES_LIVRES) return { nivel: 'atencao', texto: 'Esta já passa das 2 vontades livres da semana. Pode comer, mas que tal uma versão caseira que mata a vontade e ajuda no processo?' };
+  return { nivel: 'firme', texto: `Já foram ${n} vontades nos últimos 7 dias. Vontade todo dia não é vontade, é hábito, e ele atrasa seu resultado. Vamos de troca gostosa hoje? Se a fome estiver grande, pode ser que as refeições estejam pequenas: me conta na conversa com o nutri.` };
+}

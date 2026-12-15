@@ -967,3 +967,7 @@ button.in-water { cursor: pointer; font: inherit; font-size: .9rem; font-weight:
 .vont.on { border-color: var(--brand); background: var(--brand-soft); }
 .vont-qtd { display: flex; align-items: center; justify-content: center; gap: 1rem; margin: .4rem 0; }
 .vont-qtd strong { min-width: 9rem; text-align: center; }
+.vont-tom.atencao { border-color: #e8b931; }
+.vont-tom.firme { border-color: var(--danger); }
+.vont-tom .hint { margin: .3rem 0 0; }
+.vont-trocas { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .7rem; }
