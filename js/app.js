@@ -4,7 +4,7 @@ import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf, M
 import { planDayCustom, planAverage, optionTotal, chosenOption, generatePlan, recipeOption } from './plan.js';
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
 import { shoppingList } from './shopping.js';
-import { isoWeek, weekStreak, achievements, monthReport, weekSummary, adherenceScore } from './progress.js';
+import { isoWeek, weekStreak, achievements, monthReport, weekSummary, adherenceScore, ajusteRitmo } from './progress.js';
 import { FOODS, FOOD_BY_ID, GROUP_NAMES } from './foods.js';
 import { load, save, exportJson, importJson, reset, todayStr, isDemo, enterDemo, exitDemo } from './store.js';
 import { buildDemo } from './demo.js';
@@ -128,7 +128,7 @@ function renderInicio() {
   const ringBox = (p, cls, big, label, href) => `<a class="in-ring" href="${href}"><span class="in-ring-svg">${ringSvg(p, cls, 74, 8)}<b>${big}</b></span><small>${label}</small></a>`;
 
   const atalhos = [
-    ['🍽️', 'Plano do dia', '#hoje'], ['🍕', 'Comer fora', '#guia'], ['📊', 'Relatório', '#evolucao'], ['🏅', 'Medalhas', '#evolucao'],
+    ['🍽️', 'Plano do dia', '#hoje'], ['🍕', 'Comer fora', '#guia/fora'], ['📊', 'Relatório', '#evolucao'], ['🏅', 'Medalhas', '#evolucao'],
   ];
 
   return `
@@ -148,10 +148,26 @@ function renderInicio() {
       <p>Para o cardápio automático, preencha o <a href="#perfil">Perfil</a> e faça uma <a href="#avaliacao">Avaliação</a> (ou só um check-in de peso). Se preferir seguir um plano seu, monte em <a href="#plano">Meu plano</a>.</p>
       <button class="primary demo-btn" data-act="demo-on">👀 Ver o app com dados de exemplo</button>
     </section>`}
+    ${avaliacaoMesCard()}
     ${renderCoach(day)}
     <div class="in-atalhos">${atalhos.map(([i, l, h]) => `<a href="${h}"><span>${i}</span><small>${l}</small></a>`).join('')}</div>
     ${renderWellbeing(day)}
     ${treinoHint(day)}`;
+}
+
+// Avaliação corporal é mensal. Sem medidas, o plano segue pelo peso dos check-ins.
+function avaliacaoMesCard() {
+  if (isDemo() || !state.profile.altura) return '';
+  const last = sortedAssessments().pop();
+  const mes = todayStr().slice(0, 7);
+  if (state.lembretes?.avalAdiado === mes) return '';
+  if (last && shiftDate(last.data, 30) > todayStr()) return '';
+  return `<section class="card callout">
+    <strong>${last ? 'Hora da avaliação do mês 📏' : 'Faça sua primeira avaliação 📏'}</strong>
+    <p class="hint">Uma vez por mês: medidas e dobras mostram se o que sai é gordura e se a massa magra está sendo preservada (é ela que deixa o corpo firme e ajuda a emagrecer).</p>
+    <p class="hint">Não tem como medir agora? Tudo bem: o plano continua se ajustando pelo peso e pelas respostas dos check-ins, com proteína alta para proteger a massa magra.</p>
+    <div class="row"><a class="button primary" href="#avaliacao">Fazer avaliação</a><button data-act="aval-depois">Este mês não</button></div>
+  </section>`;
 }
 
 // ---------- Plano do dia ----------
@@ -193,6 +209,7 @@ function renderToday() {
     </div>`}
     ${nutriPanel(plan, targets, own)}
       ${targets.bonus ? `<p class="hint">Inclui +${fmt(targets.bonus)} kcal pela atividade de hoje.</p>` : ''}
+      ${targets.ajuste ? `<p class="hint">⚖️ ${esc(targets.ajuste)}</p>` : ''}
     </section>
     <h3 class="sec-title">Refeições ${isToday ? 'de hoje' : 'do dia'}</h3>
     <p class="hint sec-hint">${own ? 'Toque na refeição para ver as opções. O círculo marca como feita.' : 'Toque na refeição para ver os alimentos. O círculo marca como feita; o app redistribui o que falta.'}</p>` : `
@@ -340,10 +357,10 @@ function renderActivity(day) {
     ${ui.syncMsg ? `<p class="hint">${esc(ui.syncMsg)}</p>` : ''}
     ${open ? `<form class="inline" data-form="activity">
       <div class="grid2">
-        <label>Tipo <select name="tipo">${Object.entries(ACTIVITY_TYPES).map(([k, v]) => `<option value="${k}">${v.emoji} ${v.nome}</option>`).join('')}</select></label>
+        <label>Tipo <select name="tipo" data-act="act-tipo">${Object.entries(ACTIVITY_TYPES).map(([k, v]) => `<option value="${k}">${v.emoji} ${v.nome}</option>`).join('')}</select></label>
         <label>Minutos <input name="minutos" type="number" min="1" max="600" inputmode="numeric" required></label>
       </div>
-      <label>O que fez (opcional) <input name="nome" maxlength="60" placeholder="ex.: treino de perna, aula de jump"></label>
+      <label><span class="act-nome-lab">O que fez (opcional)</span> <input name="nome" maxlength="60" placeholder="ex.: treino de perna, aula de jump"></label>
       <fieldset class="chips-field"><legend>Intensidade</legend>${Object.entries(INTENSITY).map(([k, v]) => `<label class="chip"><input type="radio" name="intensidade" value="${k}" ${k === 'moderada' ? 'checked' : ''}> ${v.nome}</label>`).join('')}</fieldset>
       <div class="grid2">
         <label>Calorias (do relógio, se tiver) <input name="kcal" type="number" min="0" max="5000" inputmode="numeric" placeholder="Em branco: o app estima"></label>
@@ -767,7 +784,7 @@ function renderConstancy(weights, fats) {
   const months = [...new Set([today.slice(0, 7), ...Object.keys(state.days).map((d) => d.slice(0, 7)), ...state.checkins.map((c) => c.data.slice(0, 7))])].sort().reverse();
   const month = ui.month && months.includes(ui.month) ? ui.month : months[0];
   const r = monthReport({ month, checkins: state.checkins, days: state.days, weights, fats, waterGoalMl: goal });
-  const monthName = (m) => new Date(m + '-15T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const monthName = (m) => { const t = new Date(m + '-15T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
   const signed = (v, d, u) => v == null ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt(Math.abs(v), d)} ${u}`;
   const tile = (label, value, sub = '') => `<div class="tile"><small>${label}</small><strong>${value}</strong>${sub ? `<small>${sub}</small>` : ''}</div>`;
 
@@ -779,7 +796,7 @@ function renderConstancy(weights, fats) {
       <ul class="ach">${ach.map((a) => `<li class="${a.ok ? 'ok' : ''}"><span>${a.emoji}</span>${esc(a.nome)}</li>`).join('')}</ul>
     </section>
     <section class="card">
-      <div class="row-between"><h2>Relatório do mês</h2>
+      <div class="rep-head"><h2>Relatório do mês</h2>
         <select data-act="month" aria-label="Mês">${months.map((m) => `<option value="${m}" ${m === month ? 'selected' : ''}>${monthName(m)}</option>`).join('')}</select></div>
       <div class="tiles">
         ${tile('Check-ins', fmt(r.checkins), r.adesao != null ? `adesão média ${fmt(r.adesao, 1)} de 5` : '')}
@@ -1266,10 +1283,22 @@ function kitchenResults() {
     return list.length ? `<section class="card cz cz-list"><h3>${group}</h3>${list.map(guideLink).join('')}</section>`:'';
   }).join('') : '<section class="card cz"><p>Nenhum guia encontrado. Tente outra palavra ou outro tema.</p><button data-act="cz-reset">Limpar busca e filtros</button></section>';
 }
+function comerForaHtml() {
+  return `    <section class="card">
+      <h2>Vou comer fora</h2>
+      <p class="hint">Sem culpa: dá para fazer boas escolhas em qualquer lugar. Toque na situação. Depois, lance o que comeu em "Fora do plano" ou marque a refeição como trocada.</p>
+    </section>
+    ${GUIDE.map((g) => `<section class="card guide ${ui.guideOpen === g.id ? 'open' : ''}">
+      <button class="guide-head" data-act="guide" data-id="${g.id}"><span>${g.emoji}</span><strong>${g.nome}</strong><span class="chev">${ui.guideOpen === g.id ? '▾' : '▸'}</span></button>
+      ${ui.guideOpen === g.id ? `<ul class="tips">${g.dicas.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
+    </section>`).join('')}`;
+}
+
 function renderGuide() {
   const id=location.hash.split('/')[1];
   const g=[CATALOGO,...APRENDER].find(x=>x.id===id);
   if(g) return '<a class="cz-back" href="#guia">‹ Todos os guias</a>' + (g===CATALOGO ? kitchenCatalog() : kitchenArticle(g));
+  if(id==='fora') return comerForaHtml() + '<p class="hint center">Valores e dicas são orientações gerais. <a href="#guia">Ver todos os guias</a></p>';
   return `<section class="card cz cz-home">
     <div class="cz-top"><div><div class="cz-label">Aprender</div><h2>Guia de cozinha</h2></div>
     <svg viewBox="0 0 100 72" width="88" height="66" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
@@ -1283,14 +1312,7 @@ function renderGuide() {
     </section>
     <div id="cz-results" aria-live="polite">${kitchenResults()}</div>
     <div id="cz-out" ${ui.czQ||ui.czGroup?'hidden':''}>
-    <section class="card">
-      <h2>Vou comer fora</h2>
-      <p class="hint">Sem culpa: dá para fazer boas escolhas em qualquer lugar. Toque na situação. Depois, lance o que comeu em "Fora do plano" ou marque a refeição como trocada.</p>
-    </section>
-    ${GUIDE.map((g) => `<section class="card guide ${ui.guideOpen === g.id ? 'open' : ''}">
-      <button class="guide-head" data-act="guide" data-id="${g.id}"><span>${g.emoji}</span><strong>${g.nome}</strong><span class="chev">${ui.guideOpen === g.id ? '▾' : '▸'}</span></button>
-      ${ui.guideOpen === g.id ? `<ul class="tips">${g.dicas.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
-    </section>`).join('')}
+    ${comerForaHtml()}
     <p class="hint center">Valores e dicas são orientações gerais.</p></div>`;
 }
 
@@ -2004,7 +2026,7 @@ function renderProfile() {
       <p class="hint">Seus dados ficam só neste aparelho. Baixe um backup de vez em quando, e use-o para passar os dados para outro celular.</p>
       <div class="row">
         <button data-act="export">Baixar backup</button>
-        <label class="button">Restaurar backup<input type="file" accept="application/json,.json" data-act="import" hidden></label>
+        <button data-act="import-pick">Restaurar backup</button><input type="file" id="import-file" accept="application/json,.json" data-act="import" hidden>
         <button class="danger" data-act="reset">Apagar tudo</button>
       </div>
     </section>
@@ -2032,7 +2054,10 @@ function renderQuestionario() {
         ${Object.entries(RESTRICOES).map(([k, v]) => check('restricoes', k, v, q.restricoes.includes(k))).join('')}</fieldset>
       <label>Outra alergia ou restrição <input name="outras" maxlength="200" value="${esc(q.outras)}" placeholder="ex.: kiwi, corante, FODMAP"></label>
       <label>Alimentos que você não gosta <input name="naoGosta" maxlength="200" value="${esc(q.naoGosta)}" placeholder="ex.: fígado, quiabo, beterraba"></label>
-      <p class="hint">Para tirar um alimento específico do cardápio, use também a aba <a href="#alimentos">Alimentos</a>.</p>
+      <details class="ng-list" ${(q.naoGostaIds || []).length ? 'open' : ''}><summary>Marcar na lista os alimentos que você não gosta${(q.naoGostaIds || []).length ? ` (${q.naoGostaIds.length})` : ''}</summary>
+        ${Object.entries(GROUP_NAMES).map(([g, gn]) => { const fs = FOODS.filter((f) => f.grupo === g && !f.receita).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')); return fs.length ? `<fieldset class="chips-field"><legend>${esc(gn)}</legend>${fs.map((f) => `<label class="chip"><input type="checkbox" name="naoGostaIds" value="${f.id}" ${(q.naoGostaIds || []).includes(f.id) ? 'checked' : ''}> ${esc(f.nome)}</label>`).join('')}</fieldset>` : ''; }).join('')}
+      </details>
+      <p class="hint">O que você marcar ou escrever aqui sai do cardápio, das trocas e das receitas sugeridas.</p>
       ${PERGUNTAS.map((pg) => `<fieldset class="chips-field"><legend>${esc(pg.titulo)}</legend>
         ${Object.entries(pg.op).map(([k, l]) => `<label class="chip"><input type="radio" name="q_${pg.id}" value="${k}" ${String(r[pg.id]) === k ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</fieldset>`).join('')}
       <button class="primary">Salvar respostas</button>
@@ -2382,7 +2407,13 @@ function currentTargets() {
 
 // Metas do dia com o que foi combinado com o nutri de bolso (proteína por kg).
 function targetsFor(ev, tipo) {
-  const t = dailyTargets(ev, state.profile.objetivo, tipo);
+  let t = dailyTargets(ev, state.profile.objetivo, tipo);
+  // Ajuste pelo ritmo do peso: mexe só no carboidrato, proteína e gordura ficam (cuida da massa magra).
+  const aj = ajusteRitmo({ weights: weightPoints(), objetivo: state.profile.objetivo, today: todayStr() });
+  if (aj.fator !== 1) {
+    const kcal = Math.max(ev.tmb || 0, t.kcal * aj.fator);
+    t = { ...t, kcal, c: Math.max(50, t.c + (kcal - t.kcal) / 4), ajuste: aj.motivo };
+  }
   const g = state.prefs?.proteinaGkg;
   if (!g) return t;
   const p = g * ev.peso;
@@ -2637,6 +2668,8 @@ document.addEventListener('click', (e) => {
       return persist();
     }
     case 'day-set': viewDate = el.dataset.v; ui.openSubs = ui.outFor = ui.extraOpen = null; return render();
+    case 'aval-depois': state.lembretes = { ...(state.lembretes || {}), avalAdiado: todayStr().slice(0, 7) }; return persist();
+    case 'import-pick': return document.getElementById('import-file')?.click();
     case 'water-open': ui.waterOpen = !ui.waterOpen; return render();
     case 'plan-pdf': return printPlan();
     case 'aviso-depois': state.lembretes = { ...(state.lembretes || {}), avisoAdiado: true }; save(state); return render();
@@ -2727,6 +2760,13 @@ document.addEventListener('change', (e) => {
   if (el.dataset.act === 'imp-mhora') { ui.imp.plano.refeicoes[Number(el.dataset.m)].hora = el.value; return; }
   if (el.dataset.act === 'food-group') return filterFoods();
   const act = el.dataset.act;
+  if (act === 'act-tipo') {
+    const f = el.form, outro = el.value === 'outro';
+    f.querySelector('.act-nome-lab').textContent = outro ? 'Nome do exercício' : 'O que fez (opcional)';
+    f.nome.required = outro; f.nome.placeholder = outro ? 'ex.: beach tennis, stand up paddle' : 'ex.: treino de perna, aula de jump';
+    if (outro) f.nome.focus();
+    return;
+  }
   if (act === 'steps') { getDay(viewDate).passos = num(el.value); save(state); return; }
   if (act === 'sleep-hours') { getDay(viewDate).horasSono = num(el.value); save(state); return; }
   if (act === 'plan-active') { state.plan.ativo = el.checked; save(state); toast(el.checked ? 'Usando meu plano' : 'Usando o cardápio automático'); return; }
@@ -2851,7 +2891,7 @@ document.addEventListener('submit', (e) => {
   }
   if (kind === 'questionario') {
     const fd = new FormData(form);
-    const q = { ...emptyQuestionario(), alergias: fd.getAll('alergias'), restricoes: fd.getAll('restricoes'), outras: String(fd.get('outras') || '').trim(), naoGosta: String(fd.get('naoGosta') || '').trim(), respostas: {} };
+    const q = { ...emptyQuestionario(), alergias: fd.getAll('alergias'), restricoes: fd.getAll('restricoes'), outras: String(fd.get('outras') || '').trim(), naoGosta: String(fd.get('naoGosta') || '').trim(), naoGostaIds: fd.getAll('naoGostaIds'), respostas: {} };
     for (const pg of PERGUNTAS) { const v = fd.get('q_' + pg.id); if (v) q.respostas[pg.id] = v; }
     applyQuestionario(state, q);
     persist();

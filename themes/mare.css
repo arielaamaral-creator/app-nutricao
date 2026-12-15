@@ -925,3 +925,11 @@ button.in-water { cursor: pointer; font: inherit; font-size: .9rem; font-weight:
   #print-report.pr-plan ul { margin: 0 0 6px; padding-left: 18px; }
   #print-report.pr-plan li span { color: #555; }
 }
+
+/* Botões alinhados lado a lado */
+.row > button, .row > .button { margin: 0 !important; min-height: 2.75rem; line-height: 1.2; vertical-align: middle; }
+.rep-head { display: flex; flex-direction: column; gap: .5rem; margin-bottom: .8rem; }
+.rep-head h2 { margin: 0; }
+.rep-head select { width: 100%; min-width: 0; }
+.ng-list { margin: .3rem 0 .6rem; }
+.ng-list summary { cursor: pointer; font-weight: 600; padding: .5rem 0; color: var(--brand); }

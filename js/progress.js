@@ -104,3 +104,27 @@ export function weekSummary({ days, date, today, mealsPerDay, waterGoalFor }) {
 
 /** Converte a adesão (%) numa nota de 1 a 5. */
 export const adherenceScore = (pct) => (pct == null ? 3 : Math.min(5, Math.max(1, Math.round(pct / 25) + 1)));
+
+/**
+ * Ajuste pelo ritmo do peso (check-ins e avaliações das últimas 4 semanas).
+ * Perder rápido demais (> 1% do peso por semana) puxa massa magra junto: sobe um pouco as calorias.
+ * Peso parado há 3 semanas ou mais: desce um pouco. Ganhar massa sem ganho: sobe um pouco.
+ */
+export function ajusteRitmo({ weights, objetivo, today }) {
+  const ini = new Date(today + 'T12:00:00'); ini.setDate(ini.getDate() - 28);
+  const desde = ini.toISOString().slice(0, 10);
+  const pts = weights.filter((p) => p.x >= desde && p.x <= today);
+  if (pts.length < 2) return { fator: 1, motivo: '' };
+  const a = pts[0], b = pts[pts.length - 1];
+  const dias = (new Date(b.x + 'T12:00:00') - new Date(a.x + 'T12:00:00')) / 864e5;
+  if (dias < 10) return { fator: 1, motivo: '' };
+  const porSemana = ((b.y - a.y) / dias) * 7;
+  const pct = (porSemana / b.y) * 100;
+  const kg = Math.abs(porSemana).toFixed(1).replace('.', ',');
+  if (objetivo === 'perder' || !objetivo) {
+    if (pct < -1) return { fator: 1.08, motivo: `Você está perdendo ${kg} kg por semana, rápido demais para preservar a massa magra. Subi um pouco as calorias.` };
+    if (pct > -0.1 && dias >= 21) return { fator: 0.95, motivo: 'Seu peso ficou parado nas últimas semanas. Reduzi um pouco as calorias, mantendo a proteína alta.' };
+  }
+  if (objetivo === 'ganhar' && pct < 0.1 && dias >= 21) return { fator: 1.05, motivo: 'Seu peso não subiu nas últimas semanas. Aumentei um pouco as calorias.' };
+  return { fator: 1, motivo: '' };
+}

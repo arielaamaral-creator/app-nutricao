@@ -45,7 +45,7 @@ export const PERGUNTAS = [
 ];
 
 export function emptyQuestionario() {
-  return { alergias: [], restricoes: [], outras: '', naoGosta: '', respostas: {}, auto: [], respondido: null };
+  return { alergias: [], restricoes: [], outras: '', naoGosta: '', naoGostaIds: [], respostas: {}, auto: [], respondido: null };
 }
 
 // Palavras nos ingredientes das receitas dos livros que indicam o alérgeno.
@@ -68,9 +68,18 @@ PALAVRAS.vegana = [...PALAVRAS.vegetariana, ...PALAVRAS.leite, ...PALAVRAS.ovo, 
 
 const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
+const textTerms = (t) => String(t || '').split(/[,;\n]+/).map((x) => semAcento(x.trim())).filter((x) => x.length >= 3);
+/** Palavras dos alimentos que ela não gosta (lista marcada + texto livre). */
+export function dislikedTerms(q) {
+  const nomes = (q.naoGostaIds || []).map((id) => FOODS.find((f) => f.id === id)?.nome).filter(Boolean)
+    .map((n) => semAcento(n.replace(/\(.*?\)/g, '').split(',')[0].trim()));
+  return [...new Set([...nomes, ...textTerms(q.naoGosta)])].filter((x) => x.length >= 3);
+}
+
 /** Receitas dos livros com ingrediente que ela não pode comer. */
 export function recipesExcluded(q, receitasLivros = []) {
-  const ws = [...(q.alergias || []), ...(q.restricoes || [])].flatMap((k) => PALAVRAS[k] || []).map(semAcento);
+  const ws = [...(q.alergias || []), ...(q.restricoes || [])].flatMap((k) => PALAVRAS[k] || []).map(semAcento)
+    .concat(dislikedTerms(q));
   if (!ws.length) return [];
   return receitasLivros.filter((r) => {
     const txt = ' ' + semAcento([r.nome, ...(r.ingredientesTexto || r.ingredientes || [])].join(' ')) + ' ';
@@ -83,6 +92,9 @@ export function excludedFrom(q) {
   const ids = new Set();
   for (const k of q.alergias || []) for (const id of ALERGIAS[k]?.ids || []) ids.add(id);
   for (const k of q.restricoes || []) for (const id of RESTRICOES[k]?.ids || []) ids.add(id);
+  for (const id of q.naoGostaIds || []) ids.add(id);
+  const termos = textTerms(q.naoGosta);
+  if (termos.length) for (const f of FOODS) if (!f.receita && termos.some((t) => semAcento(f.nome).includes(t))) ids.add(f.id);
   const known = new Set(FOODS.map((f) => f.id));
   return [...ids].filter((id) => known.has(id));
 }
