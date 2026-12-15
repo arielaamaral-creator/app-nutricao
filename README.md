@@ -4,7 +4,8 @@ App web (PWA) para uso pessoal. Funciona no navegador do celular, pode ser insta
 
 ## O que faz
 
-- **Perfil:** sexo, data de nascimento, altura, nível de atividade, objetivo e alimentos que você não come.
+- **Perfil:** sexo, data de nascimento, altura, nível de atividade e objetivo.
+- **Alimentos:** tabela com mais de 100 alimentos (TACO), busca por nome e grupo, marcar o que você não come e cadastrar alimentos próprios a partir do rótulo.
 - **Avaliação:** peso, dobras cutâneas (Jackson-Pollock 3 ou 7) e circunferências. Calcula % de gordura, massa magra e gorda, IMC, cintura/quadril, cintura/altura, metabolismo basal e gasto total do dia, e define a meta de calorias e macros.
 - **Hoje:** cardápio do dia com 5 refeições em medidas caseiras, rodízio de alimentos e trocas equivalentes. Escolha dia normal, de treino ou de descanso, e marque cada refeição como feita, pulada ou feita fora: o app redistribui o que falta entre as próximas.
 - **Evolução:** check-in semanal (peso, adesão, energia, fome, sono) e gráficos de peso, % de gordura, massa magra e cintura.

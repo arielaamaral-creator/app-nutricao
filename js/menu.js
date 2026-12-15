@@ -10,15 +10,15 @@ export const MEALS = [
     slots: [
       { key: 'carb', tipo: 'carb', opcoes: ['paoFrances', 'paoIntegral', 'tapioca', 'cuscuz', 'aveia'] },
       { key: 'prot', tipo: 'proteina', opcoes: ['ovo', 'cottage', 'ovo', 'iogurte'] },
-      { key: 'fruta', tipo: 'fixo', opcoes: ['banana', 'mamao', 'morango', 'maca'] },
+      { key: 'fruta', tipo: 'fixo', opcoes: ['banana', 'mamao', 'morango', 'maca', 'abacaxi', 'kiwi'] },
     ],
   },
   {
     id: 'lancheManha', nome: 'Lanche da manhã', hora: '10:00', share: 0.1,
     slots: [
-      { key: 'fruta', tipo: 'fixo', opcoes: ['maca', 'laranja', 'banana', 'manga'] },
+      { key: 'fruta', tipo: 'fixo', opcoes: ['maca', 'laranja', 'pera', 'manga', 'mexerica', 'goiaba'] },
       { key: 'prot', tipo: 'proteina', opcoes: ['iogurte', 'cottage', 'iogurte'] },
-      { key: 'gord', tipo: 'gordura', opcoes: ['castanha', 'pastaAmendoim'] },
+      { key: 'gord', tipo: 'gordura', opcoes: ['castanha', 'pastaAmendoim', 'caju', 'amendoa'] },
     ],
   },
   {
@@ -27,7 +27,7 @@ export const MEALS = [
       { key: 'veg1', tipo: 'fixo', opcoes: ['salada'] },
       { key: 'veg2', tipo: 'fixo', opcoes: ['legumes'] },
       { key: 'leg', tipo: 'fixo', opcoes: ['feijaoCarioca', 'feijaoPreto', 'feijaoCarioca', 'lentilha'] },
-      { key: 'prot', tipo: 'proteina', opcoes: ['frango', 'patinho', 'tilapia', 'frango', 'patinho'] },
+      { key: 'prot', tipo: 'proteina', opcoes: ['frango', 'patinho', 'tilapia', 'carneMoida', 'frango', 'alcatra'] },
       { key: 'carb', tipo: 'carb', opcoes: ['arroz', 'arrozInt', 'batata', 'macarrao', 'arroz', 'mandioca'] },
       { key: 'gord', tipo: 'gordura', opcoes: ['azeite'] },
     ],
@@ -35,7 +35,7 @@ export const MEALS = [
   {
     id: 'lancheTarde', nome: 'Lanche da tarde', hora: '16:00', share: 0.15,
     slots: [
-      { key: 'fruta', tipo: 'fixo', opcoes: ['banana', 'morango', 'mamao', 'maca'] },
+      { key: 'fruta', tipo: 'fixo', opcoes: ['banana', 'morango', 'mamao', 'uva', 'melao'] },
       { key: 'prot', tipo: 'proteina', opcoes: ['iogurte', 'whey', 'cottage', 'ovo'] },
       { key: 'carb', tipo: 'carb', opcoes: ['aveia', 'paoIntegral', 'tapioca'] },
     ],
@@ -45,8 +45,8 @@ export const MEALS = [
     slots: [
       { key: 'veg1', tipo: 'fixo', opcoes: ['salada'] },
       { key: 'veg2', tipo: 'fixo', opcoes: ['legumes'] },
-      { key: 'prot', tipo: 'proteina', opcoes: ['tilapia', 'frango', 'patinho', 'atum', 'frango'] },
-      { key: 'carb', tipo: 'carb', opcoes: ['batataDoce', 'arroz', 'mandioca', 'arrozInt', 'cuscuz'] },
+      { key: 'prot', tipo: 'proteina', opcoes: ['tilapia', 'frango', 'carneMoida', 'salmao', 'frango', 'merluza'] },
+      { key: 'carb', tipo: 'carb', opcoes: ['batataDoce', 'arroz', 'mandioquinha', 'arrozInt', 'cuscuz', 'abobora', 'quinoa'] },
       { key: 'gord', tipo: 'gordura', opcoes: ['azeite', 'abacate'] },
     ],
   },
@@ -127,6 +127,11 @@ export function buildMeal(meal, target, foodsBySlot) {
 
 /** Lista de substituições equivalentes para um item. */
 export function substitutes(item, excluded = []) {
+  // Vegetais trocam pela mesma quantidade.
+  if (item.food.grupo === 'vegetal') {
+    return FOODS.filter((f) => f.grupo === 'vegetal' && f.id !== item.food.id && !excluded.includes(f.id))
+      .map((f) => ({ food: f, g: item.g }));
+  }
   const key = SUB_KEY[item.food.grupo];
   if (!key) return [];
   const ref = item.food[key] * item.g;

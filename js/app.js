@@ -1,10 +1,11 @@
 import { evaluate, dailyTargets, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
 import { planDay, substitutes, portionLabel, estimateOut } from './menu.js';
-import { FOODS, GROUP_NAMES } from './foods.js';
+import { FOODS, GROUP_NAMES, setCustomFoods } from './foods.js';
 import { load, save, exportJson, importJson, reset, todayStr } from './store.js';
 import { lineChart } from './chart.js';
 
 let state = load();
+setCustomFoods(state.customFoods);
 let viewDate = todayStr();
 const ui = { openSubs: null, outFor: null, editing: null, draft: null };
 
@@ -229,10 +230,60 @@ function renderProgress() {
     </ul></section>` : ''}`;
 }
 
+
+// ---------- Alimentos ----------
+function renderFoods() {
+  const groupOpts = Object.entries(GROUP_NAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  const sorted = [...FOODS].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const off = state.excluded.length;
+  return `
+    <div class="search">
+      <input type="search" placeholder="Buscar alimento" data-act="food-search" aria-label="Buscar alimento">
+      <select data-act="food-group" aria-label="Grupo"><option value="">Todos</option>${groupOpts}</select>
+    </div>
+    <section class="card">
+      <p class="count">${FOODS.length} alimentos<span id="offcount">${off ? ` · ${off} fora do cardápio` : ''}</span>. Desmarque o que você não come: o app troca por outro do mesmo grupo. Valores por 100 g.</p>
+      <ul class="foods">
+        ${sorted.map((f) => `<li data-name="${esc(norm(f.nome))}" data-group="${f.grupo}">
+          <input type="checkbox" data-act="food-toggle" data-id="${f.id}" ${state.excluded.includes(f.id) ? '' : 'checked'} aria-label="Usar ${esc(f.nome)} no cardápio">
+          <span class="name">${esc(f.nome)}${f.custom ? '<span class="tag">meu</span>' : ''}
+            <small>${GROUP_NAMES[f.grupo]} · ${fmt(f.kcal)} kcal · P ${fmt(f.p, 1)} · C ${fmt(f.c, 1)} · G ${fmt(f.f, 1)} · ${esc(f.unidade.nome)} = ${fmt(f.unidade.g)} g</small></span>
+          ${f.custom ? `<button class="link danger" data-act="del-food" data-id="${f.id}">Apagar</button>` : '<span></span>'}
+        </li>`).join('')}
+      </ul>
+    </section>
+    <section class="card">
+      <h2>Cadastrar alimento</h2>
+      <p class="hint">Use a tabela nutricional da embalagem. Se ela mostrar valores por porção, converta para 100 g.</p>
+      <form data-form="food">
+        <label>Nome <input name="nome" required maxlength="60" placeholder="ex.: Pão de queijo da padaria"></label>
+        <div class="grid2">
+          <label>Grupo <select name="grupo" required>${groupOpts}</select></label>
+          <label>Calorias (kcal/100 g) <input name="kcal" type="number" step="1" min="0" max="900" inputmode="decimal" required></label>
+          <label>Proteína (g/100 g) <input name="p" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
+          <label>Carboidrato (g/100 g) <input name="c" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
+          <label>Gordura (g/100 g) <input name="f" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
+          <label>Medida caseira <input name="unome" placeholder="ex.: unidade" maxlength="30"></label>
+          <label>Peso da medida (g) <input name="ug" type="number" step="1" min="1" max="1000" inputmode="decimal" placeholder="ex.: 40"></label>
+        </div>
+        <button class="primary">Cadastrar</button>
+      </form>
+    </section>`;
+}
+
+function norm(s) { return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+
+function filterFoods() {
+  const q = norm($('[data-act=food-search]')?.value || '');
+  const g = $('[data-act=food-group]')?.value || '';
+  document.querySelectorAll('.foods li').forEach((li) => {
+    li.hidden = (q && !li.dataset.name.includes(q)) || (g && li.dataset.group !== g);
+  });
+}
+
 // ---------- Perfil ----------
 function renderProfile() {
   const p = state.profile;
-  const groups = Object.keys(GROUP_NAMES).filter((g) => g !== 'vegetal');
   return `
     <section class="card">
       <h2>Seus dados</h2>
@@ -257,13 +308,6 @@ function renderProfile() {
       </form>
     </section>
     <section class="card">
-      <h2>Alimentos que você não come</h2>
-      <p class="hint">Desmarque o que não quer no cardápio. O app escolhe outras opções do mesmo grupo.</p>
-      ${groups.map((g) => `<fieldset><legend>${GROUP_NAMES[g]}</legend><div class="chips">
-        ${FOODS.filter((f) => f.grupo === g).map((f) => `<label class="chip"><input type="checkbox" data-act="food-toggle" data-id="${f.id}" ${state.excluded.includes(f.id) ? '' : 'checked'}> ${esc(f.nome)}</label>`).join('')}
-      </div></fieldset>`).join('')}
-    </section>
-    <section class="card">
       <h2>Backup</h2>
       <p class="hint">Seus dados ficam só neste aparelho. Baixe um backup de vez em quando, e use-o para passar os dados para outro celular.</p>
       <div class="row">
@@ -280,7 +324,7 @@ function renderProfile() {
 }
 
 // ---------- Render e eventos ----------
-const ROUTES = { hoje: renderToday, avaliacao: renderAssessment, evolucao: renderProgress, perfil: renderProfile };
+const ROUTES = { hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile };
 
 function route() { return (location.hash.slice(1) || 'hoje').split('/')[0]; }
 
@@ -305,7 +349,7 @@ function currentTargets() {
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
-  if (!el || el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'file') return;
+  if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
   const act = el.dataset.act;
   const day = getDay(viewDate);
   switch (act) {
@@ -331,6 +375,14 @@ document.addEventListener('click', (e) => {
     case 'del-check':
       if (confirm('Apagar este check-in?')) { state.checkins = state.checkins.filter((c) => c.id !== el.dataset.id); persist(); }
       return;
+    case 'del-food':
+      if (confirm('Apagar este alimento?')) {
+        state.customFoods = state.customFoods.filter((f) => f.id !== el.dataset.id);
+        state.excluded = state.excluded.filter((x) => x !== el.dataset.id);
+        setCustomFoods(state.customFoods);
+        persist();
+      }
+      return;
     case 'export': {
       const blob = new Blob([exportJson(state)], { type: 'application/json' });
       const a = document.createElement('a');
@@ -341,7 +393,7 @@ document.addEventListener('click', (e) => {
       return;
     }
     case 'reset':
-      if (confirm('Apagar todos os dados deste aparelho? Baixe um backup antes, se quiser guardar.')) { state = reset(); persist(); }
+      if (confirm('Apagar todos os dados deste aparelho? Baixe um backup antes, se quiser guardar.')) { state = reset(); setCustomFoods([]); persist(); }
       return;
   }
 });
@@ -358,11 +410,14 @@ document.addEventListener('change', (e) => {
     const id = el.dataset.id;
     state.excluded = el.checked ? state.excluded.filter((x) => x !== id) : [...new Set([...state.excluded, id])];
     save(state);
+    const c = $('#offcount');
+    if (c) c.textContent = state.excluded.length ? ` · ${state.excluded.length} fora do cardápio` : '';
     return;
   }
+  if (el.dataset.act === 'food-group') return filterFoods();
   if (el.dataset.act === 'import' && el.files?.[0]) {
     el.files[0].text().then((t) => {
-      try { state = importJson(t); persist(); alert('Backup restaurado.'); } catch (err) { alert(err.message); }
+      try { state = importJson(t); setCustomFoods(state.customFoods); persist(); alert('Backup restaurado.'); } catch (err) { alert(err.message); }
     });
   }
 });
@@ -376,6 +431,10 @@ function formToAssessment(form, partial = false) {
   }
   return { data: fd.get('data'), peso: num(fd.get('peso')) ?? (partial ? '' : undefined), altura: num(fd.get('altura')), protocolo: fd.get('protocolo'), dobras, circ };
 }
+
+document.addEventListener('input', (e) => {
+  if (e.target.dataset.act === 'food-search') filterFoods();
+});
 
 document.addEventListener('submit', (e) => {
   const form = e.target;
@@ -404,6 +463,15 @@ document.addEventListener('submit', (e) => {
     state.checkins.push({ id: uid(), data: fd.get('data'), peso: num(fd.get('peso')), adesao: +fd.get('adesao'), energia: +fd.get('energia'), fome: +fd.get('fome'), sono: +fd.get('sono'), obs: fd.get('obs').trim() });
     persist();
     toast('Check-in salvo');
+  } else if (kind === 'food') {
+    const fd = new FormData(form);
+    const ug = num(fd.get('ug'));
+    const food = { id: 'c_' + uid(), nome: fd.get('nome').trim(), grupo: fd.get('grupo'), kcal: num(fd.get('kcal')) || 0, p: num(fd.get('p')) || 0, c: num(fd.get('c')) || 0, f: num(fd.get('f')) || 0,
+      unidade: ug ? { nome: fd.get('unome').trim() || 'porção', g: ug } : { nome: 'porção', g: 100 } };
+    state.customFoods = [...(state.customFoods || []), food];
+    setCustomFoods(state.customFoods);
+    persist();
+    toast('Alimento cadastrado');
   } else if (kind === 'out') {
     const kcal = num(new FormData(form).get('kcal')) || 0;
     getDay(viewDate).meals[form.dataset.meal] = { status: 'fora', outKcal: kcal, eaten: estimateOut(kcal, currentTargets()) };

@@ -7,6 +7,7 @@ const EMPTY = () => ({
   checkins: [],
   days: {},
   excluded: [],
+  customFoods: [],
 });
 
 export function load() {
