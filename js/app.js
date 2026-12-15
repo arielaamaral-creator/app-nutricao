@@ -2277,8 +2277,8 @@ function renderSyncSettings() {
     <p class="hint">Com o seu servidor na Cloudflare (grátis), você conversa com o nutri no próprio app do Claude e ele ajusta o cardápio aqui. O passo a passo está no arquivo <a href="https://github.com/arielaamaral-creator/app-nutricao/blob/main/servidor/README.md" target="_blank" rel="noopener">servidor/README.md</a>.</p>
     ${cfg ? `<p>Conectado a <strong>${esc(cfg.url.replace(/^https?:\/\//, ''))}</strong>.${st ? ` <small>${esc(st)}</small>` : ''}</p>
       <form data-form="claude-proj" class="stack claude-proj">
-        <label>Link do seu projeto "Nutri de bolso" no Claude <input name="link" type="url" value="${esc(state.prefs?.claudeProjeto || '')}" placeholder="https://claude.ai/project/..." autocomplete="off"></label>
-        <p class="hint">Abra o projeto no claude.ai, copie o endereço da barra (começa com claude.ai/project/) e cole aqui. Aí o botão "Abrir o Claude" vai direto para a conversa com o seu Nutri.</p>
+        <label>Link do seu projeto "Nutri de bolso" no Claude <input name="link" type="url" value="${esc(state.prefs?.claudeProjeto || '')}" placeholder="https://claude.ai/..." autocomplete="off"></label>
+        <p class="hint">Abra o projeto no claude.ai, copie o endereço da barra e cole aqui. Aí o botão "Abrir o Claude" vai direto para a conversa com o seu Nutri.</p>
         <button class="small">Salvar link</button>
       </form>
       <div class="row"><button class="small" data-act="sync-now">Sincronizar agora</button><button class="small" data-act="sync-qr">📱 Conectar outro aparelho</button><button class="link danger" data-act="sync-off">Desconectar</button></div>
@@ -3315,8 +3315,8 @@ document.addEventListener('submit', (e) => {
   }
   if (kind === 'claude-proj') {
     const v = String(new FormData(form).get('link') || '').trim();
-    const m = v.match(/^https:\/\/claude\.ai\/project\/[A-Za-z0-9-]+/);
-    if (v && !m) { toast('Cole o endereço do projeto, que começa com https://claude.ai/project/'); return; }
+    const m = v.match(/^https:\/\/claude\.ai\/(code\/)?project\/[A-Za-z0-9_-]+/);
+    if (v && !m) { toast('Cole o endereço do projeto, que começa com https://claude.ai/'); return; }
     state.prefs ||= {}; state.prefs.claudeProjeto = m ? m[0] : '';
     toast(m ? 'Pronto: o botão abre o seu Nutri' : 'Link apagado'); persist(); return;
   }
