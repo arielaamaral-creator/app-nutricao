@@ -297,3 +297,10 @@ details.card summary { cursor: pointer; font-weight: 600; }
 details.card .bridge { border: 0; padding: 0; margin: .5rem 0 0; }
 .stack { display: flex; flex-direction: column; gap: .6rem; }
 .week-tiles { grid-template-columns: repeat(3, 1fr); margin-bottom: .8rem; }
+
+/* Escolha de tema (vale para todos os temas) */
+.theme-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: .5rem; }
+.theme-opt { display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: .6rem .4rem; min-height: 44px; }
+.theme-opt .swatch { width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); }
+.theme-opt.on { outline: 2px solid var(--brand); outline-offset: 1px; font-weight: 600; }
+a.button { text-decoration: none; }

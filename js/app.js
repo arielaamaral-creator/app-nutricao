@@ -971,6 +971,7 @@ function renderProfile() {
       <p class="hint">${usingOwnPlan() ? 'Você está usando o seu plano.' : 'Você está usando o cardápio automático, montado a partir da avaliação.'}</p>
       <a class="button" href="#plano">📝 Meu plano</a>
     </section>
+    ${renderThemes()}
     ${renderSyncSettings()}
     ${renderChatSettings()}
     ${renderStravaSettings()}
@@ -993,6 +994,35 @@ function renderProfile() {
       <p>% de gordura: Jackson-Pollock (3 ou 7 dobras) com a equação de Siri; sem dobras, método da Marinha dos EUA. Metabolismo basal: Katch-McArdle quando há massa magra, senão Mifflin-St Jeor. Gasto total = metabolismo basal × fator de atividade. Alimentos: valores aproximados da Tabela TACO.</p>
       <p>São estimativas para acompanhar sua evolução. Não substituem a avaliação de uma nutricionista, principalmente se você tiver alguma condição de saúde.</p>
     </section>`;
+}
+
+// ---------- Aparência ----------
+const THEMES = [
+  { id: '', nome: 'Clássico', cor: '#2f6f5e', fundo: '#f4f6f3' },
+  { id: 'matcha', nome: 'Matcha', cor: '#42592b', fundo: '#faf7ec' },
+  { id: 'amora', nome: 'Amora', cor: '#823558', fundo: '#faf7f2' },
+  { id: 'pitaya', nome: 'Pitaya', cor: '#ab1248', fundo: '#ffe8ee' },
+  { id: 'mare', nome: 'Maré', cor: '#004bd7', fundo: '#eaf2ff' },
+];
+const currentTheme = () => localStorage.getItem('nutri:tema') || '';
+
+function applyTheme(id) {
+  const t = THEMES.find((x) => x.id === id) || THEMES[0];
+  if (t.id) localStorage.setItem('nutri:tema', t.id); else localStorage.removeItem('nutri:tema');
+  $('#tema-css').href = t.id ? `themes/${t.id}.css` : 'styles.css';
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.cor);
+}
+
+function renderThemes() {
+  const cur = currentTheme();
+  return `<section class="card">
+    <h2>Aparência</h2>
+    <div class="theme-picker" role="radiogroup" aria-label="Tema do app">
+      ${THEMES.map((t) => `<button class="theme-opt ${t.id === cur ? 'on' : ''}" role="radio" aria-checked="${t.id === cur}" data-act="theme" data-id="${t.id}">
+        <span class="swatch" style="background:linear-gradient(135deg, ${t.fundo} 50%, ${t.cor} 50%)"></span>${t.nome}</button>`).join('')}
+    </div>
+    <p class="hint">O modo claro ou escuro segue o do seu celular.</p>
+  </section>`;
 }
 
 // ---------- Conectar ao Claude (servidor próprio) ----------
@@ -1231,6 +1261,7 @@ document.addEventListener('click', (e) => {
     case 'chat-new':
       if (confirm('Limpar a conversa? O que o nutri anotou e os ajustes aplicados continuam valendo.')) { state.chat = { messages: [], view: [], ctx: '' }; persist(); }
       return;
+    case 'theme': applyTheme(el.dataset.id); return render();
     case 'sync-now': runSync(false).then(render); return;
     case 'sync-off':
       if (confirm('Desconectar deste servidor? Seus dados continuam neste aparelho.')) { setSyncConfig(null); ui.syncStatus = ''; render(); }
@@ -1625,6 +1656,8 @@ handleStravaReturn().then((handled) => {
 
 window.addEventListener('hashchange', () => { endScan(); if (route() !== 'adicionar') ui.add = null; ui.recipeFor = null; ui.editing = null; ui.draft = null; ui.openSubs = null; ui.extraOpen = null; ui.outFor = null; render(); window.scrollTo(0, 0); });
 render();
+
+document.querySelector('meta[name=theme-color]')?.setAttribute('content', (THEMES.find((t) => t.id === currentTheme()) || THEMES[0]).cor);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
