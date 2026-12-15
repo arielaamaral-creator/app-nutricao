@@ -2097,7 +2097,7 @@ function renderProfile() {
       <div class="avatar big">${p.foto ? `<img src="${p.foto}" alt="Sua foto">` : '👤'}</div>
       <div><h3>Foto de perfil</h3>
         <div class="row"><label class="button primary file-btn">${p.foto ? 'Trocar foto' : 'Escolher foto'}<input type="file" accept="image/*" data-act="photo-profile" hidden></label>
-        ${p.foto ? `${p.fotoOriginal ? '<button data-act="photo-adjust">Ajustar</button>' : ''}<button data-act="photo-profile-del">Remover</button>` : ''}</div>
+        ${p.foto ? `<button data-act="photo-adjust">✂️ Ajustar foto</button><button data-act="photo-profile-del">Remover</button>` : ''}</div>
         <p class="hint">Aparece no botão do perfil, lá no topo. Fica só neste aparelho (e na sincronização, se estiver ligada).</p></div>
     </section>
     <section class="card">
@@ -2643,7 +2643,7 @@ document.addEventListener('click', (e) => {
     case 'lembrete-depois': state.lembretes = { ...(state.lembretes || {}), adiado: true }; return persist();
     case 'lembrete-perm': return askPermission().then(() => { syncReminders(state.lembretes?.checkin, state.checkins); render(); });
     case 'photo-profile-del': delete state.profile.foto; delete state.profile.fotoOriginal; return persist();
-    case 'photo-adjust': if (state.profile.fotoOriginal) openCropper(state.profile.fotoOriginal, state.profile.fotoAjuste); return;
+    case 'photo-adjust': { const src = state.profile.fotoOriginal || state.profile.foto; if (src) openCropper(src, state.profile.fotoOriginal ? state.profile.fotoAjuste : undefined); return; }
     case 'photo-view': { const a = findActivity(el.dataset.src); if (a?.foto) showPhoto(a); return; }
     case 'photo-close': document.getElementById('photo-view')?.remove(); return;
     case 'photo-del': { const a = findActivity(el.dataset.id); if (a) { delete a.foto; document.getElementById('photo-view')?.remove(); persist(); } return; }
