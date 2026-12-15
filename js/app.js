@@ -380,7 +380,7 @@ function renderCoach(day) {
     <header class="row-between"><h3>Seu nutri de bolso</h3>${msgs.length > 2 ? `<button class="link" data-act="coach-all">${ui.coachAll ? 'Menos' : `Ver todas (${msgs.length})`}</button>` : ''}</header>
     ${shown.map((m) => `<p class="coach-msg ${m.tipo}"><span>${icon[m.tipo]}</span>${esc(m.texto)}</p>`).join('')}
     <div class="row-between">
-      <a class="button primary small" href="${syncConfig() ? 'https://claude.ai/projects" target="_blank" rel="noopener' : '#conversar'}">💬 Conversar com o nutri</a>
+      <a class="button primary small" href="${syncConfig() ? 'https://claude.ai/projects" data-act="abrir-claude" target="_blank" rel="noopener' : '#conversar'}">💬 Conversar com o nutri</a>
       <button class="link" data-act="mood">${day.semAnimo ? 'Já estou melhor' : 'Estou sem ânimo hoje'}</button>
     </div>
   </section>`;
@@ -2332,6 +2332,17 @@ async function scanConexao() {
 }
 function fimScanConexao() { if (stopSyncScan) { stopSyncScan(); stopSyncScan = null; } ui.syncScan = false; }
 
+/** Abre o app do Claude no celular (Android: pelo pacote; sem o app, cai no site). */
+function abrirClaude() {
+  const web = 'https://claude.ai/new';
+  if (window.Capacitor?.isNativePlatform?.()) { location.href = web; return; } // o Android abre no app do Claude, se ele cuidar dos links do claude.ai
+  if (/Android/i.test(navigator.userAgent)) {
+    location.href = `intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.anthropic.claude;S.browser_fallback_url=${encodeURIComponent(web)};end`;
+    return;
+  }
+  window.open(web, '_blank', 'noopener');
+}
+
 let pushTimer = null;
 let syncing = false;
 async function runSync(quiet = true) {
@@ -2393,7 +2404,7 @@ function renderChat() {
       <h3>Conversar no app do Claude <small>(sem custo extra)</small></h3>
       <ol class="steps-list">
         <li>Copie seus dados e cole numa conversa nova no Claude.
-          <div class="row"><button class="primary small" data-act="bridge-copy">📋 Copiar meus dados</button><a class="button small" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir o Claude</a></div></li>
+          <div class="row"><button class="primary small" data-act="bridge-copy">📋 Copiar meus dados</button><a class="button small" href="https://claude.ai/new" data-act="abrir-claude" target="_blank" rel="noopener">Abrir o Claude</a></div></li>
         <li>Converse à vontade: conte o que não deu certo. Quando combinarem mudanças, o Claude te dá um <strong>código de ajuste</strong>.</li>
         <li>Cole o código aqui e toque em Aplicar no que fizer sentido.
           <form data-form="bridge"><textarea name="code" rows="3" placeholder="Cole aqui o código de ajuste" required></textarea><button class="small">Ler código</button></form></li>
@@ -2405,7 +2416,7 @@ function renderChat() {
       <button class="primary" ${ui.chatBusy ? 'disabled' : ''}>Enviar</button>
     </form>` : '<p class="hint">Prefere conversar aqui dentro do app? Dá para colocar uma chave da Anthropic em <a href="#perfil/conexoes">Perfil → Conexões</a>, mas aí cada mensagem tem um custinho.</p>';
   return `<div class="row-between page-head"><h2>Nutri de bolso</h2>${chat.view.length ? '<button class="link" data-act="chat-new">Limpar conversa</button>' : ''}</div>
-    ${syncConfig() ? `<section class="card"><h3>Seu nutri está no Claude</h3><p>Abra o projeto <strong>Nutri de bolso</strong> no app do Claude e converse à vontade. Ele vê seu cardápio e seus últimos dias, e o que vocês combinarem aparece aqui sozinho.</p><a class="button primary small" href="https://claude.ai/projects" target="_blank" rel="noopener">Abrir o Claude</a></section>` : key ? '' : bridge}
+    ${syncConfig() ? `<section class="card"><h3>Seu nutri está no Claude</h3><p>Abra o projeto <strong>Nutri de bolso</strong> no app do Claude e converse à vontade. Ele vê seu cardápio e seus últimos dias, e o que vocês combinarem aparece aqui sozinho.</p><a class="button primary small" href="https://claude.ai/projects" data-act="abrir-claude" target="_blank" rel="noopener">Abrir o Claude</a></section>` : key ? '' : bridge}
     ${chat.view.length || key ? `<section class="chat ${key ? 'live' : ''}">${key ? '<p class="bubble ai">Oi! Me conta o que não está funcionando: um alimento que você não curte, um horário que não dá, fome em algum momento, a rotina que mudou... Eu ajusto o cardápio com você, sem dieta maluca e cuidando dos nutrientes.</p>' : ''}${bubbles}${ui.chatBusy ? '<p class="bubble ai typing">Pensando…</p>' : ''}</section>` : ''}
     ${chat.view.length > 40 ? '<p class="hint">A conversa está longa. Começar uma nova deixa as respostas mais rápidas e baratas; o que eu anotei continua valendo.</p>' : ''}
     ${key && !syncConfig() ? `<details class="card"><summary>Ou converse no app do Claude, sem custo</summary>${bridge}</details>` : ''}
@@ -2801,6 +2812,7 @@ document.addEventListener('click', (e) => {
   if (el.dataset.close) ui.sheet = null;
   switch (act) {
     case 'sheet-close': ui.sheet = null; return syncSheet();
+    case 'abrir-claude': e.preventDefault(); return abrirClaude();
     case 'imp-save': return saveImportedPlan();
     case 'imp-reset': ui.imp = null; return render();
     case 'imp-online': {
