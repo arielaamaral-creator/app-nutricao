@@ -1,5 +1,5 @@
 import { evaluate, dailyTargets, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
-import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf } from './menu.js';
+import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf, MEALS } from './menu.js';
 import { planDayCustom, planAverage, optionTotal, chosenOption } from './plan.js';
 import { DRINKS, GUIDE, waterGoal } from './extras.js';
 import { shoppingList } from './shopping.js';
@@ -7,12 +7,15 @@ import { isoWeek, weekStreak, achievements, monthReport } from './progress.js';
 import { FOODS, GROUP_NAMES, setCustomFoods } from './foods.js';
 import { load, save, exportJson, importJson, reset, todayStr, isDemo, enterDemo, exitDemo } from './store.js';
 import { buildDemo } from './demo.js';
+import { allRecipes, recipeFood, recipeTotals, normalizeRecipe } from './recipes.js';
+import { coachMessages } from './coach.js';
+import { searchLocal, searchOFF, productOFF, findByBarcode, startScanner } from './lookup.js';
 import { lineChart } from './chart.js';
 
 let state = load();
-setCustomFoods(state.customFoods);
+refreshFoods();
 let viewDate = todayStr();
-const ui = { openSubs: null, outFor: null, editing: null, draft: null, extraOpen: null, guideOpen: null, month: null };
+const ui = { openSubs: null, outFor: null, editing: null, draft: null, extraOpen: null, guideOpen: null, month: null, recipeFor: null, add: null, recipeOpen: null, recipeDraft: null };
 
 const $ = (sel) => document.querySelector(sel);
 const fmt = (n, d = 0) => (n == null || Number.isNaN(n) ? '–' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -20,6 +23,13 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const dateBR = (s) => s ? new Date(s + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '';
 
 function persist() { save(state); render(); }
+
+// Registra alimentos próprios e receitas na tabela (receitas dependem dos alimentos).
+function refreshFoods() {
+  setCustomFoods(state.customFoods || []);
+  const rf = allRecipes(state.receitas || []).map(recipeFood).filter(Boolean);
+  setCustomFoods(state.customFoods || [], rf);
+}
 
 function sortedAssessments() { return [...state.assessments].sort((a, b) => a.data.localeCompare(b.data)); }
 
@@ -105,12 +115,28 @@ function renderToday() {
       <button class="primary demo-btn" data-act="demo-on">👀 Ver o app com dados de exemplo</button>
     </section>`;
 
-  return head + summary + renderWater(day) + mealsHtml + renderExtras(day) + renderWellbeing(day) + `
+  return head + (isToday ? renderCoach(day) : '') + summary + renderWater(day) + mealsHtml + renderExtras(day) + renderWellbeing(day) + `
     <div class="shortcuts">
       <a class="button" href="#guia">🍽️ Vou comer fora</a>
       <a class="button" href="#compras">🛒 Lista de compras</a>
       <a class="button" href="#plano">📝 Meu plano</a>
+      <a class="button" href="#receitas">📖 Receitas</a>
     </div>`;
+}
+
+function renderCoach(day) {
+  const msgs = coachMessages({
+    days: state.days, checkins: state.checkins, weights: weightPoints(), objetivo: state.profile.objetivo,
+    waterGoalMl: waterGoal(currentWeight()), today: todayStr(), tom: state.profile.tom, semAnimo: day.semAnimo,
+    streak: weekStreak(state.checkins, todayStr()),
+  });
+  const icon = { parabens: '👏', puxao: '👀', consolo: '🤗', dica: '💡' };
+  const shown = msgs.slice(0, ui.coachAll ? 10 : 2);
+  return `<section class="card coach">
+    <header class="row-between"><h3>Seu nutri de bolso</h3>${msgs.length > 2 ? `<button class="link" data-act="coach-all">${ui.coachAll ? 'Menos' : `Ver todas (${msgs.length})`}</button>` : ''}</header>
+    ${shown.map((m) => `<p class="coach-msg ${m.tipo}"><span>${icon[m.tipo]}</span>${esc(m.texto)}</p>`).join('')}
+    <button class="link" data-act="mood">${day.semAnimo ? 'Já estou melhor' : 'Estou sem ânimo hoje'}</button>
+  </section>`;
 }
 
 function renderWater(day) {
@@ -125,6 +151,10 @@ function renderWater(day) {
       <button data-act="water" data-v="500">+ 500 ml</button>
       <button data-act="water" data-v="-250" aria-label="Tirar 250 ml">−</button>
     </div>
+    <form class="add-item water-form" data-form="water">
+      <input name="ml" type="number" min="-3000" max="3000" step="10" inputmode="numeric" placeholder="Outra quantidade (ml)" required aria-label="Quantidade de água em ml">
+      <button>+</button>
+    </form>
   </section>`;
 }
 
@@ -141,8 +171,9 @@ function renderWellbeing(day) {
   </section>`;
 }
 
-function foodDatalist() {
-  return `<datalist id="foodlist">${[...FOODS].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((f) => `<option value="${esc(f.nome)}"></option>`).join('')}</datalist>`;
+function foodDatalist(base = false) {
+  const list = [...FOODS].filter((f) => !base || !f.receita).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return `<datalist id="${base ? 'foodlist-base' : 'foodlist'}">${list.map((f) => `<option value="${esc(f.nome)}"></option>`).join('')}</datalist>`;
 }
 
 function foodByName(name) {
@@ -150,23 +181,23 @@ function foodByName(name) {
   return FOODS.find((f) => norm(f.nome) === n) || null;
 }
 
+function mealNameOf(id) {
+  if (!id || id === 'extra') return 'Extra';
+  const m = (usingOwnPlan() ? state.plan.refeicoes : MEALS).find((x) => x.id === id);
+  return m ? m.nome : 'Extra';
+}
+
 function renderExtras(day) {
   const list = day.extras || [];
   const open = ui.extraOpen;
   return `<section class="card">
-    <header class="row-between"><h3>Fora do plano</h3>${list.length ? `<small>${fmt(sumMacros(list).kcal)} kcal</small>` : ''}</header>
-    ${list.length ? `<ul class="items done">${list.map((x) => `<li><span>${esc(x.nome)}</span><span>${fmt(x.kcal)} kcal <button class="link danger" data-act="del-extra" data-id="${x.id}" aria-label="Remover">✕</button></span></li>`).join('')}</ul>` : '<p class="muted">Comeu ou bebeu algo além do plano? Lance aqui e o app desconta das próximas refeições.</p>'}
+    <header class="row-between"><h3>Diário</h3>${list.length ? `<small>${fmt(sumMacros(list).kcal)} kcal registradas</small>` : ''}</header>
+    ${list.length ? `<ul class="items done">${list.map((x) => `<li><span>${esc(x.nome)}<small class="block">${esc(mealNameOf(x.refeicao))}</small></span><span>${fmt(x.kcal)} kcal <button class="link danger" data-act="del-extra" data-id="${x.id}" aria-label="Remover">✕</button></span></li>`).join('')}</ul>` : '<p class="muted">Registre o que comeu ou bebeu além do cardápio, buscando pelo nome ou pelo código de barras. O app desconta das próximas refeições.</p>'}
     <div class="row actions">
-      <button data-act="extra-open" data-v="comida" class="${open === 'comida' ? 'on' : ''}">+ Comida</button>
+      <a class="button primary" href="#adicionar/extra">+ Alimento</a>
       <button data-act="extra-open" data-v="bebida" class="${open === 'bebida' ? 'on' : ''}">+ Bebida</button>
       <button data-act="extra-open" data-v="kcal" class="${open === 'kcal' ? 'on' : ''}">+ Só calorias</button>
     </div>
-    ${open === 'comida' ? `<form class="inline" data-form="extra-food">
-        <label>Alimento <input name="food" list="foodlist" required placeholder="Comece a digitar" autocomplete="off"></label>
-        <label>Quantidade (g) <input name="g" type="number" min="1" max="2000" inputmode="decimal" required></label>
-        <div class="row"><button class="primary">Lançar</button></div>
-        ${foodDatalist()}
-      </form>` : ''}
     ${open === 'bebida' ? `<div class="subs drinks">${DRINKS.map((d) => `<button data-act="add-drink" data-id="${d.id}">${esc(d.nome)} <small>${d.kcal} kcal</small></button>`).join('')}</div>` : ''}
     ${open === 'kcal' ? `<form class="inline" data-form="extra-kcal">
         <label>O que foi <input name="nome" required maxlength="60" placeholder="ex.: fatia de bolo"></label>
@@ -184,9 +215,19 @@ function renderOutForm(mealId, label = 'Quantas calorias, mais ou menos?') {
   </form>`;
 }
 
+function diaryMealBody(mealId, r) {
+  const items = (getDay(viewDate).extras || []).filter((x) => x.refeicao === mealId);
+  if (getDay(viewDate).meals[mealId]?.diario) {
+    return items.length
+      ? `<ul class="items done">${items.map((x) => `<li><span>${esc(x.nome)}</span><span>${fmt(x.kcal)} kcal</span></li>`).join('')}</ul><div class="meal-total">${fmt(sumMacros(items).kcal)} kcal registradas</div>`
+      : '<p class="muted">Nada registrado ainda.</p>';
+  }
+  return `<p class="muted">Comeu outra coisa: cerca de ${fmt(r.eaten.kcal)} kcal.</p>`;
+}
+
 function renderPlanMeal(r) {
   const { meal, status, option } = r;
-  const badge = { pendente: '', feita: '<span class="badge ok">Feita</span>', pulada: '<span class="badge">Pulada</span>', fora: '<span class="badge warn">Trocada</span>' }[status];
+  const badge = getDay(viewDate).meals[meal.id]?.diario ? '<span class="badge ok">No diário</span>' : { pendente: '', feita: '<span class="badge ok">Feita</span>', pulada: '<span class="badge">Pulada</span>', fora: '<span class="badge warn">Trocada</span>' }[status];
   let body = '';
   if (status === 'pendente') {
     if (meal.opcoes.length > 1) {
@@ -200,9 +241,10 @@ function renderPlanMeal(r) {
       <button class="primary" data-act="plan-done" data-meal="${meal.id}">Comi</button>
       <button data-act="meal-out" data-meal="${meal.id}">Troquei</button>
       <button data-act="meal-skip" data-meal="${meal.id}">Pulei</button>
-    </div>`;
+    </div>
+    <div class="row more"><a class="link-btn" href="#adicionar/${meal.id}">Registrar o que comi</a></div>`;
   } else {
-    if (status === 'fora') body = `<p class="muted">Comeu outra coisa: cerca de ${fmt(r.eaten.kcal)} kcal.</p>`;
+    if (status === 'fora') body = diaryMealBody(meal.id, r);
     if (status === 'feita') body = `<p class="muted">${esc(day_optName(meal, r))} · ${fmt(r.eaten.kcal)} kcal</p>`;
     body += `<div class="row actions"><button data-act="meal-undo" data-meal="${meal.id}">Desfazer</button></div>`;
   }
@@ -220,7 +262,7 @@ function day_optName(meal, r) {
 
 function renderMeal(r, targets) {
   const { meal, status } = r;
-  const badge = { pendente: '', feita: '<span class="badge ok">Feita</span>', pulada: '<span class="badge">Pulada</span>', fora: '<span class="badge warn">Fora de casa</span>' }[status];
+  const badge = getDay(viewDate).meals[meal.id]?.diario ? '<span class="badge ok">No diário</span>' : { pendente: '', feita: '<span class="badge ok">Feita</span>', pulada: '<span class="badge">Pulada</span>', fora: '<span class="badge warn">Fora de casa</span>' }[status];
   let body = '';
   if (status === 'pendente') {
     body = `<ul class="items">${r.plan.items.map((it) => renderItem(meal, it)).join('')}</ul>
@@ -232,12 +274,17 @@ function renderMeal(r, targets) {
         <button class="primary" data-act="meal-done" data-meal="${meal.id}">Comi</button>
         <button data-act="meal-out" data-meal="${meal.id}">Comi fora</button>
         <button data-act="meal-skip" data-meal="${meal.id}">Pular</button>
-      </div>`;
+      </div>
+      <div class="row more">
+        <a class="link-btn" href="#adicionar/${meal.id}">Registrar o que comi</a>
+        ${r.plan.receita ? `<button class="link" data-act="recipe-clear" data-meal="${meal.id}">Voltar ao cardápio</button>` : `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : 'Usar uma receita'}</button>`}
+      </div>
+      ${ui.recipeFor === meal.id ? `<div class="subs">${FOODS.filter((f) => f.receita).map((f) => `<button data-act="recipe-pick" data-meal="${meal.id}" data-food="${f.id}">${esc(f.nome)} <small>${fmt(f.kcal * f.unidade.g / 100)} kcal/porção</small></button>`).join('')}</div>` : ''}`;
     }
   } else {
     if (status === 'feita' && r.plan) body = `<ul class="items done">${r.plan.items.map((it) => `<li><span>${esc(it.food.nome)}</span><span>${esc(portionLabel(it.food, it.g))}</span></li>`).join('')}</ul>`;
-    if (status === 'fora') body = `<p class="muted">Cerca de ${fmt(r.eaten.kcal)} kcal fora de casa.</p>`;
-    body += `<div class="row actions"><button data-act="meal-undo" data-meal="${meal.id}">Desfazer</button></div>`;
+    if (status === 'fora') body = diaryMealBody(meal.id, r);
+    body += `<div class="row actions"><button data-act="meal-undo" data-meal="${meal.id}">Desfazer</button>${status === 'fora' ? `<a class="button" href="#adicionar/${meal.id}">+ Alimento</a>` : ''}</div>`;
   }
   return `<section class="card meal ${status}">
     <header><div><h3>${meal.nome}</h3><small>${meal.hora}</small></div>${badge}</header>
@@ -569,6 +616,191 @@ function renderPlanEditor() {
 
 function findPlanMeal(id) { return state.plan.refeicoes.find((m) => m.id === id); }
 
+// ---------- Adicionar alimento (diário) ----------
+function routeParam() { return decodeURIComponent((location.hash.slice(1).split('/')[1]) || ''); }
+
+function mealChoices() {
+  const meals = usingOwnPlan() ? state.plan.refeicoes : MEALS;
+  return [...meals.map((m) => ({ id: m.id, nome: m.nome })), { id: 'extra', nome: 'Extra / fora de hora' }];
+}
+
+function renderAdd() {
+  ui.add ||= { q: '', online: null, loading: false, error: '', sel: null, scanning: false, notFound: '' };
+  const A = ui.add;
+  const meal = routeParam() || 'extra';
+  return `
+    <a class="back" href="#hoje">‹ Voltar</a>
+    <section class="card">
+      <h2>Adicionar alimento</h2>
+      <label>Refeição <select data-act="add-meal">${mealChoices().map((m) => `<option value="${m.id}" ${m.id === meal ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}</select></label>
+      <div class="search-row">
+        <input type="search" data-act="add-q" value="${esc(A.q)}" placeholder="Buscar: arroz, iogurte, marca…" aria-label="Buscar alimento" autocomplete="off">
+        <button data-act="scan" aria-label="Ler código de barras">📷</button>
+      </div>
+      ${A.scanning ? `<div class="scanner"><video id="scan-video" muted playsinline></video><div class="scan-line"></div><button data-act="scan-stop">Cancelar</button><small>Aponte para o código de barras da embalagem.</small></div>` : ''}
+      ${A.error ? `<p class="error">${esc(A.error)}</p>` : ''}
+    </section>
+    ${A.notFound ? renderNotFound(A.notFound) : ''}
+    ${A.sel ? renderSelected(A.sel) : ''}
+    <div id="add-results">${renderAddResults()}</div>`;
+}
+
+function renderAddResults() {
+  const A = ui.add;
+  if (A.sel || A.notFound) return '';
+  const local = A.q.trim().length >= 2 ? searchLocal(A.q) : [];
+  const row = (f, src, i) => `<li><button class="result" data-act="add-sel" data-src="${src}" data-i="${i}">
+      <span>${esc(f.nome)}${f.marca ? ` <small>· ${esc(f.marca)}</small>` : ''}</span>
+      <small>${fmt(f.kcal)} kcal/100 g · P ${fmt(f.p, 1)} C ${fmt(f.c, 1)} G ${fmt(f.f, 1)}</small></button></li>`;
+  ui.addLocal = local;
+  return `
+    ${A.q.trim().length >= 2 ? `<section class="card">
+      <h3>Na sua tabela</h3>
+      ${local.length ? `<ul class="results">${local.map((f, i) => row(f, 'local', i)).join('')}</ul>` : '<p class="muted">Nada na tabela do app.</p>'}
+      <button data-act="add-online" ${A.loading ? 'disabled' : ''}>${A.loading ? 'Buscando…' : '🔎 Buscar mais produtos na internet'}</button>
+      ${A.online ? (A.online.length ? `<h3 class="mt">Open Food Facts</h3><ul class="results">${A.online.map((f, i) => row(f, 'online', i)).join('')}</ul>` : '<p class="muted mt">Nenhum produto encontrado na internet.</p>') : ''}
+    </section>` : '<p class="hint center">Digite pelo menos 2 letras ou leia o código de barras.</p>'}`;
+}
+
+function renderSelected(f) {
+  const g = ui.add.g ?? f.unidade.g;
+  const m = macrosOf(f, g);
+  return `<section class="card selected">
+    <div class="row-between"><h3>${esc(f.nome)}</h3><button class="link" data-act="add-unsel">Trocar</button></div>
+    ${f.marca ? `<small>${esc(f.marca)}${f.codigo ? ' · ' + esc(f.codigo) : ''}</small>` : ''}
+    <p class="muted">Por 100 g: ${fmt(f.kcal)} kcal · P ${fmt(f.p, 1)} g · C ${fmt(f.c, 1)} g · G ${fmt(f.f, 1)} g${f.fonte ? ` · fonte: ${esc(f.fonte)}` : ''}</p>
+    <form data-form="add-food">
+      <label>Quantidade (g) <input name="g" type="number" min="1" max="3000" step="1" inputmode="decimal" value="${Math.round(g)}" data-act="add-g" required></label>
+      <div class="row">
+        <button type="button" data-act="add-qty" data-g="${f.unidade.g}">1 ${esc(f.unidade.nome)} (${fmt(f.unidade.g)} g)</button>
+        <button type="button" data-act="add-qty" data-g="100">100 g</button>
+      </div>
+      <p class="goal" id="add-total">${fmt(m.kcal)} kcal · P ${fmt(m.p)} g · C ${fmt(m.c)} g · G ${fmt(m.f)} g</p>
+      <button class="primary wide">Adicionar ao diário</button>
+    </form>
+  </section>`;
+}
+
+function renderNotFound(code) {
+  return `<section class="card">
+    <h3>Código ${esc(code)} não encontrado</h3>
+    <p class="hint">Cadastre com a tabela nutricional da embalagem (valores por 100 g). Da próxima vez, o app reconhece o código.</p>
+    <form data-form="barcode-food">
+      <label>Nome <input name="nome" required maxlength="60"></label>
+      <div class="grid2">
+        <label>Calorias (kcal/100 g) <input name="kcal" type="number" step="1" min="0" max="900" inputmode="decimal" required></label>
+        <label>Proteína (g/100 g) <input name="p" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
+        <label>Carboidrato (g/100 g) <input name="c" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
+        <label>Gordura (g/100 g) <input name="f" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
+        <label>Porção da embalagem (g) <input name="ug" type="number" step="1" min="1" max="1000" inputmode="decimal"></label>
+      </div>
+      <div class="row"><button class="primary">Cadastrar</button><button type="button" data-act="add-unsel">Cancelar</button></div>
+    </form>
+  </section>`;
+}
+
+function saveFoundFood(f) {
+  // Guarda produtos da internet em Meus alimentos, para aparecerem na busca local depois.
+  const exist = state.customFoods.find((x) => (f.codigo && x.codigo === f.codigo) || (x.nome === f.nome && (x.marca || '') === (f.marca || '')));
+  if (exist) return FOODS.find((x) => x.id === exist.id) || exist;
+  const food = { ...f, id: 'c_' + uid() };
+  state.customFoods.push(food);
+  refreshFoods();
+  return FOODS.find((x) => x.id === food.id);
+}
+
+function logFood(food, g, refeicao) {
+  const day = getDay(viewDate);
+  day.extras.push({ id: uid(), nome: `${food.nome} (${portionLabel(food, g)})`, tipo: 'comida', refeicao, foodId: food.id, g, ...macrosOf(food, g) });
+  if (refeicao && refeicao !== 'extra' && !day.meals[refeicao]) day.meals[refeicao] = { status: 'fora', diario: true, eaten: { kcal: 0, p: 0, c: 0, f: 0 } };
+}
+
+let stopScan = null;
+async function beginScan() {
+  ui.add.scanning = true; ui.add.error = ''; ui.add.notFound = ''; ui.add.sel = null;
+  render();
+  try {
+    stopScan = await startScanner($('#scan-video'), async (code) => {
+      stopScan = null;
+      ui.add.scanning = false;
+      if (navigator.vibrate) navigator.vibrate(80);
+      const local = findByBarcode(code);
+      if (local) { ui.add.sel = local; ui.add.g = null; return render(); }
+      ui.add.loading = true; render();
+      try {
+        const f = await productOFF(code);
+        ui.add.loading = false;
+        if (f) { ui.add.sel = f; ui.add.g = null; } else ui.add.notFound = code;
+      } catch {
+        ui.add.loading = false; ui.add.notFound = code;
+        ui.add.error = 'Sem internet para consultar o código. Você pode cadastrar à mão.';
+      }
+      render();
+    });
+  } catch (err) {
+    ui.add.scanning = false;
+    ui.add.error = err.name === 'NotAllowedError' ? 'A câmera foi bloqueada. Libere o acesso à câmera para este site nas configurações do navegador.' : (err.message || 'Não deu para abrir a câmera.');
+    render();
+  }
+}
+function endScan() { if (stopScan) { stopScan(); stopScan = null; } if (ui.add) ui.add.scanning = false; }
+
+// ---------- Receitas ----------
+function renderRecipes() {
+  const recipes = allRecipes(state.receitas || []);
+  const D = ui.recipeDraft;
+  return `
+    <a class="back" href="#hoje">‹ Voltar</a>
+    <section class="card">
+      <h2>Receitas</h2>
+      <p class="hint">Cada receita vira uma opção nas refeições: no Hoje, toque em "Usar uma receita" e o app calcula as porções. Também aparecem na busca do diário e em Meu plano.</p>
+      ${D ? '' : '<button class="primary" data-act="recipe-new">+ Nova receita</button>'}
+    </section>
+    ${D ? renderRecipeForm(D) : ''}
+    ${recipes.map((r) => {
+      const t = recipeTotals(r);
+      const n = r.rendimento || 1;
+      const open = ui.recipeOpen === r.id;
+      const own = !r.id.startsWith('b_');
+      return `<section class="card recipe">
+        <button class="guide-head" data-act="recipe-open" data-id="${r.id}"><span>📖</span><span class="rname"><strong>${esc(r.nome)}</strong><small>${fmt(t.kcal / n)} kcal por porção · rende ${n} · P ${fmt(t.p / n)} C ${fmt(t.c / n)} G ${fmt(t.f / n)}</small></span><span class="chev">${open ? '▾' : '▸'}</span></button>
+        ${open ? `<div class="recipe-body">
+          ${r.tempo ? `<p class="muted">⏱ ${esc(r.tempo)}</p>` : ''}
+          <h4>Ingredientes (receita inteira)</h4>
+          <ul>${r.ingredientes.map((i) => { const f = FOODS.find((x) => x.id === i.foodId); return `<li>${esc(f?.nome || '?')}: ${f ? esc(portionLabel(f, i.g)) : i.g + ' g'}</li>`; }).join('')}</ul>
+          ${r.preparo ? `<h4>Modo de preparo</h4><p>${esc(r.preparo).replace(/\n/g, '<br>')}</p>` : ''}
+          ${own ? `<div class="row"><button data-act="recipe-edit" data-id="${r.id}">Editar</button><button class="danger" data-act="recipe-del" data-id="${r.id}">Apagar</button></div>` : `<button data-act="recipe-copy" data-id="${r.id}">Copiar para editar</button>`}
+        </div>` : ''}
+      </section>`;
+    }).join('')}
+    ${foodDatalist(true)}`;
+}
+
+function renderRecipeForm(D) {
+  const t = recipeTotals(normalizeRecipe(D));
+  const n = Number(D.rendimento) || 1;
+  return `<section class="card">
+    <h2>${D.id ? 'Editar receita' : 'Nova receita'}</h2>
+    <form data-form="recipe">
+      <label>Nome <input name="nome" value="${esc(D.nome)}" required maxlength="60" data-act="rd-field"></label>
+      <div class="grid2">
+        <label>Rende (porções) <input name="rendimento" type="number" min="1" max="50" value="${esc(D.rendimento)}" required data-act="rd-field"></label>
+        <label>Tempo <input name="tempo" value="${esc(D.tempo || '')}" placeholder="ex.: 20 min" data-act="rd-field"></label>
+      </div>
+      <h4>Ingredientes</h4>
+      <ul class="items">${D.ingredientes.map((i, k) => { const f = FOODS.find((x) => x.id === i.foodId); return `<li><div class="item-line"><span>${esc(f?.nome || '?')}</span><span class="portion">${fmt(i.g)} g <button type="button" class="link danger" data-act="rd-del" data-i="${k}" aria-label="Remover">✕</button></span></div></li>`; }).join('')}</ul>
+      <div class="add-item">
+        <input id="rd-food" list="foodlist-base" placeholder="Ingrediente" autocomplete="off" aria-label="Ingrediente">
+        <input id="rd-g" type="number" min="1" max="5000" inputmode="decimal" placeholder="g" aria-label="Gramas">
+        <button type="button" data-act="rd-add">+</button>
+      </div>
+      <p class="goal">Total: ${fmt(t.kcal)} kcal · por porção: <strong>${fmt(t.kcal / n)} kcal</strong> · P ${fmt(t.p / n)} g · C ${fmt(t.c / n)} g · G ${fmt(t.f / n)} g</p>
+      <label>Modo de preparo <textarea name="preparo" rows="4" data-act="rd-field">${esc(D.preparo || '')}</textarea></label>
+      <div class="row"><button class="primary">Salvar receita</button><button type="button" data-act="recipe-cancel">Cancelar</button></div>
+    </form>
+  </section>`;
+}
+
 // ---------- Perfil ----------
 function renderProfile() {
   const p = state.profile;
@@ -591,6 +823,10 @@ function renderProfile() {
         </select></label>
         <label>Objetivo <select name="objetivo">
           ${Object.entries(GOALS).map(([k, v]) => `<option value="${k}" ${p.objetivo === k ? 'selected' : ''}>${v.nome}</option>`).join('')}
+        </select></label>
+        <label>Tom do nutri de bolso <select name="tom">
+          <option value="gentil" ${p.tom !== 'firme' ? 'selected' : ''}>Gentil: incentiva e acolhe</option>
+          <option value="firme" ${p.tom === 'firme' ? 'selected' : ''}>Firme: puxão de orelha sem rodeios</option>
         </select></label>
         <button class="primary">Salvar</button>
       </form>
@@ -622,8 +858,8 @@ function renderProfile() {
 }
 
 // ---------- Render e eventos ----------
-const ROUTES = { hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, plano: renderPlanEditor };
-const NAV_OF = { guia: 'hoje', compras: 'hoje', plano: 'hoje' };
+const ROUTES = { hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes };
+const NAV_OF = { guia: 'hoje', compras: 'hoje', plano: 'hoje', adicionar: 'hoje', receitas: 'hoje' };
 
 function route() { return (location.hash.slice(1) || 'hoje').split('/')[0]; }
 
@@ -653,14 +889,60 @@ document.addEventListener('click', (e) => {
   const act = el.dataset.act;
   const day = getDay(viewDate);
   switch (act) {
+    case 'coach-all': ui.coachAll = !ui.coachAll; return render();
+    case 'mood': day.semAnimo = !day.semAnimo; return persist();
+    case 'recipe-for': ui.recipeFor = ui.recipeFor === el.dataset.meal ? null : el.dataset.meal; return render();
+    case 'recipe-pick': day.receitas = { ...(day.receitas || {}), [el.dataset.meal]: el.dataset.food }; ui.recipeFor = null; return persist();
+    case 'recipe-clear': if (day.receitas) delete day.receitas[el.dataset.meal]; return persist();
+    case 'scan': return beginScan();
+    case 'scan-stop': endScan(); return render();
+    case 'add-online': {
+      const q = ui.add.q.trim();
+      if (q.length < 2) return;
+      ui.add.loading = true; ui.add.error = ''; render();
+      searchOFF(q).then((list) => { ui.add.online = list; }).catch(() => { ui.add.error = 'Não deu para buscar na internet agora. Confira a conexão.'; ui.add.online = null; })
+        .finally(() => { ui.add.loading = false; render(); });
+      return;
+    }
+    case 'add-sel': {
+      const list = el.dataset.src === 'local' ? ui.addLocal : ui.add.online;
+      ui.add.sel = list[Number(el.dataset.i)]; ui.add.g = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    case 'add-unsel': ui.add.sel = null; ui.add.notFound = ''; ui.add.g = null; return render();
+    case 'add-qty': ui.add.g = Number(el.dataset.g); return render();
+    case 'recipe-new': ui.recipeDraft = { nome: '', rendimento: 1, tempo: '', preparo: '', ingredientes: [] }; return render();
+    case 'recipe-cancel': ui.recipeDraft = null; return render();
+    case 'recipe-open': ui.recipeOpen = ui.recipeOpen === el.dataset.id ? null : el.dataset.id; return render();
+    case 'recipe-edit': {
+      const r = state.receitas.find((x) => x.id === el.dataset.id);
+      ui.recipeDraft = JSON.parse(JSON.stringify(normalizeRecipe(r))); render(); return window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    case 'recipe-copy': {
+      const r = allRecipes().find((x) => x.id === el.dataset.id);
+      ui.recipeDraft = { ...JSON.parse(JSON.stringify(r)), id: undefined, nome: r.nome + ' (minha)' }; render(); return window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    case 'recipe-del':
+      if (confirm('Apagar esta receita?')) { state.receitas = state.receitas.filter((x) => x.id !== el.dataset.id); refreshFoods(); persist(); }
+      return;
+    case 'rd-add': {
+      const f = foodByName($('#rd-food').value);
+      const g = num($('#rd-g').value);
+      if (!f || f.receita) { toast('Escolha um ingrediente da lista'); return; }
+      if (!g) { toast('Informe os gramas'); return; }
+      ui.recipeDraft.ingredientes.push({ foodId: f.id, g });
+      render(); $('#rd-food')?.focus();
+      return;
+    }
+    case 'rd-del': ui.recipeDraft.ingredientes.splice(Number(el.dataset.i), 1); return render();
     case 'demo-on':
       enterDemo(buildDemo(todayStr()));
-      state = load(); setCustomFoods(state.customFoods); viewDate = todayStr();
+      state = load(); refreshFoods(); viewDate = todayStr();
       location.hash = '#hoje'; render(); toast('Dados de exemplo carregados');
       return;
     case 'demo-off':
       exitDemo();
-      state = load(); setCustomFoods(state.customFoods); viewDate = todayStr();
+      state = load(); refreshFoods(); viewDate = todayStr();
       render(); toast('Seus dados de volta');
       return;
     case 'water': day.agua = Math.max(0, (day.agua || 0) + Number(el.dataset.v)); return persist();
@@ -721,7 +1003,10 @@ document.addEventListener('click', (e) => {
     case 'meal-skip': day.meals[el.dataset.meal] = { status: 'pulada', eaten: { kcal: 0, p: 0, c: 0, f: 0 } }; return persist();
     case 'meal-out': ui.outFor = el.dataset.meal; return render();
     case 'out-cancel': ui.outFor = null; return render();
-    case 'meal-undo': delete day.meals[el.dataset.meal]; return persist();
+    case 'meal-undo':
+      if (day.meals[el.dataset.meal]?.diario) day.extras = day.extras.filter((x) => x.refeicao !== el.dataset.meal);
+      delete day.meals[el.dataset.meal];
+      return persist();
     case 'edit': ui.editing = el.dataset.id; ui.draft = null; render(); return window.scrollTo({ top: 0, behavior: 'smooth' });
     case 'edit-cancel': ui.editing = null; ui.draft = null; return render();
     case 'del-assess':
@@ -734,7 +1019,7 @@ document.addEventListener('click', (e) => {
       if (confirm('Apagar este alimento?')) {
         state.customFoods = state.customFoods.filter((f) => f.id !== el.dataset.id);
         state.excluded = state.excluded.filter((x) => x !== el.dataset.id);
-        setCustomFoods(state.customFoods);
+        refreshFoods();
         persist();
       }
       return;
@@ -748,7 +1033,7 @@ document.addEventListener('click', (e) => {
       return;
     }
     case 'reset':
-      if (confirm('Apagar todos os dados deste aparelho? Baixe um backup antes, se quiser guardar.')) { state = reset(); setCustomFoods([]); persist(); }
+      if (confirm('Apagar todos os dados deste aparelho? Baixe um backup antes, se quiser guardar.')) { state = reset(); refreshFoods(); persist(); }
       return;
   }
 });
@@ -788,9 +1073,10 @@ document.addEventListener('change', (e) => {
     save(state); return;
   }
   if (act === 'month') { ui.month = el.value; return render(); }
+  if (act === 'add-meal') { history.replaceState(null, '', '#adicionar/' + el.value); return; }
   if (el.dataset.act === 'import' && el.files?.[0]) {
     el.files[0].text().then((t) => {
-      try { state = importJson(t); setCustomFoods(state.customFoods); persist(); alert('Backup restaurado.'); } catch (err) { alert(err.message); }
+      try { state = importJson(t); refreshFoods(); persist(); alert('Backup restaurado.'); } catch (err) { alert(err.message); }
     });
   }
 });
@@ -806,7 +1092,20 @@ function formToAssessment(form, partial = false) {
 }
 
 document.addEventListener('input', (e) => {
-  if (e.target.dataset.act === 'food-search') filterFoods();
+  const el = e.target;
+  if (el.dataset.act === 'food-search') filterFoods();
+  if (el.dataset.act === 'add-q') {
+    ui.add.q = el.value; ui.add.online = null;
+    $('#add-results').innerHTML = renderAddResults();
+  }
+  if (el.dataset.act === 'add-g' && ui.add?.sel) {
+    ui.add.g = num(el.value) || 0;
+    const m = macrosOf(ui.add.sel, ui.add.g);
+    $('#add-total').textContent = `${fmt(m.kcal)} kcal · P ${fmt(m.p)} g · C ${fmt(m.c)} g · G ${fmt(m.f)} g`;
+  }
+  if (el.dataset.act === 'rd-field' && ui.recipeDraft) {
+    ui.recipeDraft[el.name] = el.name === 'rendimento' ? (num(el.value) || 1) : el.value;
+  }
 });
 
 document.addEventListener('submit', (e) => {
@@ -815,7 +1114,7 @@ document.addEventListener('submit', (e) => {
   const kind = form.dataset.form;
   if (kind === 'profile') {
     const fd = new FormData(form);
-    state.profile = { nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: fd.get('nascimento'), altura: num(fd.get('altura')), atividade: fd.get('atividade'), objetivo: fd.get('objetivo') };
+    state.profile = { nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: fd.get('nascimento'), altura: num(fd.get('altura')), atividade: fd.get('atividade'), objetivo: fd.get('objetivo'), tom: fd.get('tom') };
     persist();
     toast('Perfil salvo');
   } else if (kind === 'assessment') {
@@ -844,6 +1143,41 @@ document.addEventListener('submit', (e) => {
     getDay(viewDate).extras.push({ id: uid(), nome: `${food.nome} (${fmt(g)} g)`, tipo: 'comida', ...macrosOf(food, g) });
     ui.extraOpen = null;
     persist();
+  } else if (kind === 'water') {
+    const ml = num(new FormData(form).get('ml')) || 0;
+    const day = getDay(viewDate);
+    day.agua = Math.max(0, (day.agua || 0) + ml);
+    persist();
+  } else if (kind === 'add-food') {
+    const g = num(new FormData(form).get('g')) || 0;
+    let food = ui.add.sel;
+    if (!food.id) food = saveFoundFood(food);
+    const meal = routeParam() || 'extra';
+    logFood(food, g, meal);
+    ui.add = null;
+    save(state);
+    toast('Adicionado ao diário');
+    location.hash = '#hoje';
+  } else if (kind === 'barcode-food') {
+    const fd = new FormData(form);
+    const ug = num(fd.get('ug'));
+    const food = saveFoundFood({ nome: fd.get('nome').trim(), codigo: ui.add.notFound, grupo: 'outros', kcal: num(fd.get('kcal')) || 0, p: num(fd.get('p')) || 0, c: num(fd.get('c')) || 0, f: num(fd.get('f')) || 0,
+      unidade: ug ? { nome: 'porção', g: ug } : { nome: 'porção', g: 100 } });
+    save(state);
+    ui.add.notFound = ''; ui.add.sel = food; ui.add.g = null; ui.add.error = '';
+    render();
+  } else if (kind === 'recipe') {
+    const D = ui.recipeDraft;
+    const fd = new FormData(form);
+    if (!D.ingredientes.length) { toast('Adicione pelo menos um ingrediente'); return; }
+    const rec = { id: D.id || 'u' + uid(), nome: fd.get('nome').trim(), rendimento: num(fd.get('rendimento')) || 1, tempo: fd.get('tempo').trim(), preparo: fd.get('preparo').trim(), ingredientes: D.ingredientes };
+    state.receitas = state.receitas || [];
+    const i = state.receitas.findIndex((x) => x.id === rec.id);
+    if (i >= 0) state.receitas[i] = rec; else state.receitas.push(rec);
+    ui.recipeDraft = null; ui.recipeOpen = rec.id;
+    refreshFoods();
+    persist();
+    toast('Receita salva');
   } else if (kind === 'extra-kcal') {
     const fd = new FormData(form);
     const kcal = num(fd.get('kcal')) || 0;
@@ -868,7 +1202,7 @@ document.addEventListener('submit', (e) => {
     const food = { id: 'c_' + uid(), nome: fd.get('nome').trim(), grupo: fd.get('grupo'), kcal: num(fd.get('kcal')) || 0, p: num(fd.get('p')) || 0, c: num(fd.get('c')) || 0, f: num(fd.get('f')) || 0,
       unidade: ug ? { nome: fd.get('unome').trim() || 'porção', g: ug } : { nome: 'porção', g: 100 } };
     state.customFoods = [...(state.customFoods || []), food];
-    setCustomFoods(state.customFoods);
+    refreshFoods();
     persist();
     toast('Alimento cadastrado');
   } else if (kind === 'out') {
@@ -887,7 +1221,7 @@ function toast(msg) {
   toast.t = setTimeout(() => t.classList.remove('show'), 1800);
 }
 
-window.addEventListener('hashchange', () => { ui.editing = null; ui.draft = null; ui.openSubs = null; ui.extraOpen = null; ui.outFor = null; render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { endScan(); if (route() !== 'adicionar') ui.add = null; ui.recipeFor = null; ui.editing = null; ui.draft = null; ui.openSubs = null; ui.extraOpen = null; ui.outFor = null; render(); window.scrollTo(0, 0); });
 render();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

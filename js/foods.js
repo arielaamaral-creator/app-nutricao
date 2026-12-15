@@ -133,12 +133,16 @@ export const FOODS = [
 export const BUILTIN_COUNT = FOODS.length;
 export const FOOD_BY_ID = Object.fromEntries(FOODS.map((f) => [f.id, f]));
 
-// Alimentos cadastrados pela usuária entram na mesma lista (o array é alterado no lugar).
-export function setCustomFoods(list = []) {
+// Alimentos cadastrados pela usuária e receitas entram na mesma lista (o array é alterado no lugar).
+export function setCustomFoods(list = [], recipeFoods = []) {
   FOODS.splice(BUILTIN_COUNT);
-  for (const id of Object.keys(FOOD_BY_ID)) if (id.startsWith('c_')) delete FOOD_BY_ID[id];
+  for (const id of Object.keys(FOOD_BY_ID)) if (id.startsWith('c_') || id.startsWith('r_')) delete FOOD_BY_ID[id];
   for (const f of list) {
     const food = { ...f, custom: true, unidade: f.unidade?.g > 0 ? f.unidade : { nome: 'porção', g: 100 } };
+    FOODS.push(food);
+    FOOD_BY_ID[food.id] = food;
+  }
+  for (const food of recipeFoods) {
     FOODS.push(food);
     FOOD_BY_ID[food.id] = food;
   }
@@ -152,4 +156,6 @@ export const GROUP_NAMES = {
   fruta: 'Frutas',
   gordura: 'Gorduras',
   vegetal: 'Vegetais',
+  receita: 'Receitas',
+  outros: 'Outros',
 };

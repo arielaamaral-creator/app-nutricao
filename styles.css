@@ -234,3 +234,35 @@ button.on { background: var(--brand-soft); border-color: var(--brand); color: va
 #demo-bar[hidden] { display: none; }
 #demo-bar .link { color: #7a5310; font-weight: 600; text-decoration: underline; }
 .demo-btn { margin-top: .75rem; width: 100%; }
+
+/* Coach */
+.coach { border-color: var(--brand); background: linear-gradient(180deg, var(--brand-soft), var(--card) 70%); }
+.coach-msg { display: flex; gap: .5rem; margin: .4rem 0; font-size: .95rem; }
+.coach-msg span { font-size: 1.2rem; line-height: 1.2; }
+.coach-msg.puxao { color: var(--text); }
+small.block { display: block; }
+.water-form { margin-top: .5rem; grid-template-columns: 1fr auto; }
+
+/* Diário */
+.search-row { display: flex; gap: .5rem; }
+.search-row button { font-size: 1.3rem; padding: .3rem .8rem; }
+.scanner { position: relative; margin-top: .75rem; display: flex; flex-direction: column; gap: .5rem; align-items: center; }
+.scanner video { width: 100%; max-height: 50vh; border-radius: 12px; background: #000; object-fit: cover; }
+.scan-line { position: absolute; left: 10%; right: 10%; top: 35%; height: 2px; background: #e5484d; box-shadow: 0 0 8px #e5484d; }
+.error { color: var(--danger); font-size: .9rem; margin: .5rem 0 0; }
+.results { list-style: none; margin: 0 0 .75rem; padding: 0; }
+.result { width: 100%; flex-direction: column; align-items: flex-start; text-align: left; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: .6rem 0; gap: 2px; background: none; }
+.result small { font-size: .78rem; }
+.selected h3 { margin: 0; }
+button.wide, .wide { width: 100%; }
+.more { margin-top: .4rem; gap: 1rem; }
+.link-btn { font-size: .85rem; text-decoration: none; }
+
+/* Receitas */
+.recipe { padding: 0; }
+.rname { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+.rname small { font-weight: 400; }
+.recipe-body { padding: 0 1rem 1rem; font-size: .93rem; }
+.recipe-body h4 { margin: .75rem 0 .3rem; }
+.recipe-body ul { margin: 0; padding-left: 1.2rem; }
+h4 { margin: .75rem 0 .3rem; font-size: .95rem; }

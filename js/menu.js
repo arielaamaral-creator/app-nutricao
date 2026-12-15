@@ -125,6 +125,16 @@ export function buildMeal(meal, target, foodsBySlot) {
   return { items, total: sumMacros(items) };
 }
 
+/** Refeição feita de uma receita: porções (de meia em meia) para chegar perto das calorias da meta. */
+export function buildRecipeMeal(recipe, target) {
+  const kcalTarget = target.p * 4 + target.c * 4 + target.f * 9;
+  const portionKcal = recipe.kcal * recipe.unidade.g / 100;
+  const portions = Math.min(4, Math.max(0.5, Math.round((kcalTarget / portionKcal) * 2) / 2));
+  const g = portions * recipe.unidade.g;
+  const item = { slot: 'receita', tipo: 'receita', food: recipe, g, porcoes: portions, ...macrosOf(recipe, g) };
+  return { items: [item], total: sumMacros([item]), receita: true };
+}
+
 /** Lista de substituições equivalentes para um item. */
 export function substitutes(item, excluded = []) {
   // Vegetais trocam pela mesma quantidade.
@@ -156,6 +166,10 @@ function plural(name) {
 
 export function portionLabel(food, g) {
   const u = food.unidade;
+  if (food.receita) {
+    const n = Math.round((g / u.g) * 2) / 2;
+    return `${String(n).replace('.', ',')} ${n > 1 ? 'porções' : 'porção'} (${Math.round(g)} g)`;
+  }
   if (food.porUnidade) {
     const n = Math.round(g / u.g);
     return `${n} ${n > 1 ? plural(u.nome) : u.nome} (${Math.round(g)} g)`;
@@ -204,7 +218,8 @@ export function planDay(targets, day, excluded = []) {
     }
     const k = pendingShare > 0 ? meal.share / pendingShare : 0;
     const target = { p: remaining.p * k, c: remaining.c * k, f: remaining.f * k };
-    const built = buildMeal(meal, target, foodsBySlot);
+    const recipe = FOOD_BY_ID[day.receitas?.[meal.id]];
+    const built = recipe ? buildRecipeMeal(recipe, target) : buildMeal(meal, target, foodsBySlot);
     return { meal, status: 'pendente', target, plan: built };
   });
 

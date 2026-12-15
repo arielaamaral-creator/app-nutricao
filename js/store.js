@@ -25,6 +25,7 @@ const EMPTY = () => ({
   excluded: [],
   customFoods: [],
   plan: { ativo: false, refeicoes: [] },
+  receitas: [],
   compras: { chave: '', marcados: [] },
 });
 

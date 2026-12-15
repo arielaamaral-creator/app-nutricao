@@ -9,7 +9,9 @@ App web (PWA) para uso pessoal. Funciona no navegador do celular, pode ser insta
 - **Avaliação:** peso, dobras cutâneas (Jackson-Pollock 3 ou 7) e circunferências. Calcula % de gordura, massa magra e gorda, IMC, cintura/quadril, cintura/altura, metabolismo basal e gasto total do dia, e define a meta de calorias e macros.
 - **Hoje:** cardápio do dia com 5 refeições em medidas caseiras, rodízio de alimentos e trocas equivalentes. Escolha dia normal, de treino ou de descanso, e marque cada refeição como feita, pulada ou feita fora: o app redistribui o que falta entre as próximas.
 - **Água, sono e estresse:** registro rápido no Hoje, com meta de água de 35 ml/kg.
-- **Fora do plano:** lance comida da tabela, bebidas (cerveja, vinho, drinks) ou só as calorias. Desconta das próximas refeições.
+- **Diário:** busque na tabela do app ou no [Open Food Facts](https://br.openfoodfacts.org) (base aberta de produtos), leia o código de barras com a câmera ou cadastre pela embalagem. Também lança bebidas ou só calorias. Desconta das próximas refeições.
+- **Receitas:** receitas prontas e as suas (ingredientes + rendimento). Viram opção nas refeições, com porções calculadas.
+- **Nutri de bolso:** mensagens com base nos seus registros (adesão, extras, álcool, água, sono, peso, constância), com tom gentil ou firme, e consolo nos dias sem ânimo.
 - **Meu plano:** monte suas refeições com várias opções cada (por exemplo, o plano da sua nutricionista) e use no lugar do cardápio automático.
 - **Lista de compras:** soma o cardápio dos próximos 7 dias, com arroz, feijão e carnes em peso cru. Dá para marcar e copiar.
 - **Vou comer fora:** dicas por situação (bar, churrasco, restaurante, delivery, festa, doce, viagem).
@@ -28,6 +30,8 @@ App web (PWA) para uso pessoal. Funciona no navegador do celular, pode ser insta
 | Gasto total | Metabolismo basal × fator de atividade (1,2 a 1,9) |
 | Meta | Perder: 80% do gasto; manter: 100%; ganhar: 110%. Nunca abaixo do basal. Treino: +150 kcal; descanso: −150 kcal |
 | Macros | Proteína 1,6 a 2,0 g/kg, gordura 0,8 a 1,0 g/kg, carboidrato completa as calorias |
+
+Leitor de código de barras: leitor nativo do navegador quando existe, senão [ZXing](https://github.com/zxing-js/library) (Apache 2.0, em `vendor/zxing`). A câmera só funciona em https (GitHub Pages) ou localhost.
 
 Alimentos: valores aproximados da Tabela TACO (Unicamp) e da USDA quando o alimento não está na TACO (`js/foods.js`).
 
