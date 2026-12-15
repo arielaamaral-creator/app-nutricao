@@ -332,6 +332,8 @@ export function portionLabel(food, g) {
  */
 // prefs (combinado com o nutri de bolso): off = refeições que a pessoa não faz;
 // fixos = { 'cafe.prot': 'ovo' } alimento preferido de um componente.
+const CONFORTO_CARB = ['macarrao', 'mandioquinha', 'batata', 'polenta', 'batataDoce'];
+
 export function planDay(targets, day, excluded = [], prefs = {}) {
   const dn = dayNumber(day.date);
   const meals = day.meals || {};
@@ -368,6 +370,7 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     if (r) { auto[meal.id] = r; want--; }
   }
 
+  const lancheDoce = (MEALS_ON.find((m) => m.id === 'lancheTarde') || MEALS_ON.find((m) => m.id === 'lancheManha'))?.id;
   const used = new Set();
   // O que café e lanches não conseguem cobrir (porções reais têm limite) passa para o almoço/jantar seguinte.
   let carry = { p: 0, c: 0, f: 0 };
@@ -381,6 +384,11 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
       const over = day.overrides?.[key] || fixos[key];
       if (combo && !over) foodsBySlot[slot.key] = combo[slot.key] ? FOOD_BY_ID[combo[slot.key]] : null;
       else foodsBySlot[slot.key] = pickFood(slot, dn, mi, si, excluded, over);
+      // Fase do ciclo pedindo conforto: jantar com carboidrato mais "abraço" (massa, purê, polenta).
+      if (prefs.conforto && meal.id === 'jantar' && !meal.lanche && slot.key === 'carb' && !over) {
+        const c = CONFORTO_CARB.filter((id) => FOOD_BY_ID[id] && !excluded.includes(id));
+        if (c.length) foodsBySlot.carb = FOOD_BY_ID[c[dn % c.length]];
+      }
     });
     for (const f of Object.values(foodsBySlot)) if (f && ['proteina', 'carb', 'fruta', 'laticinio'].includes(f.grupo)) used.add(f.id);
     if (st.status === 'feita' || st.status === 'fora' || st.status === 'pulada') {
@@ -392,7 +400,12 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     const target = main ? { p: Math.max(0, base.p + carry.p), c: Math.max(0, base.c + carry.c), f: Math.max(0, base.f + carry.f) } : base;
     const chosen = day.receitas?.[meal.id];
     const recipe = chosen === undefined ? auto[meal.id] : FOOD_BY_ID[chosen];
-    const built = recipe ? buildRecipeMeal(recipe, target) : buildMeal(meal, target, foodsBySlot);
+    // Fase do ciclo pedindo doce: um docinho de verdade no lanche da tarde, já descontado da meta.
+    const doce = !recipe && prefs.conforto && meal.id === lancheDoce && FOOD_BY_ID.chocolate70 && !excluded.includes('chocolate70')
+      ? { slot: 'doce', tipo: 'fixo', food: FOOD_BY_ID.chocolate70, g: 20, ...macrosOf(FOOD_BY_ID.chocolate70, 20) } : null;
+    const tgt = doce ? { p: Math.max(0, target.p - doce.p), c: Math.max(0, target.c - doce.c), f: Math.max(0, target.f - doce.f) } : target;
+    const built = recipe ? buildRecipeMeal(recipe, target) : buildMeal(meal, tgt, foodsBySlot);
+    if (doce) { built.items.push(doce); built.total = sumMacros([built.total, doce]); built.conforto = true; }
     if (main) carry = { p: 0, c: 0, f: 0 };
     else carry = { p: carry.p + base.p - built.total.p, c: carry.c + base.c - built.total.c, f: carry.f + base.f - built.total.f };
     if (recipe && chosen === undefined) built.auto = true;
@@ -433,7 +446,7 @@ const SUGGEST_CATS = { cafe: ['cafe'], lanche: ['cafe', 'petisco', 'sobremesa', 
  * perto das calorias da refeição e prefere as que batem também a proteína. Gira um pouco por dia.
  * total: { kcal, p } da refeição no plano.
  */
-export function recipeSuggestions(meal, total, dn = 0, excluded = [], n = 3, skip = []) {
+export function recipeSuggestions(meal, total, dn = 0, excluded = [], n = 3, skip = [], opts = {}) {
   const kcal = total?.kcal || ((total?.p || 0) * 4 + (total?.c || 0) * 4 + (total?.f || 0) * 9);
   if (!(kcal > 40)) return [];
   const kind = mealKind(meal);
@@ -451,6 +464,12 @@ export function recipeSuggestions(meal, total, dn = 0, excluded = [], n = 3, ski
     if (kind === 'principal' && (m.p * 4) / m.kcal < 0.15) continue;
     let score = Math.abs(m.kcal - kcal) / kcal;
     if (total?.p > 0) score += 0.5 * Math.abs(m.p - total.p) / Math.max(total.p, 10);
+    if (opts.conforto) {
+      const nm = norm(f.nome);
+      const doce = f.categoria === 'sobremesa' || /chocolate|brigadeiro|bolo|cookie|brownie|cacau|mousse|panqueca doce|pudim|banoffee|beijinho|prestigio|nutella|doce de/.test(nm);
+      const aconchego = /lasanha|escondidinho|estrogonofe|strogonoff|pizza|hamb|nhoque|risoto|macarr|parmegian|feijoada|torta/.test(nm);
+      if (kind === 'principal' ? aconchego : doce) score -= 0.35;
+    }
     out.push({ food: f, porcoes, g, ...m, score });
   }
   out.sort((a, b) => a.score - b.score || a.food.id.localeCompare(b.food.id));

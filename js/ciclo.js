@@ -60,5 +60,7 @@ export function adaptacaoCiclo(info, sintomas = []) {
   if (s.has('fadiga') || s.has('colica') || s.has('cabeca')) treino = 'Pegue leve no treino hoje: caminhada, alongamento, yoga ou mobilidade contam. Se estiver bem, treine normal.';
   else if (info.fase === 'folicular' || info.fase === 'ovulatoria') treino = 'Energia costuma estar em alta nesta fase: bom momento para treinos mais intensos e para subir carga.';
   else if (info.fase === 'lutea') treino = 'Na fase pré-menstrual o rendimento pode cair um pouco. Mantenha o treino, ajustando a intensidade se precisar.';
-  return { kcal: Math.min(150, kcal), dicas, treino, pesoOscila: info.fase === 'lutea' || info.fase === 'menstrual' || s.has('inchaco') };
+  const conforto = info.fase === 'lutea' || info.fase === 'menstrual' || s.has('doce') || s.has('fome');
+  if (conforto) dicas.unshift('Cardápio no modo conforto: café e lanches mais docinhos, um chocolate 70% no lanche da tarde e um jantar mais aconchegante, tudo dentro das metas. Sem culpa, é adequação, não restrição.');
+  return { kcal: Math.min(150, kcal), conforto, dicas, treino, pesoOscila: info.fase === 'lutea' || info.fase === 'menstrual' || s.has('inchaco') };
 }

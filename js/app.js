@@ -86,7 +86,7 @@ function dayPlan(day) {
   const ev = currentEvaluation();
   if (!ev) return { own, plan: null, targets: null };
   const targets = withBonus(targetsFor(ev, day.tipo), day);
-  return { own, plan: planDay(targets, day, state.excluded, state.prefs), targets };
+  return { own, plan: planDay(targets, day, state.excluded, prefsDoDia(day)), targets };
 }
 
 function ringSvg(p, cls, size = 64, sw = 7) {
@@ -444,7 +444,7 @@ function diaryMealBody(mealId, r) {
 
 // Receitas dos livros que cabem nesta refeição, com as porções já calculadas.
 function recipeSugs(meal, total, mode, current) {
-  const sugs = recipeSuggestions(meal, total, dayNumber(viewDate), state.excluded, 3, current ? [current] : []);
+  const sugs = recipeSuggestions(meal, total, dayNumber(viewDate), state.excluded, 3, current ? [current] : [], { conforto: !!cicloDe(viewDate)?.conforto });
   if (!sugs.length) return '';
   const porc = (n) => `${String(n).replace('.', ',')} ${n > 1 ? 'porções' : 'porção'}`;
   return `<div class="recipe-sugs"><small>📚 Receitas que cabem nesta refeição</small><div class="sug-list">${sugs.map((x) => `<button data-act="${mode === 'plan' ? 'plan-recipe' : 'recipe-pick'}" data-meal="${meal.id}" data-food="${x.food.id}" data-g="${x.g}"><b>${esc(x.food.nome)}</b><small>${porc(x.porcoes)} · ${fmt(x.kcal)} kcal · P ${fmt(x.p)} g</small></button>`).join('')}</div></div>`;
@@ -527,7 +527,7 @@ function mealRowById(id) {
   if (usingOwnPlan()) return planDayCustom(state.plan, day).meals.find((m) => m.meal.id === id);
   const ev = currentEvaluation();
   if (!ev) return null;
-  return planDay(withBonus(targetsFor(ev, day.tipo), day), day, state.excluded, state.prefs).meals.find((m) => m.meal.id === id);
+  return planDay(withBonus(targetsFor(ev, day.tipo), day), day, state.excluded, prefsDoDia(day)).meals.find((m) => m.meal.id === id);
 }
 
 function mealSheet(id) {
@@ -2448,6 +2448,11 @@ function withBonus(t, day) {
 // Ciclo menstrual (só para quem marcou sexo feminino no perfil).
 const cicloOn = () => state.profile.sexo === 'F';
 function cicloInfo(date) { return cicloOn() ? faseDoCiclo(state.ciclo?.registros || [], date) : null; }
+// Dias de conforto do ciclo: café e lanches mais doces, docinho no lanche e jantar mais aconchegante.
+function prefsDoDia(day) {
+  const ad = cicloDe(day.date);
+  return ad?.conforto ? { ...state.prefs, sabor: 'doce', conforto: true } : state.prefs;
+}
 function cicloDe(date) { const i = cicloInfo(date); return i ? adaptacaoCiclo(i, state.days[date]?.sintomas || []) : null; }
 
 function cicloCard(day, compacto = false) {
@@ -2736,7 +2741,7 @@ document.addEventListener('click', (e) => {
     case 'subs': ui.openSubs = ui.openSubs === el.dataset.key ? null : el.dataset.key; return render();
     case 'pick': day.overrides[el.dataset.key] = el.dataset.food; ui.openSubs = null; return persist();
     case 'meal-done': {
-      const plan = planDay(currentTargets(), day, state.excluded, state.prefs).meals.find((m) => m.meal.id === el.dataset.meal);
+      const plan = planDay(currentTargets(), day, state.excluded, prefsDoDia(day)).meals.find((m) => m.meal.id === el.dataset.meal);
       day.meals[el.dataset.meal] = { status: 'feita', eaten: plan.plan.total, plan: plan.plan };
       return persist();
     }

@@ -19,3 +19,17 @@ test('adaptação: folga na fase lútea e treino leve com cólica', () => {
   assert.equal(b.kcal, 0);
   assert.match(b.treino, /leve/);
 });
+
+import { planDay } from '../js/menu.js';
+test('modo conforto: docinho no lanche da tarde e jantar aconchegante, dentro da meta', () => {
+  const t = { kcal: 1800, p: 130, c: 190, f: 55 };
+  const day = { date: '2026-12-15', meals: {}, extras: [] };
+  const normal = planDay(t, day, [], { receitasPorDia: 0 });
+  const conf = planDay(t, day, [], { receitasPorDia: 0, conforto: true, sabor: 'doce' });
+  const lt = conf.meals.find((m) => m.meal.id === 'lancheTarde');
+  assert.ok(lt.plan.items.some((i) => i.food.id === 'chocolate70' && i.g === 20));
+  const jc = conf.meals.find((m) => m.meal.id === 'jantar').plan.items.find((i) => i.slot === 'carb');
+  assert.ok(['macarrao', 'mandioquinha', 'batata', 'polenta', 'batataDoce'].includes(jc.food.id));
+  assert.ok(Math.abs(conf.projected.kcal - normal.projected.kcal) < 200);
+  assert.ok(!normal.meals.some((m) => m.plan?.items?.some((i) => i.food.id === 'chocolate70')));
+});
