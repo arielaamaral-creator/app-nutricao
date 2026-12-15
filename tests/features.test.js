@@ -89,7 +89,31 @@ test('conquistas e relatório do mês', () => {
 });
 
 test('meta de água', () => {
-  assert.equal(waterGoal(68), 2500);
+  assert.equal(waterGoal(68), 2400); // 35 ml × 68 kg = 2380, arredondado de 50 em 50
   assert.equal(waterGoal(null), 2000);
   assert.equal(waterGoal(150), 4000);
+});
+
+test('resumo automático da semana: refeições, água e exercício', async () => {
+  const { weekSummary, adherenceScore, weekStart } = await import('../js/progress.js');
+  const { waterGoal } = await import('../js/extras.js');
+  assert.equal(weekStart('2026-12-17'), '2026-12-14');
+  assert.equal(waterGoal(68.6), 2400);
+  const feita = { status: 'feita' }, pulada = { status: 'pulada' };
+  const days = {
+    '2026-12-14': { meals: { a: feita, b: feita, c: feita, d: pulada }, agua: 2500, atividades: [{ id: 1 }] },
+    '2026-12-15': { meals: { a: feita, b: feita }, agua: 1000 },
+    '2026-12-16': { meals: { a: feita }, agua: 2400, passos: 9000 },
+  };
+  const w = weekSummary({ days, date: '2026-12-16', today: '2026-12-16', mealsPerDay: 5, waterGoalFor: () => 2400 });
+  // seg: 5 previstas (4 marcadas), ter: 5, qua (hoje): só a marcada
+  assert.equal(w.previstas, 11);
+  assert.equal(w.seguidas, 6);
+  assert.equal(w.pct, 55);
+  assert.equal(w.aguaOk, 2);
+  assert.equal(w.exercicio, 2);
+  assert.equal(w.dias, 3);
+  assert.equal(adherenceScore(75), 4);
+  assert.equal(adherenceScore(100), 5);
+  assert.equal(adherenceScore(10), 1);
 });

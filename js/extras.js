@@ -14,9 +14,11 @@ export const DRINKS = [
 ];
 
 // 35 ml por kg, arredondado para 250 ml, entre 1,5 e 4 litros.
+// Meta de água: 35 ml por kg do peso atual (arredondado de 50 em 50 ml), entre 1,5 e 4 litros.
+export const ML_POR_KG = 35;
 export function waterGoal(weightKg) {
   if (!weightKg) return 2000;
-  const ml = Math.round((weightKg * 35) / 250) * 250;
+  const ml = Math.round((weightKg * ML_POR_KG) / 50) * 50;
   return Math.min(4000, Math.max(1500, ml));
 }
 

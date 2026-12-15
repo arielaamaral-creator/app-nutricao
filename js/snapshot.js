@@ -1,11 +1,13 @@
 // Visão do estado sem depender da tela: avaliação vigente, metas e cardápio de um dia.
 // Usado pelo servidor (conector do Claude); espelha a lógica da tela Hoje.
 import { evaluate, dailyTargets } from './calc.js';
-import { planDay, portionLabel } from './menu.js';
+import { planDay, portionLabel, MEALS } from './menu.js';
 import { planAverage, planDayCustom } from './plan.js';
 import { setCustomFoods } from './foods.js';
 import { allRecipes, recipeFood } from './recipes.js';
 import { activityBonus } from './activity.js';
+import { waterGoal } from './extras.js';
+import { weekSummary } from './progress.js';
 
 export function loadFoods(state) {
   setCustomFoods(state.customFoods || []);
@@ -59,4 +61,19 @@ export function menuText(state, date) {
   });
   lines.push(`Previsto no dia: ${Math.round(plan.projected.kcal)} de ${Math.round(t.kcal)} kcal; proteína ${Math.round(plan.projected.p)}/${Math.round(t.p)} g.`);
   return lines.join('\n');
+}
+
+function weightOn(state, date) {
+  const pts = [...(state.assessments || []).map((a) => ({ x: a.data, y: Number(a.peso) })), ...(state.checkins || []).filter((c) => c.peso).map((c) => ({ x: c.data, y: Number(c.peso) }))]
+    .filter((p) => p.y > 0).sort((a, b) => a.x.localeCompare(b.x));
+  const before = pts.filter((p) => p.x <= date);
+  return (before.length ? before[before.length - 1] : pts[0])?.y || null;
+}
+
+/** Resumo da semana atual, igual ao do check-in no app. */
+export function weekOf(state, today) {
+  const mealsPerDay = usingOwnPlan(state)
+    ? state.plan.refeicoes.filter((r) => r.opcoes.length).length
+    : MEALS.filter((m) => !(state.prefs?.off || []).includes(m.id)).length;
+  return weekSummary({ days: state.days || {}, date: today, today, mealsPerDay, waterGoalFor: (d) => waterGoal(weightOn(state, d)) });
 }

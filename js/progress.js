@@ -71,3 +71,36 @@ export function monthReport({ month, checkins, days, weights, fats, waterGoalMl 
     extras: ds.reduce((n, d) => n + (d.extras || []).length, 0),
   };
 }
+
+const addDays = (s, n) => { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+/** Segunda-feira da semana de uma data. */
+export function weekStart(dateStr) {
+  const d = new Date(dateStr + 'T12:00:00Z');
+  return addDays(dateStr, -((d.getUTCDay() + 6) % 7));
+}
+
+/**
+ * Resumo automático da semana (segunda a domingo) até hoje.
+ * mealsPerDay: quantas refeições o plano tem por dia. waterGoalFor(date): meta de água do dia.
+ * Hoje só conta as refeições já marcadas, para não punir o dia que ainda não acabou.
+ */
+export function weekSummary({ days, date, today, mealsPerDay, waterGoalFor }) {
+  const start = weekStart(date);
+  const end = addDays(start, 6) < today ? addDays(start, 6) : today;
+  let previstas = 0, seguidas = 0, aguaOk = 0, exercicio = 0, dias = 0;
+  for (let d = start; d <= end; d = addDays(d, 1)) {
+    const day = days[d] || {};
+    const marks = Object.values(day.meals || {});
+    dias++;
+    previstas += d === today ? marks.length : Math.max(mealsPerDay, marks.length);
+    seguidas += marks.filter((m) => m.status === 'feita').length;
+    if ((day.agua || 0) >= waterGoalFor(d)) aguaOk++;
+    if ((day.atividades || []).length || (day.passos || 0) >= 8000) exercicio++;
+  }
+  const pct = previstas ? Math.round((seguidas / previstas) * 100) : null;
+  return { inicio: start, fim: end, dias, previstas, seguidas, pct, aguaOk, exercicio };
+}
+
+/** Converte a adesão (%) numa nota de 1 a 5. */
+export const adherenceScore = (pct) => (pct == null ? 3 : Math.min(5, Math.max(1, Math.round(pct / 25) + 1)));

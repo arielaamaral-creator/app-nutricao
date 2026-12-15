@@ -2,7 +2,7 @@
 // nutricionista e ajusta o cardápio. JSON-RPC por POST, sem streaming.
 import { TOOLS, toProposal, buildContext, summarizeDay } from '../../js/chatcoach.js';
 import { applyOps } from '../../js/ops.js';
-import { loadFoods, currentEvaluation, targetsFor, menuText, emptyDay } from '../../js/snapshot.js';
+import { loadFoods, currentEvaluation, targetsFor, menuText, emptyDay, weekOf } from '../../js/snapshot.js';
 import { lerTudo, enfileirar } from './db.js';
 
 export const INSTRUCOES = `Nutri é o app de nutrição da pessoa. Nesta conversa você é a nutricionista de bolso dela.
@@ -49,7 +49,7 @@ export async function executar(nome, args, env) {
     const ev = currentEvaluation(state);
     const day = { ...emptyDay(hoje), ...(state.days[hoje] || {}) };
     const recent = Object.keys(state.days).filter((d) => d <= hoje).sort().slice(-7).map((d) => summarizeDay(state.days[d]));
-    const ctx = buildContext({ state, ev, targets: targetsFor(state, ev, day), recentDays: recent, today: hoje });
+    const ctx = buildContext({ state, ev, targets: targetsFor(state, ev, day), recentDays: recent, today: hoje, semana: weekOf(state, hoje) });
     return `${ctx}\n\nCardápio de hoje:\n${menuText(state, hoje)}${pendentes.length ? `\n\nMudanças feitas pelo Claude que o app ainda não abriu: ${pendentes.join('; ')}` : ''}`;
   }
   if (nome === 'ver_cardapio') {

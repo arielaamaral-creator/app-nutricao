@@ -1,9 +1,9 @@
 import { evaluate, dailyTargets, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
 import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf, MEALS } from './menu.js';
 import { planDayCustom, planAverage, optionTotal, chosenOption } from './plan.js';
-import { DRINKS, GUIDE, waterGoal } from './extras.js';
+import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
 import { shoppingList } from './shopping.js';
-import { isoWeek, weekStreak, achievements, monthReport } from './progress.js';
+import { isoWeek, weekStreak, achievements, monthReport, weekSummary, adherenceScore } from './progress.js';
 import { FOODS, GROUP_NAMES, setCustomFoods } from './foods.js';
 import { load, save, exportJson, importJson, reset, todayStr, isDemo, enterDemo, exitDemo } from './store.js';
 import { buildDemo } from './demo.js';
@@ -148,12 +148,30 @@ function renderCoach(day) {
   </section>`;
 }
 
+function weightOn(date) {
+  const pts = weightPoints();
+  const before = pts.filter((p) => p.x <= date);
+  return (before.length ? before[before.length - 1] : pts[0])?.y || null;
+}
+const waterGoalFor = (date) => waterGoal(weightOn(date));
+
+function mealsPerDay() {
+  if (usingOwnPlan()) return state.plan.refeicoes.filter((r) => r.opcoes.length).length;
+  return MEALS.filter((m) => !(state.prefs?.off || []).includes(m.id)).length;
+}
+
+function currentWeek(date = todayStr()) {
+  return weekSummary({ days: state.days, date, today: todayStr(), mealsPerDay: mealsPerDay(), waterGoalFor });
+}
+
 function renderWater(day) {
-  const goal = waterGoal(currentWeight());
+  const goal = waterGoalFor(day.date);
+  const w = weightOn(day.date);
   const ml = day.agua || 0;
   const pct = Math.min(100, (ml / goal) * 100);
   return `<section class="card water">
     <div class="macro-head"><strong>💧 Água</strong><span>${fmt(ml / 1000, 2)} / ${fmt(goal / 1000, 2)} L</span></div>
+    <small class="block">${w ? `Meta: ${ML_POR_KG} ml × ${fmt(w, 1)} kg (seu peso mais recente)` : 'Registre seu peso para a meta acompanhar você'}</small>
     <div class="track"><div class="fill water-fill" style="width:${pct}%"></div></div>
     <div class="row actions">
       <button data-act="water" data-v="250">+ 1 copo (250 ml)</button>
@@ -455,6 +473,16 @@ function renderConstancy(weights, fats) {
 }
 
 
+function renderWeek(wk) {
+  const tile = (label, big, small) => `<div class="tile"><small>${label}</small><strong>${big}</strong><small>${small}</small></div>`;
+  return `<p class="hint">Sua semana até agora (${dateBR(wk.inicio)} a ${dateBR(wk.fim)}), calculada pelo que você marcou no app:</p>
+    <div class="tiles week-tiles">
+      ${tile('🍽️ Plano', wk.pct != null ? `${wk.pct}%` : '–', `${wk.seguidas} de ${wk.previstas} refeições`)}
+      ${tile('💧 Água', `${wk.aguaOk}/${wk.dias}`, 'dias na meta')}
+      ${tile('🏃 Exercício', `${wk.exercicio}`, wk.exercicio === 1 ? 'dia' : 'dias')}
+    </div>`;
+}
+
 function renderProgress() {
   const p = state.profile;
   const assess = sortedAssessments().map((a) => ({ a, r: evaluate(p, a) }));
@@ -465,16 +493,18 @@ function renderProgress() {
   const lean = assess.filter(({ r }) => r.massaMagra).map(({ a, r }) => ({ x: a.data, y: r.massaMagra }));
   const waist = assess.filter(({ a }) => a.circ?.cintura).map(({ a }) => ({ x: a.data, y: Number(a.circ.cintura) }));
   const chart = (title, pts, unit, d) => `<section class="card"><h3>${title}</h3>${pts.length >= 2 ? lineChart(pts, unit, d) : `<p class="muted">${pts.length ? `Último: ${fmt(pts[0].y, d)} ${unit}. ` : ''}O gráfico aparece a partir de 2 registros.</p>`}</section>`;
-  const scale = (name, label) => `<label>${label}<select name="${name}">${[1, 2, 3, 4, 5].map((n) => `<option ${n === 3 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+  const wk = currentWeek();
+  const scale = (name, label, sel = 3) => `<label>${label}<select name="${name}">${[1, 2, 3, 4, 5].map((n) => `<option ${n === sel ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
 
   return `
     <section class="card">
       <h2>Check-in semanal</h2>
+      ${renderWeek(wk)}
       <form data-form="checkin">
         <div class="grid2">
           <label>Data <input name="data" type="date" value="${todayStr()}" required></label>
           <label>Peso (kg) <input name="peso" type="number" step="0.1" min="20" max="300" inputmode="decimal" required></label>
-          ${scale('adesao', 'Segui o cardápio (1 a 5)')}
+          ${scale('adesao', 'Segui o cardápio (1 a 5)', adherenceScore(wk.pct))}
           ${scale('energia', 'Energia (1 a 5)')}
           ${scale('fome', 'Fome (1 a 5)')}
           ${scale('sono', 'Sono (1 a 5)')}
@@ -489,7 +519,7 @@ function renderProgress() {
     ${chart('Massa magra', lean, 'kg', 1)}
     ${chart('Cintura', waist, 'cm', 1)}
     ${checks.length ? `<section class="card"><h2>Check-ins</h2><ul class="history">
-      ${[...checks].reverse().map((c) => `<li><span>${dateBR(c.data)}</span><span>${fmt(c.peso, 1)} kg</span><span>${c.adesao != null ? `adesão ${c.adesao} · energia ${c.energia} · fome ${c.fome} · sono ${c.sono ?? '–'}` : 'só peso'}</span>
+      ${[...checks].reverse().map((c) => `<li><span>${dateBR(c.data)}</span><span>${fmt(c.peso, 1)} kg</span><span>${c.adesao != null ? `adesão ${c.adesao} · energia ${c.energia} · fome ${c.fome} · sono ${c.sono ?? '–'}` : 'só peso'}${c.semana ? `<br><small>refeições ${c.semana.seguidas}/${c.semana.previstas}${c.semana.pct != null ? ` (${c.semana.pct}%)` : ''} · água ${c.semana.aguaOk}/${c.semana.dias} dias · exercício ${c.semana.exercicio} ${c.semana.exercicio === 1 ? 'dia' : 'dias'}</small>` : ''}</span>
         <span><button class="link danger" data-act="del-check" data-id="${c.id}">Apagar</button></span>${c.obs ? `<p class="obs">${esc(c.obs)}</p>` : ''}</li>`).join('')}
     </ul></section>` : ''}`;
 }
@@ -1066,7 +1096,7 @@ function appContext() {
   const ev = currentEvaluation();
   const day = getDay(todayStr());
   const targets = usingOwnPlan() ? planAverage(state.plan) : ev ? withBonus(targetsFor(ev, day.tipo), day) : null;
-  return buildContext({ state, ev, targets, recentDays: recentDaySummaries(), today: todayStr() });
+  return buildContext({ state, ev, targets, recentDays: recentDaySummaries(), today: todayStr(), semana: currentWeek() });
 }
 
 async function copyText(t) {
@@ -1482,7 +1512,7 @@ document.addEventListener('submit', (e) => {
     toast('Avaliação salva');
   } else if (kind === 'checkin') {
     const fd = new FormData(form);
-    state.checkins.push({ id: uid(), data: fd.get('data'), peso: num(fd.get('peso')), adesao: +fd.get('adesao'), energia: +fd.get('energia'), fome: +fd.get('fome'), sono: +fd.get('sono'), obs: fd.get('obs').trim() });
+    state.checkins.push({ id: uid(), data: fd.get('data'), peso: num(fd.get('peso')), adesao: +fd.get('adesao'), energia: +fd.get('energia'), fome: +fd.get('fome'), sono: +fd.get('sono'), obs: fd.get('obs').trim(), semana: currentWeek(fd.get('data')) });
     persist();
     toast('Check-in salvo');
   } else if (kind === 'extra-food') {

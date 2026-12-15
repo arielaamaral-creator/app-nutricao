@@ -156,7 +156,7 @@ export function applyProposal(state, p) {
 }
 
 /** Resumo do app que vai junto da mensagem, para a IA saber como está a pessoa. */
-export function buildContext({ state, ev, targets, recentDays, today }) {
+export function buildContext({ state, ev, targets, recentDays, today, semana }) {
   const p = state.profile || {};
   const prefs = state.prefs || {};
   const lines = [`Hoje: ${today}. Tom escolhido: ${p.tom === 'firme' ? 'firme' : 'gentil'}.`];
@@ -178,6 +178,7 @@ export function buildContext({ state, ev, targets, recentDays, today }) {
   }
   if (state.excluded.length) lines.push(`Fora do cardápio: ${state.excluded.join(', ')}.`);
 
+  if (semana) lines.push(`\nSemana atual (${semana.inicio} a ${semana.fim}): seguiu ${semana.seguidas} de ${semana.previstas} refeições do plano${semana.pct != null ? ` (${semana.pct}%)` : ''}; meta de água em ${semana.aguaOk} de ${semana.dias} dias; exercício em ${semana.exercicio} dias.`);
   if (recentDays.length) {
     lines.push('\nÚltimos dias:');
     for (const d of recentDays) lines.push(`- ${d}`);
