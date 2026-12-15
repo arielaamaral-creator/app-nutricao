@@ -1660,6 +1660,10 @@ render();
 document.querySelector('meta[name=theme-color]')?.setAttribute('content', (THEMES.find((t) => t.id === currentTheme()) || THEMES[0]).cor);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
+  // Quando chega uma versão nova do app, recarrega uma vez para usá-la.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
 }
 
