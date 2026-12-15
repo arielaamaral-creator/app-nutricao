@@ -4,12 +4,17 @@ import { evaluate, dailyTargets } from './calc.js';
 import { planDay, portionLabel, MEALS } from './menu.js';
 import { planAverage, planDayCustom } from './plan.js';
 import { setCustomFoods } from './foods.js';
+import { refreshBookRestrictions } from './questionario.js';
 import { recipeFoods } from './recipes.js';
 import { activityBonus } from './activity.js';
 import { waterGoal } from './extras.js';
 import { weekSummary } from './progress.js';
 
 export function loadFoods(state) {
+  // Não substitui uma refeição de quem ainda não usava livros no cardápio.
+  state.prefs ||= {};
+  state.prefs.receitasPorDia ??= state.receitasLivros?.length ? 1 : 0;
+  refreshBookRestrictions(state);
   setCustomFoods(state.customFoods || []);
   setCustomFoods(state.customFoods || [], recipeFoods(state));
 }

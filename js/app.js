@@ -4,10 +4,11 @@ import { planDayCustom, planAverage, optionTotal, chosenOption, generatePlan, re
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
 import { shoppingList } from './shopping.js';
 import { isoWeek, weekStreak, achievements, monthReport, weekSummary, adherenceScore } from './progress.js';
-import { FOODS, FOOD_BY_ID, GROUP_NAMES, setCustomFoods } from './foods.js';
+import { FOODS, FOOD_BY_ID, GROUP_NAMES } from './foods.js';
 import { load, save, exportJson, importJson, reset, todayStr, isDemo, enterDemo, exitDemo } from './store.js';
 import { buildDemo } from './demo.js';
-import { allRecipes, recipeTotals, normalizeRecipe, recipeFoods, parseBookFile, searchBookRecipes, BOOK_CATEGORIES } from './recipes.js';
+import { loadFoods } from './snapshot.js';
+import { ACERVO, bookRecipes, importedRecipes, numeroFicha, allRecipes, recipeTotals, normalizeRecipe, recipeFoods, parseBookFile, searchBookRecipes, BOOK_CATEGORIES } from './recipes.js';
 import { coachMessages } from './coach.js';
 import { searchLocal, searchOFF, productOFF, findByBarcode, startScanner } from './lookup.js';
 import { lineChart } from './chart.js';
@@ -38,8 +39,7 @@ function persist() { save(state); render(); }
 
 // Registra alimentos próprios e receitas na tabela (receitas dependem dos alimentos).
 function refreshFoods() {
-  setCustomFoods(state.customFoods || []);
-  setCustomFoods(state.customFoods || [], recipeFoods(state));
+  loadFoods(state);
 }
 
 function sortedAssessments() { return [...state.assessments].sort((a, b) => a.data.localeCompare(b.data)); }
@@ -105,10 +105,7 @@ function renderToday() {
   const lembrete = !isToday || isDemo() ? '' : checkinDue(L, state.checkins)
     ? `<section class="card callout"><strong>Hoje é dia de check-in 📏</strong><p class="hint">Leva 1 minuto: peso, energia, fome e sono. Ajuda o nutri de bolso a ajustar a semana.</p><a class="button primary" href="#evolucao">Fazer check-in</a></section>`
     : (!L && !state.lembretes?.adiado && state.assessments.length ? lembreteCard(true) : '');
-  const livro = isToday && !isDemo() && !(state.receitasLivros || []).length && !state.livroAdiado
-    ? `<section class="card callout"><strong>📖 Seu livro de receitas</strong><p class="hint">Toque abaixo e escolha o arquivo do seu livro de receitas (.json). As receitas entram no acervo e nas sugestões de todas as refeições. Com a sincronização ligada, vão sozinhas para os seus outros aparelhos.</p>
-      <div class="row"><label class="button primary">Importar meu livro de receitas<input type="file" accept="application/json,.json" data-act="book-import" hidden></label><button data-act="livro-depois">Agora não</button></div></section>` : '';
-  const head = livro + lembrete + `
+  const head = lembrete + `
     <div class="daynav">
       <button class="icon" data-act="day-prev" aria-label="Dia anterior">‹</button>
       <div><strong>${isToday ? 'Hoje' : new Date(viewDate + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' })}</strong><small>${dateBR(viewDate)}</small></div>
@@ -330,7 +327,6 @@ function diaryMealBody(mealId, r) {
 
 // Receitas dos livros que cabem nesta refeição, com as porções já calculadas.
 function recipeSugs(meal, total, mode, current) {
-  if (!(state.receitasLivros || []).length) return '';
   const sugs = recipeSuggestions(meal, total, dayNumber(viewDate), state.excluded, 3, current ? [current] : []);
   if (!sugs.length) return '';
   const porc = (n) => `${String(n).replace('.', ',')} ${n > 1 ? 'porções' : 'porção'}`;
@@ -444,6 +440,14 @@ function mealSheet(id) {
   const list = v.items.length
     ? `<ul class="ms-items">${v.items.map((it) => v.own ? `<li><div class="ms-item"><span><b>${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))}</small></span></div></li>` : renderItem(meal, it)).join('')}</ul>`
     : `<p class="muted">Opção sem alimentos. Edite em <a href="#plano">Meu plano</a>.</p>`;
+  const fichas = v.items.map((it) => it.food?.livro && numeroFicha(it.food.id.slice(2))).filter(Boolean).map((n) => {
+    const rec = ACERVO[n - 1];
+    return `<details class="bk-meal"><summary>Ver ingredientes · ${esc(rec.nome)}</summary>
+      <ul>${rec.ingredientesTexto.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
+      <p class="hint">Quantidades da ficha original. A porção do cardápio pode variar.</p>
+      <a href="${bookPDF}#page=${rec.pagina}" target="_blank" rel="noopener">Ficha ${n} no PDF ↗</a>
+    </details>`;
+  }).join('');
   let sugs = '';
   if (v.own) {
     const planOpt = chosenOption(meal, { ...getDay(viewDate), receitas: {} });
@@ -453,7 +457,7 @@ function mealSheet(id) {
     sugs += `<div class="row more">${r.plan.receita ? `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : 'Trocar receita'}</button><button class="link" data-act="recipe-clear" data-meal="${meal.id}">Sem receita</button>` : `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : '📚 Usar uma receita'}</button>`}</div>
       ${ui.recipeFor === meal.id ? recipePicker(meal.id) : ''}`;
   }
-  return `${head}${opts}${list}${macroLine(v.planned)}
+  return `${head}${opts}${list}${fichas}${macroLine(v.planned)}
     <button class="ms-link" data-act="ed-open" data-mode="alter" data-meal="${meal.id}">✎ Comi com alterações (trocar, tirar ou mudar quantidade)</button>
     <button class="ms-link" data-act="ed-open" data-mode="add" data-meal="${meal.id}">+ Adicionar mais um alimento</button>
     ${sugs}
@@ -1061,6 +1065,7 @@ function foodRow(f) {
 function renderFoods() {
   const tab = ui.foodTab || 'todos';
   const list = foodTabList(tab);
+  const excludedCount = state.excluded.filter((id) => FOOD_BY_ID[id] && !FOOD_BY_ID[id].receita).length;
   const groups = Object.entries(GROUP_NAMES).filter(([k]) => k !== 'receita' && FOODS.some((f) => f.grupo === k && !f.receita));
   const g = ui.foodGroup || '';
   const empty = {
@@ -1071,7 +1076,7 @@ function renderFoods() {
   return `
     <div class="food-head">
       <div class="search-pill"><span aria-hidden="true">🔍</span><input type="search" placeholder="Buscar alimento" data-act="food-search" value="${esc(ui.foodQ || '')}" aria-label="Buscar alimento"></div>
-      <div class="tabs" role="tablist">${FOOD_TABS.map(([k, l]) => `<button role="tab" class="${tab === k ? 'on' : ''}" data-act="food-tab" data-v="${k}">${l}${k === 'fora' && state.excluded.length ? ` <span class="pill">${state.excluded.length}</span>` : ''}</button>`).join('')}</div>
+      <div class="tabs" role="tablist">${FOOD_TABS.map(([k, l]) => `<button role="tab" class="${tab === k ? 'on' : ''}" data-act="food-tab" data-v="${k}">${l}${k === 'fora' && excludedCount ? ` <span class="pill">${excludedCount}</span>` : ''}</button>`).join('')}</div>
     </div>
     ${tab === 'todos' ? `<div class="fchips">${[['', 'Todos'], ...groups].map(([k, l]) => `<button class="${g === k ? 'on' : ''}" data-act="food-group" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
     <div class="row food-actions"><button class="primary" data-act="food-new">+ Cadastrar alimento</button><a class="button" href="#adicionar/extra">📷 Ler código de barras</a></div>
@@ -1489,25 +1494,30 @@ function endScan() { if (stopScan) { stopScan(); stopScan = null; } if (ui.add) 
 // ---------- Receitas ----------
 // Escolher uma receita para a refeição: as do app e as suas, e as dos livros pela busca.
 function recipePicker(mealId) {
-  const hasBooks = (state.receitasLivros || []).length > 0;
   return `<div class="recipe-picker">
-    ${hasBooks ? `<input type="search" placeholder="Buscar receita (nome ou ingrediente)" data-act="rp-q" data-meal="${mealId}" value="${esc(ui.rpQ || '')}">` : ''}
+    <input type="search" placeholder="Buscar receita (nome ou ingrediente)" data-act="rp-q" data-meal="${mealId}" value="${esc(ui.rpQ || '')}">
     <div class="subs" id="rp-results">${recipePickerResults(mealId)}</div>
   </div>`;
 }
 
 function recipePickerResults(mealId) {
   const q = ui.rpQ || '';
-  const pick = (f, extra = '') => `<button data-act="recipe-pick" data-meal="${mealId}" data-food="${f.id}">${esc(f.nome)} <small>${extra}${fmt(f.kcal * f.unidade.g / 100)} kcal/porção</small></button>`;
+  const pick = (f, extra = '') => `<button data-act="recipe-pick" data-meal="${mealId}" data-food="${esc(f.id)}">${esc(f.nome)} <small>${extra}${fmt(f.kcal * f.unidade.g / 100)} kcal/porção</small></button>`;
   const own = FOODS.filter((f) => f.receita && !f.livro && (!q || norm(f.nome).includes(norm(q))));
-  const books = searchBookRecipes(state.receitasLivros, q).slice(0, q ? 40 : 15);
+  const blocked = new Set(state.excluded);
+  const books = searchBookRecipes(bookRecipes(state), q).filter((r) => !blocked.has('r_' + r.id)).slice(0, q ? 40 : 15);
   const ofBook = books.map((r) => FOOD_BY_ID['r_' + r.id]).filter(Boolean);
   const out = own.map((f) => pick(f)).join('') + ofBook.map((f) => pick(f, '📚 ')).join('');
   return out || '<p class="muted">Nenhuma receita encontrada.</p>';
 }
 
-// Acervo único de receitas: as do app, as suas e as dos seus livros/cursos, tudo junto.
-const TIPOS = [['', 'Todas'], ['cafe', 'Café e lanches'], ['principal', 'Pratos'], ['salada', 'Saladas'], ['petisco', 'Salgados'], ['sobremesa', 'Doces'], ['bebida', 'Bebidas'], ['basico', 'Básicos']];
+// As oito categorias vêm do mesmo dicionário usado na importação.
+const TIPOS = [['', 'Todas'], ...Object.entries(BOOK_CATEGORIES)];
+
+function favoriteButton(r) {
+  const marked = (state.receitasFavoritas || []).includes(r.id);
+  return `<button class="bk-star" data-act="bk-star" data-id="${esc(r.id)}" aria-pressed="${marked}" aria-label="${marked ? 'Remover dos favoritos' : 'Favoritar'} · ${esc(r.nome)}">${marked ? '★' : '☆'}</button>`;
+}
 
 function ownRecipeCard(r) {
   const t = recipeTotals(r);
@@ -1515,7 +1525,8 @@ function ownRecipeCard(r) {
   const open = ui.recipeOpen === r.id;
   const own = !r.id.startsWith('b_');
   return `<section class="card recipe">
-    <button class="guide-head" data-act="recipe-open" data-id="${r.id}"><span class="rname"><strong>${esc(r.nome)}</strong><small>${fmt(t.kcal / n)} kcal por porção · P ${fmt(t.p / n)} C ${fmt(t.c / n)} G ${fmt(t.f / n)}</small></span><span class="chev">${open ? '▾' : '▸'}</span></button>
+    ${favoriteButton(r)}
+    <button class="guide-head" data-act="recipe-open" aria-expanded="${open}" data-id="${esc(r.id)}"><span class="rname"><strong>${esc(r.nome)}</strong><small>${fmt(t.kcal / n)} kcal por porção · P ${fmt(t.p / n)} C ${fmt(t.c / n)} G ${fmt(t.f / n)}</small></span><span class="chev">${open ? '▾' : '▸'}</span></button>
     ${open ? `<div class="recipe-body">
       <p class="muted">Rende ${n} porç${n > 1 ? 'ões' : 'ão'}${r.tempo ? ` · ⏱ ${esc(r.tempo)}` : ''}</p>
       <h4>Ingredientes (receita inteira)</h4>
@@ -1526,72 +1537,109 @@ function ownRecipeCard(r) {
   </section>`;
 }
 
+const bookPDF = 'Meu-livro-de-receitas.pdf';
+
 function bookCard(r) {
   const m = r.macros;
   const open = ui.bookOpen === r.id;
+  const numero = numeroFicha(r.id);
+  const porcao = r.porcao && norm(r.porcao) !== 'porcao' ? r.porcao : '';
+  const dados = [r.rendimento && 'Rende ' + r.rendimento, porcao && 'Porção de referência · ' + porcao].filter(Boolean);
   return `<section class="card recipe">
-    <button class="guide-head" data-act="book-open" data-id="${r.id}"><span class="rname"><strong>${esc(r.nome)}</strong><small>${fmt(m.kcal)} kcal por porção · P ${fmt(m.p)} C ${fmt(m.c)} G ${fmt(m.f)}${r.estimado ? ' · estimado' : ''}</small></span><span class="chev">${open ? '▾' : '▸'}</span></button>
+    ${favoriteButton(r)}
+    <button class="guide-head" data-act="book-open" data-id="${esc(r.id)}" aria-expanded="${open}">
+      <span class="rname">
+        <small class="bk-kicker">${esc(BOOK_CATEGORIES[r.categoria])} · ${numero ? 'Ficha ' + String(numero).padStart(4,'0') : esc(r.livro)}</small>
+        <strong>${esc(r.nome)}</strong>
+        <small>${fmt(m.kcal)} kcal por porção${r.estimado ? ' · estimativa' : ''}</small>
+      </span><span class="chev">${open ? '▾' : '▸'}</span>
+    </button>
     ${open ? `<div class="recipe-body">
-      ${r.rendimento || r.porcao ? `<p class="muted">${r.rendimento ? `Rende ${esc(r.rendimento.toLowerCase())}` : ''}${r.rendimento && r.porcao ? ' · ' : ''}${r.porcao ? `porção: ${esc(r.porcao.toLowerCase())}` : ''}</p>` : ''}
-      <h4>Ingredientes</h4>
+      <div class="bk-macros">${[['p','Proteínas'],['c','Carboidratos'],['f','Gorduras']].map(([k,l]) => `<div><strong>${fmt(m[k],1)} g</strong><small>${l}</small></div>`).join('')}</div>
+      ${dados.length ? `<p class="muted">${esc(dados.join(' · '))}</p>` : ''}
+      ${state.excluded.includes('r_' + r.id) ? '<p class="hint">Fora das sugestões pelas suas preferências. Confira os ingredientes.</p>' : ''}
+      <h4>Ingredientes e notas</h4>
       <ul>${r.ingredientesTexto.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
-      ${r.estimado ? '<p class="hint">Parte dos macros desta receita foi estimada.</p>' : ''}
-      <h4>Modo de preparo</h4>
-      ${r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir o preparo</a> (no site de onde veio, com o seu login).</p>` : `<p>Em <strong>${esc(r.livro)}</strong>${r.pagina ? `, página ${r.pagina}` : ''}.</p>`}
+      ${numero ? `<p class="hint"><a href="${bookPDF}#page=${r.pagina}" target="_blank" rel="noopener">Ver ficha no PDF · página ${r.pagina} ↗</a></p>`
+        : r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir o preparo</a></p>` : r.pagina ? `<p class="hint">${esc(r.livro)} · página ${r.pagina}</p>` : ''}
     </div>` : ''}
   </section>`;
 }
 
 function bookResults() {
-  const q = ui.bkQ || '', cat = ui.bkCat || '';
-  const own = cat ? [] : allRecipes(state.receitas || []).filter((r) => !q || norm(r.nome).includes(norm(q)));
-  const books = searchBookRecipes(state.receitasLivros, q, { categoria: cat });
+  const q = ui.bkQ || '', cat = ui.bkCat || '', src = ui.bkSource || 'all';
+  const stars = new Set(state.receitasFavoritas || []);
+  const ok = (r) => src !== 'stars' || stars.has(r.id);
+  const own = cat || src === 'book' || src === 'import' ? [] : allRecipes(state.receitas || []).filter((r) => {
+    if (!ok(r) || (src === 'mine' && r.id.startsWith('b_'))) return false;
+    const text = norm([r.nome, ...r.ingredientes.map((it) => FOOD_BY_ID[it.foodId]?.nome)].join(' '));
+    return norm(q).split(/\s+/).every((term) => text.includes(term));
+  });
+  const list = src === 'book' ? ACERVO : src === 'import' ? importedRecipes(state) : src === 'mine' ? [] : bookRecipes(state);
+  const books = searchBookRecipes(src === 'stars' ? list.filter(ok) : list, q, { categoria: cat });
   const total = own.length + books.length;
   const lim = ui.bkLimit || 30;
-  if (!total) return '<p class="muted">Nenhuma receita encontrada.</p>';
+  if (!total) {
+    const empty = src === 'stars' && !stars.size ? 'Toque na estrela de uma receita para guardá-la aqui.'
+      : src === 'mine' && !state.receitas?.length ? 'Use “Nova receita” para criar a primeira.' : 'Nenhuma receita encontrada. Tente outro termo ou categoria.';
+    return `<p class="muted">${empty}</p>`;
+  }
   const ownShown = own.slice(0, lim);
   const bookShown = books.slice(0, Math.max(0, lim - ownShown.length));
-  return `<p class="muted">${total} receita${total > 1 ? 's' : ''}</p>` + ownShown.map(ownRecipeCard).join('') + bookShown.map(bookCard).join('')
-    + (total > lim ? `<button data-act="book-more">Mostrar mais (${total - lim} restantes)</button>` : '');
+  return `<p class="muted bk-total" role="status">${fmt(total)} receita${total > 1 ? 's' : ''}</p>` + ownShown.map(ownRecipeCard).join('') + bookShown.map(bookCard).join('')
+    + (total > lim ? `<button data-act="book-more">Mostrar mais (${fmt(total - lim)} restantes)</button>` : '');
 }
 
 function renderBooks() {
-  const list = state.receitasLivros || [];
-  const importBtn = (label) => `<label class="button${list.length ? '' : ' primary'}">${label}<input type="file" accept="application/json,.json" data-act="book-import" hidden></label>`;
-  return `<section class="card">
-    <h3>Acervo de receitas</h3>
-    ${list.length ? `<label>No cardápio automático
-      <select data-act="bk-pordia">${[[0, 'Não incluir receitas'], [1, '1 refeição por dia com receita'], [2, '2 refeições por dia com receita'], [3, '3 refeições por dia com receita']].map(([v, t]) => `<option value="${v}" ${Number(state.prefs?.receitasPorDia ?? 1) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+  const hasImport = !!state.receitasLivros?.length;
+  return `<details class="bk-settings">
+    <summary>Cardápio e importações</summary>
+    <label>Receitas no cardápio automático
+      <select data-act="bk-pordia">${[[0, 'Apenas sugestões'], [1, '1 refeição por dia com receita'], [2, '2 refeições por dia com receita'], [3, '3 refeições por dia com receita']].map(([v, t]) => `<option value="${v}" ${Number(state.prefs?.receitasPorDia ?? 0) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
     </label>
-    <p class="hint">Em todas as refeições do Hoje aparecem sugestões do acervo que cabem no seu plano.</p>` : '<p class="hint">Importe o arquivo de receitas (receitas-livros.json) para juntar ao acervo as receitas dos seus e-books e cursos. Elas ficam só nos seus dados.</p>'}
-    <div class="row">${importBtn(list.length ? 'Atualizar arquivo de receitas' : 'Importar arquivo de receitas')}${list.length ? '<button class="danger" data-act="book-clear">Remover receitas importadas</button>' : ''}</div>
-  </section>`;
+    <p class="hint">O livro fica no app. Algumas fichas têm apenas ingredientes e dados nutricionais. Confira as informações antes de usar.</p>
+    <div class="row"><label class="button">Importar outro livro<input type="file" accept="application/json,.json" data-act="book-import" hidden></label>${hasImport ? '<button class="danger" data-act="book-clear">Remover importações</button>' : ''}</div>
+  </details>`;
+}
+
+function resetBookView(source) {
+  Object.assign(ui, { bkSource: source, bkQ: '', bkCat: '', bkLimit: 30, bookOpen: null, recipeOpen: null });
 }
 
 function importBooks(text) {
   const r = parseBookFile(text);
   if (r.erro) { toast(r.erro); return; }
-  state.receitasLivros = r.receitas;
-  if (state.questionario?.respondido) applyQuestionario(state, state.questionario);
+  const incoming = importedRecipes({ receitasLivros: r.receitas });
+  if (!incoming.length) { toast('Essas fichas já estão no livro do app.'); return; }
+  state.receitasLivros = importedRecipes({ receitasLivros: [...(state.receitasLivros || []), ...incoming] });
+  resetBookView('import');
   refreshFoods(); persist();
-  toast(`${r.receitas.length} receitas importadas`);
+  toast(`${fmt(incoming.length)} ficha(s) importada(s) ou atualizada(s)`);
 }
 
 function renderRecipes() {
   const D = ui.recipeDraft;
-  const n = allRecipes(state.receitas || []).length + (state.receitasLivros || []).length;
+  const source = ui.bkSource || 'all';
+  const filters = [['all','Todas'], ['book','Meu livro'], ['mine','Minhas'], ['stars','Favoritas']];
+  if (importedRecipes(state).length) filters.push(['import','Importadas']);
+  else if (source === 'import') resetBookView('all');
   return `
     <a class="back" href="#hoje">‹ Voltar</a>
-    <section class="card">
-      <h2>Receitas <small class="muted">${n}</small></h2>
-      <input type="search" placeholder="Buscar por nome ou ingrediente" data-act="bk-q" value="${esc(ui.bkQ || '')}">
-      <div class="chips-field tipo-chips">${TIPOS.map(([k, l]) => `<button class="chip ${(ui.bkCat || '') === k ? 'on' : ''}" data-act="bk-tipo" data-v="${k}">${l}</button>`).join('')}</div>
-      ${D ? '' : '<button class="primary" data-act="recipe-new">+ Nova receita</button>'}
+    <section class="card bk-search">
+      <div class="bk-title"><h2>Receitas</h2>${D ? '' : '<button class="link" data-act="recipe-new">+ Nova receita</button>'}</div>
+      <div class="bk-book">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6q7-3 13 1 6-4 13-1v20q-7-3-13 1-6-4-13-1ZM16 7v20M7 11l5 1m-5 4 5 1m8-5 5-1m-5 6 5-1"/></svg>
+        <div><strong>Meu livro de receitas</strong><small>${fmt(ACERVO.length)} fichas · ${Object.keys(BOOK_CATEGORIES).length} categorias</small></div>
+        <a href="${bookPDF}" target="_blank" rel="noopener" aria-label="Abrir livro em PDF">PDF ↗</a>
+      </div>
+      <input type="search" placeholder="Buscar por nome ou ingrediente" aria-label="Buscar por nome ou ingrediente" data-act="bk-q" value="${esc(ui.bkQ || '')}">
+      <div class="bk-filters" role="group" aria-label="Origem das receitas">${filters.map(([k,l]) => `<button data-act="bk-source" data-v="${k}" aria-pressed="${(ui.bkSource || 'all') === k}">${l}</button>`).join('')}</div>
+      ${source === 'mine' ? '' : `<select aria-label="Categoria do livro" data-act="bk-cat">${TIPOS.map(([k,l]) => `<option value="${k}" ${(ui.bkCat || '') === k ? 'selected' : ''}>${k ? l : 'Todas as categorias'}</option>`).join('')}</select>`}
+      ${renderBooks()}
     </section>
     ${D ? renderRecipeForm(D) : ''}
     <div id="bk-results">${bookResults()}</div>
-    ${renderBooks()}
-    ${foodDatalist(true)}`;
+    ${D ? foodDatalist(true) : ''}`;
 }
 
 function renderRecipeForm(D) {
@@ -2172,7 +2220,6 @@ document.addEventListener('click', (e) => {
     case 'howto-close': return $('#howto-dlg')?.close();
     case 'watch-help': ui.watchHelp = !ui.watchHelp; return render();
     case 'act-open': ui.actOpen = !ui.actOpen; return render();
-    case 'livro-depois': state.livroAdiado = true; return persist();
     case 'lembrete-depois': state.lembretes = { ...(state.lembretes || {}), adiado: true }; return persist();
     case 'lembrete-perm': return askPermission().then(() => { syncReminders(state.lembretes?.checkin, state.checkins); render(); });
     case 'photo-profile-del': delete state.profile.foto; return persist();
@@ -2236,11 +2283,18 @@ document.addEventListener('click', (e) => {
     }
     case 'add-unsel': ui.add.sel = null; ui.add.notFound = ''; ui.add.g = null; return render();
     case 'add-qty': ui.add.g = Number(el.dataset.g); return render();
-    case 'bk-tipo': ui.bkCat = el.dataset.v; ui.bkLimit = 30; return render();
+    case 'bk-source':
+      ui.bkSource = el.dataset.v; ui.bkLimit = 30; ui.bkCat = ''; return render();
+    case 'bk-star': {
+      const fav = new Set(state.receitasFavoritas || []);
+      if (fav.has(el.dataset.id)) fav.delete(el.dataset.id); else fav.add(el.dataset.id);
+      state.receitasFavoritas = [...fav]; save(state);
+      $('#bk-results').innerHTML = bookResults(); return;
+    }
     case 'book-open': ui.bookOpen = ui.bookOpen === el.dataset.id ? null : el.dataset.id; $('#bk-results').innerHTML = bookResults(); return;
     case 'book-more': ui.bkLimit = (ui.bkLimit || 30) + 30; $('#bk-results').innerHTML = bookResults(); return;
     case 'book-clear':
-      if (confirm('Remover as receitas dos livros do app? Você pode importar o arquivo de novo depois.')) { state.receitasLivros = []; refreshFoods(); persist(); }
+      if (confirm('Remover apenas os arquivos importados? O livro incluído no app e suas receitas pessoais serão mantidos.')) { state.receitasLivros = []; resetBookView('all'); refreshFoods(); persist(); }
       return;
     case 'recipe-new': ui.recipeDraft = { nome: '', rendimento: 1, tempo: '', preparo: '', ingredientes: [] }; return render();
     case 'recipe-cancel': ui.recipeDraft = null; return render();
@@ -2254,7 +2308,7 @@ document.addEventListener('click', (e) => {
       ui.recipeDraft = { ...JSON.parse(JSON.stringify(r)), id: undefined, nome: r.nome + ' (minha)' }; render(); return window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     case 'recipe-del':
-      if (confirm('Apagar esta receita?')) { state.receitas = state.receitas.filter((x) => x.id !== el.dataset.id); refreshFoods(); persist(); }
+      if (confirm('Apagar esta receita?')) { state.receitas = state.receitas.filter((x) => x.id !== el.dataset.id); state.receitasFavoritas = (state.receitasFavoritas || []).filter((id) => id !== el.dataset.id); refreshFoods(); persist(); }
       return;
     case 'rd-add': {
       const f = foodByName($('#rd-food').value);
@@ -2436,9 +2490,9 @@ document.addEventListener('change', (e) => {
   if (act === 'map-ref') { ui.mapRef = el.value; return render(); }
   if (act === 'map-cur') { ui.mapCur = el.value; ui.mapRef = 'anterior'; return render(); }
   if (act === 'add-meal') { history.replaceState(null, '', '#adicionar/' + el.value); return; }
-  if (act === 'bk-pordia') { state.prefs = { ...(state.prefs || {}), receitasPorDia: Number(el.value) }; save(state); toast(Number(el.value) ? 'Receitas no cardápio' : 'Cardápio sem receitas dos livros'); return; }
-  if (act === 'bk-livro' || act === 'bk-cat') { ui[act === 'bk-livro' ? 'bkLivro' : 'bkCat'] = el.value; ui.bkLimit = 30; $('#bk-results').innerHTML = bookResults(); return; }
-  if (act === 'book-import' && el.files?.[0]) { el.files[0].text().then(importBooks); return; }
+  if (act === 'bk-pordia') { state.prefs = { ...(state.prefs || {}), receitasPorDia: Number(el.value) }; save(state); toast(Number(el.value) ? 'Receitas no cardápio' : 'Receitas apenas como sugestões'); return; }
+  if (act === 'bk-cat') { ui.bkCat = el.value; ui.bkLimit = 30; $('#bk-results').innerHTML = bookResults(); return; }
+  if (act === 'book-import' && el.files?.[0]) { const file = el.files[0]; el.value = ''; file.text().then(importBooks).catch(() => toast('Não foi possível abrir esse arquivo.')); return; }
   if (el.dataset.act === 'import' && el.files?.[0]) {
     el.files[0].text().then((t) => {
       try { const d = JSON.parse(t); if (!d.profile && (d.tipo === 'receitas' || Array.isArray(d.receitas))) { importBooks(d); return; } } catch { /* segue para a mensagem do backup */ }
@@ -2609,7 +2663,7 @@ document.addEventListener('submit', (e) => {
     state.receitas = state.receitas || [];
     const i = state.receitas.findIndex((x) => x.id === rec.id);
     if (i >= 0) state.receitas[i] = rec; else state.receitas.push(rec);
-    ui.recipeDraft = null; ui.recipeOpen = rec.id;
+    resetBookView('mine'); ui.recipeDraft = null; ui.recipeOpen = rec.id;
     refreshFoods();
     persist();
     toast('Receita salva');

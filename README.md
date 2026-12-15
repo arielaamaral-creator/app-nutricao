@@ -1,4 +1,13 @@
-# Nutri: app de nutrição pessoal
+# Nutri de Bolso
+
+## Acervo pessoal
+
+Abra **Plano → Receitas → Meu livro** para acessar as 1.468 fichas em oito categorias. A aba **Todas** inclui também as oito receitas originais do aplicativo e suas receitas cadastradas. A estrela guarda favoritas. A numeração identifica versões de mesmo nome e acompanha o PDF. Há fichas sem preparo completo e valores estimados.
+
+O PDF e as fichas fazem parte dos arquivos do projeto. Quem tiver acesso ao código ou ao site pode consultá-los. Para manter o uso pessoal, confira a visibilidade dos dois antes de publicar. Leia [Como atualizar o GitHub](ATUALIZAR-GITHUB.md).
+
+Os dados de perfil continuam separados do acervo. Os favoritos ficam nos dados pessoais. O app ignora cópias do livro com os mesmos identificadores e mantém outras receitas importadas. Em **Cardápio e importações**, é possível escolher entre apenas receber sugestões ou incluir receitas em até três refeições do dia. Uma preferência já salva continua valendo.
+
 
 App web (PWA) para uso pessoal. Funciona no navegador do celular, pode ser instalado na tela inicial e abre sem internet.
 

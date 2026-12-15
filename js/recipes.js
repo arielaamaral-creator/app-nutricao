@@ -1,4 +1,5 @@
 // Receitas: ingredientes da tabela + rendimento -> vira um "alimento" por porção.
+import acervo from './acervo.js';
 import { FOOD_BY_ID } from './foods.js';
 
 // Receitas que já vêm no app. As que você cadastrar ficam salvas no aparelho.
@@ -80,7 +81,25 @@ export function allRecipes(userRecipes = []) {
   return [...BUILTIN_RECIPES, ...userRecipes].map(normalizeRecipe);
 }
 
-// ---------- Receitas dos seus livros (importadas de um arquivo; ficam só nos seus dados) ----------
+// Arquivo interno somente para leitura. Os dados pessoais só armazenam referências e importações.
+export const ACERVO = acervo;
+const fichas = new Map(ACERVO.map((r, i) => [r.id, i + 1]));
+export const numeroFicha = (id) => fichas.get(id);
+
+export function importedRecipes(state) {
+  const extra = new Map();
+  for (const r of state.receitasLivros || []) {
+    if (r?.id && !fichas.has(r.id)) extra.set(r.id, r);
+  }
+  return Array.from(extra.values());
+}
+
+export function bookRecipes(state) {
+  const extra = importedRecipes(state);
+  return extra.length ? ACERVO.concat(extra) : ACERVO;
+}
+
+
 export const BOOK_CATEGORIES = {
   cafe: 'Café e lanches', principal: 'Pratos principais', salada: 'Saladas', basico: 'Básicos e molhos',
   petisco: 'Petiscos', sobremesa: 'Doces e sobremesas', bebida: 'Bebidas', outros: 'Outros',
@@ -102,7 +121,7 @@ export function parseBookFile(text) {
       livro: String(r.livro || 'Livro').slice(0, 80),
       pagina: Number(r.pagina) || null,
       categoria: BOOK_CATEGORIES[r.categoria] ? r.categoria : 'outros',
-      ingredientesTexto: (r.ingredientesTexto || []).map(String).slice(0, 40),
+      ingredientesTexto: (Array.isArray(r.ingredientesTexto) ? r.ingredientesTexto : []).map(String).slice(0, 40),
       macros: { kcal: +r.macros.kcal, p: +r.macros.p, c: +r.macros.c, f: +r.macros.f },
       estimado: !!r.estimado,
       rendimento: String(r.rendimento || ''),
@@ -127,11 +146,21 @@ export function bookRecipeFood(r) {
 export function recipeFoods(state) {
   return [
     ...allRecipes(state.receitas || []).map(recipeFood).filter(Boolean),
-    ...(state.receitasLivros || []).map(bookRecipeFood),
+    ...bookRecipes(state).map(bookRecipeFood),
   ];
 }
 
 export const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+const internalIndex = new WeakMap();
+const pt = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
+function searchable(r) {
+  if (internalIndex.has(r)) return internalIndex.get(r);
+  const name = norm(r.nome);
+  const text = { name, all: name + ' ' + norm((r.ingredientesTexto || []).join(' ')) };
+  if (fichas.has(r.id)) internalIndex.set(r, text);
+  return text;
+}
 
 /** Busca nas receitas dos livros por nome ou ingrediente, com filtros opcionais. */
 export function searchBookRecipes(list, q = '', { livro = '', categoria = '' } = {}) {
@@ -140,14 +169,13 @@ export function searchBookRecipes(list, q = '', { livro = '', categoria = '' } =
     if (livro && r.livro !== livro) return false;
     if (categoria && r.categoria !== categoria) return false;
     if (!words.length) return true;
-    const name = norm(r.nome);
-    const all = name + ' ' + norm((r.ingredientesTexto || []).join(' '));
+    const { all } = searchable(r);
     return words.every((w) => all.includes(w));
   }).sort((a, b) => {
     if (words.length) {
-      const an = words.every((w) => norm(a.nome).includes(w)), bn = words.every((w) => norm(b.nome).includes(w));
+      const an = words.every((w) => searchable(a).name.includes(w)), bn = words.every((w) => searchable(b).name.includes(w));
       if (an !== bn) return an ? -1 : 1;
     }
-    return a.nome.localeCompare(b.nome, 'pt-BR');
+    return pt.compare(a.nome, b.nome);
   });
 }

@@ -1,7 +1,7 @@
 // Guarda os arquivos do app para abrir sem internet. Mude a versão a cada atualização.
-const CACHE = 'nutri-v35';
+const CACHE = 'nutri-v36-acervo';
 const ASSETS = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'logo.png', 'favicon.png',
-  'js/app.js', 'js/calc.js', 'js/menu.js', 'js/foods.js', 'js/store.js', 'js/chart.js', 'js/plan.js', 'js/extras.js', 'js/shopping.js', 'js/progress.js', 'js/demo.js', 'js/coach.js', 'js/recipes.js', 'js/lookup.js', 'js/activity.js', 'js/chatcoach.js', 'js/chatapi.js', 'js/ops.js', 'js/snapshot.js', 'js/sync.js', 'js/bodymap.js', 'js/body3d.js', 'js/howto.js', 'js/planimport.js', 'js/questionario.js', 'js/health.js', 'js/lembretes.js', 'js/healthconnect.js', 'themes/amora.css', 'themes/matcha.css', 'themes/mare.css', 'themes/pitaya.css', 'vendor/zxing/zxing.min.js', 'vendor/anthropic/anthropic.js'];
+  'js/app.js', 'js/acervo.js', 'acervo.css', 'Meu-livro-de-receitas.pdf', 'js/calc.js', 'js/menu.js', 'js/foods.js', 'js/store.js', 'js/chart.js', 'js/plan.js', 'js/extras.js', 'js/shopping.js', 'js/progress.js', 'js/demo.js', 'js/coach.js', 'js/recipes.js', 'js/lookup.js', 'js/activity.js', 'js/chatcoach.js', 'js/chatapi.js', 'js/ops.js', 'js/snapshot.js', 'js/sync.js', 'js/bodymap.js', 'js/body3d.js', 'js/howto.js', 'js/planimport.js', 'js/questionario.js', 'js/health.js', 'js/lembretes.js', 'js/healthconnect.js', 'themes/amora.css', 'themes/matcha.css', 'themes/mare.css', 'themes/pitaya.css', 'vendor/zxing/zxing.min.js', 'vendor/anthropic/anthropic.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

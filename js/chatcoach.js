@@ -1,3 +1,4 @@
+import { bookRecipes } from './recipes.js';
 import { questionarioTexto } from './questionario.js';
 // Nutri de bolso que conversa: chat com a IA (Claude, da Anthropic) usando a chave
 // da própria pessoa, guardada só neste aparelho. A IA pode propor mudanças no
@@ -179,7 +180,8 @@ export function buildContext({ state, ev, targets, recentDays, today, semana }) 
     }).join('; ');
     lines.push(`- ${m.id}: ${m.nome} ${m.hora}${off ? ' (DESLIGADA)' : ''} | ${slots}`);
   }
-  if (state.excluded.length) lines.push(`Fora do cardápio: ${state.excluded.join(', ')}.`);
+  const fora = state.excluded.filter((id) => !id.startsWith('r_l_'));
+  if (fora.length) lines.push(`Fora do cardápio: ${fora.join(', ')}.`);
 
   if (semana) lines.push(`\nSemana atual (${semana.inicio} a ${semana.fim}): seguiu ${semana.seguidas} de ${semana.previstas} refeições do plano${semana.pct != null ? ` (${semana.pct}%)` : ''}; meta de água em ${semana.aguaOk} de ${semana.dias} dias; exercício em ${semana.exercicio} dias.`);
   if (recentDays.length) {
@@ -194,8 +196,8 @@ export function buildContext({ state, ev, targets, recentDays, today, semana }) 
   for (const f of FOODS) if (!f.livro) (byGroup[f.grupo] ||= []).push(`${f.id}=${f.nome}`);
   lines.push('\nAlimentos disponíveis (id=nome):');
   for (const [g, arr] of Object.entries(byGroup)) lines.push(`${GROUP_NAMES[g] || g}: ${arr.join('; ')}`);
-  const nLivros = (state.receitasLivros || []).length;
-  if (nLivros) lines.push(`\nEla também tem ${nLivros} receitas dos e-books dela (fora da lista acima). Para sugerir uma, procure com buscar_receitas e diga o nome e a página do livro; ela escolhe no app em Hoje → Usar uma receita.`);
+  const nLivros = bookRecipes(state).length;
+  if (nLivros) lines.push(`\nEla também tem ${nLivros} receitas no acervo (fora da lista acima). Para sugerir uma, procure com buscar_receitas e diga o nome e a página do livro; ela escolhe no app em Hoje → Usar uma receita.`);
   return lines.join('\n');
 }
 

@@ -1,0 +1,33 @@
+/* Acervo pessoal — usa as cores do tema escolhido. */
+.bk-title, .bk-book, .bk-filters { display:flex; align-items:center; gap:.6rem; }
+.bk-title { justify-content:space-between; margin-bottom:.65rem; }
+.bk-title h2 { margin:0; font-size:1.28rem; }
+.bk-title button.link { font-weight:600; padding:0; }
+.bk-book { padding:.9rem; border-radius:12px; margin:0 0 .8rem; color:var(--brand); background:var(--brand-soft); }
+.bk-book svg { flex-shrink:0; }
+.bk-book strong, .bk-book small { display:block; }
+.bk-book strong { font-size:1rem; line-height:1.25; }
+.bk-book small { font-size:.81rem; color:var(--text); margin-top:3px; }
+.bk-book a { font-size:.82rem; font-weight:650; margin-left:auto; white-space:nowrap; padding:.5rem 0; text-decoration:none; }
+.bk-search input[type=search], .bk-search select { width:100%; min-width:0; font:inherit; padding:.63rem .7rem; }
+.bk-filters { flex-wrap:wrap; margin:.65rem 0; gap:.22rem; }
+.bk-filters button { border:0; min-height:38px; flex:1 0 auto; font-size:.83rem; padding:.41rem .35rem; color:var(--muted); box-shadow:none; background:transparent; border-radius:9px; }
+.bk-filters button[aria-pressed=true] { color:var(--brand); background:var(--brand-soft); font-weight:700; }
+.bk-settings summary { color:var(--muted); font-size:.86rem; cursor:pointer; padding-top:.8rem; }
+.bk-settings[open] summary, .bk-settings p { margin-bottom:.7rem; }
+.bk-total { margin:.9rem .2rem .6rem; }
+#bk-results .recipe { position:relative; padding:0; overflow:hidden; }
+#bk-results .guide-head { display:flex; flex-direction:row; align-items:center; padding:1rem 3.5rem 1rem 1rem; text-align:left; width:100%; background:transparent; box-shadow:none; color:var(--text); }
+#bk-results .rname { min-width:0; font-size:1rem; line-height:1.38; overflow-wrap:anywhere; gap:.18rem; }
+#bk-results .rname small { font-size:.83rem; color:var(--muted); }
+#bk-results .rname .bk-kicker { font-size:.75rem; font-weight:600; color:var(--brand); }
+#bk-results .bk-star { position:absolute; z-index:1; right:.35rem; top:.48rem; border:0; font:1.6rem/1 system-ui; padding:0; width:44px; height:44px; min-height:44px; background:transparent; box-shadow:none; color:var(--muted); }
+#bk-results .bk-star[aria-pressed=true] { color:var(--brand); }
+.bk-macros { display:grid; grid-template-columns:repeat(3,1fr); gap:.2rem; background:var(--brand-soft); color:var(--brand); border-radius:10px; padding:.7rem .1rem; text-align:center; }
+.bk-macros small { display:block; font-size:clamp(.68rem,3vw,.8rem); color:var(--text); }
+#bk-results .recipe-body li { margin-top:.3rem; overflow-wrap:anywhere; }
+#bk-results .recipe-body .hint { margin-top:.9rem; }
+@media(max-width:360px){ .bk-book {padding:.65rem;} .bk-book svg {display:none;} .bk-filters button {font-size:.75rem;} }
+.bk-meal { font-size:.91rem; margin:.65rem 0; }
+.bk-meal summary { color:var(--brand); font-weight:600; cursor:pointer; }
+.bk-meal ul { padding-left:1.25rem; }

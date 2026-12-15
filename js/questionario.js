@@ -1,4 +1,5 @@
 // Questionário de hábitos e gostos: personaliza a montagem do cardápio.
+import { bookRecipes } from './recipes.js';
 import { FOODS } from './foods.js';
 
 const LATICINIOS = ['iogurte', 'iogurteGrego', 'iogurteProteico', 'cottage', 'minas', 'ricota', 'mucarela', 'requeijaoLight', 'parmesao', 'leite', 'leiteIntegral', 'whey', 'manteiga'];
@@ -91,7 +92,7 @@ export function excludedFrom(q) {
  * (sem mexer nos que ela tirou à mão) e ajusta refeições e preferências do cardápio.
  */
 export function applyQuestionario(state, q) {
-  const novos = [...excludedFrom(q), ...recipesExcluded(q, state.receitasLivros || [])];
+  const novos = [...excludedFrom(q), ...recipesExcluded(q, bookRecipes(state))];
   const manuais = (state.excluded || []).filter((id) => !(state.questionario?.auto || []).includes(id));
   state.excluded = [...new Set([...manuais, ...novos])];
   const r = q.respostas || {};
@@ -106,6 +107,16 @@ export function applyQuestionario(state, q) {
   state.prefs.paladar = r.paladar || '';
   state.questionario = { ...q, auto: novos, respondido: new Date().toISOString().slice(0, 10) };
   return state;
+}
+
+// Reavalia as fichas em backups antigos sem redefinir preferências, datas ou exclusões manuais.
+export function refreshBookRestrictions(state) {
+  const q = state.questionario;
+  if (!q?.respondido) return;
+  const previous = new Set((q.auto || []).filter((id) => id.startsWith('r_l_')));
+  const blocked = recipesExcluded(q, bookRecipes(state));
+  q.auto = [...(q.auto || []).filter((id) => !previous.has(id)), ...blocked];
+  state.excluded = [...new Set([...(state.excluded || []).filter((id) => !previous.has(id)), ...blocked])];
 }
 
 /** Resumo em texto para o nutri do Claude. */

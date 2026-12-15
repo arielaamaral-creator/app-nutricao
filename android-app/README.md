@@ -7,8 +7,7 @@ chegam sozinhas, sem reinstalar) e acrescenta o que o navegador não consegue:
 - **Lembrete do check-in** agendado no próprio celular (notificação na hora certa).
 
 O APK é gerado pelo GitHub Actions (`.github/workflows/android.yml`) e publicado na release
-`android`. Nada de dados pessoais nem receitas de livros vai neste repositório: as receitas entram
-pelo próprio app (Receitas → Importar, ou pela sincronização).
+`android`. Esta versão do site inclui o acervo pessoal e o PDF. Quem tiver acesso ao site ou ao código pode consultar o livro. Confira a visibilidade antes de publicar.
 
 Assinatura: com os segredos `ANDROID_KEYSTORE_B64` e `ANDROID_KEY_PASSWORD` no repositório, as versões novas
 instalam por cima. Sem eles, cada build usa uma chave descartável. A chave nunca fica no repositório.

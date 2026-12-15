@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBookFile, bookRecipeFood, recipeFoods, searchBookRecipes } from '../js/recipes.js';
+import { ACERVO, parseBookFile, bookRecipeFood, recipeFoods, searchBookRecipes } from '../js/recipes.js';
 import { setCustomFoods, FOOD_BY_ID } from '../js/foods.js';
 import { buildContext } from '../js/chatcoach.js';
 
@@ -44,7 +44,8 @@ test('contexto do nutri não lista as receitas dos livros, só avisa que existem
   setCustomFoods([], recipeFoods({ receitasLivros: receitas }));
   const ctx = buildContext({ state: { profile: {}, receitasLivros: receitas, prefs: {}, excluded: [] }, ev: null, targets: null, recentDays: [], today: '2026-12-15' });
   assert.ok(!ctx.includes('r_l_1'));
-  assert.match(ctx, /2 receitas dos e-books/);
+  assert.ok(ctx.includes(`${ACERVO.length + 2} receitas no acervo`));
+  assert.ok(!ctx.includes(ACERVO[0].id));
 });
 
 test('cardápio automático inclui 1 receita do livro por dia e respeita "sem receita"', async () => {
@@ -80,7 +81,7 @@ test('plano gerado tem várias opções por refeição, uma com receita, e o nut
   assert.equal(plan.refeicoes.length, 5);
   for (const m of plan.refeicoes) assert.ok(m.opcoes.length >= 2, m.nome);
   const almoco = plan.refeicoes.find((m) => m.id === 'almoco');
-  assert.ok(almoco.opcoes.at(-1).itens[0].foodId.startsWith('r_l_p'));
+  assert.equal(FOOD_BY_ID[almoco.opcoes.at(-1).itens[0].foodId].categoria, 'principal');
   assert.match(planText(plan), /Almoço \[almoco\]/);
   const state = { plan };
   applyOp(state, { tipo: 'opcao', refeicao: 'almoco', numero: 1, nome: 'Marmita', itens: [{ foodId: 'arroz', g: 100 }] });
