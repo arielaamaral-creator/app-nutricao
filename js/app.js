@@ -24,6 +24,7 @@ import { DIAS, describe as descLembrete, checkinDue, syncReminders, askPermissio
 import { hcAvailable, hcConnect, hcPull } from './healthconnect.js';
 import { applyOp } from './ops.js';
 import { NIVEIS, COMPRAS, DOBRAS_O_QUE, CIRC_O_QUE, DICAS_MEDIR } from './avalguia.js';
+import { REMEDIOS, SINTOMAS_CANETA, adaptacaoCaneta, metasCaneta, diasDaDose } from './caneta.js';
 import { VONTADES, vontadeMacros, dicasDanos, vontadesSemana, tomVontade, TROCAS } from './vontades.js';
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
@@ -160,6 +161,7 @@ function renderInicio() {
       <button class="primary demo-btn" data-act="demo-on">👀 Ver o app com dados de exemplo</button>
     </section>`}
     ${cicloCard(day)}
+    ${canetaCard(day)}
     ${movimentoCard()}
     ${avaliacaoMesCard()}
     ${renderCoach(day)}
@@ -2158,6 +2160,7 @@ function renderProfile() {
         <button class="primary">Salvar</button>
       </form>
     </section>
+    ${canetaConfig()}
 `,
     gostos: () => renderQuestionario() + `
     <section class="card">
@@ -2606,7 +2609,41 @@ function withBonus(t, day) {
   if (b) t = { ...t, kcal: t.kcal + b, c: t.c + b / 4, bonus: b };
   const ad = cicloDe(day.date);
   if (ad?.kcal) t = { ...t, kcal: t.kcal + ad.kcal, c: t.c + ad.kcal / 4, ciclo: ad.kcal };
+  const cn = canetaDe(day);
+  if (cn) { const ev = currentEvaluation(); t = metasCaneta(t, cn, ev?.peso || currentWeight() || 70, ev?.tmb, state.profile.sexo); }
   return t;
+}
+function canetaDe(day) { return state.caneta?.usa ? adaptacaoCaneta(state.caneta, day.date, day.sintomasCaneta || []) : null; }
+
+function canetaCard(day) {
+  const cn = canetaDe(day);
+  if (!cn) return '';
+  const sint = new Set(day.sintomasCaneta || []);
+  const d = cn.dose;
+  const ver = ui.canetaTodas;
+  return `<section class="card ciclo caneta">
+    <div class="row-between"><h3>💉 Caneta</h3><small>${d === null ? esc(state.caneta.remedio || '') : d === 0 ? 'hoje é dia da aplicação' : d === 1 ? '1 dia após a aplicação' : `${d} dias após a aplicação`}</small></div>
+    <p class="ciclo-lab">Como você está hoje?</p>
+    <div class="ciclo-sint">${Object.entries(SINTOMAS_CANETA).map(([k, v]) => `<button class="chip ${sint.has(k) ? 'on' : ''}" data-act="sint-caneta" data-v="${k}" aria-pressed="${sint.has(k)}">${v.emoji} ${v.nome}</button>`).join('')}</div>
+    <ul class="ciclo-dicas">${(ver ? cn.dicas : cn.dicas.slice(0, 3)).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    ${cn.dicas.length > 3 ? `<button class="link" data-act="caneta-todas">${ver ? 'Ver menos' : `Ver todas as dicas (${cn.dicas.length})`}</button>` : ''}
+    <p class="hint">O plano já está ajustado: proteína alta, refeições menores e mais frequentes${cn.fatorGordura < 1 ? ', menos gordura hoje' : ''} e calorias sem cair abaixo do mínimo seguro. Siga sempre a orientação do seu médico.</p>
+  </section>`;
+}
+
+function canetaConfig() {
+  const c = state.caneta || {};
+  return `<section class="card">
+    <h3>💉 Canetas emagrecedoras</h3>
+    <p class="hint">Se você usa Ozempic, Wegovy, Mounjaro, Saxenda ou parecido, o plano se adapta: proteína mais alta para não perder músculo, refeições menores e mais frequentes, menos gordura nos dias de mais enjoo e calorias sem cair demais.</p>
+    <form data-form="caneta" class="grid2">
+      <label class="switch-row span2"><span>Uso caneta emagrecedora</span><input type="checkbox" class="switch" name="usa" ${c.usa ? 'checked' : ''}></label>
+      <label>Remédio <select name="remedio">${REMEDIOS.map((r) => `<option ${c.remedio === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+      <label>Dia da aplicação <select name="diaDose"><option value="">Aplicação diária</option>${DIAS.map((d, i) => `<option value="${i}" ${c.diaDose !== undefined && c.diaDose !== '' && Number(c.diaDose) === i ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+      <button class="primary span2">Salvar</button>
+    </form>
+    <p class="hint">O app não substitui o acompanhamento médico. Dose, efeitos e quando parar são com o seu médico.</p>
+  </section>`;
 }
 
 // Ciclo menstrual (só para quem marcou sexo feminino no perfil).
@@ -2615,7 +2652,9 @@ function cicloInfo(date) { return cicloOn() ? faseDoCiclo(state.ciclo?.registros
 // Dias de conforto do ciclo: café e lanches mais doces, docinho no lanche e jantar mais aconchegante.
 function prefsDoDia(day) {
   const ad = cicloDe(day.date);
-  return ad?.conforto ? { ...state.prefs, sabor: 'doce', conforto: true } : state.prefs;
+  let pr = ad?.conforto ? { ...state.prefs, sabor: 'doce', conforto: true } : state.prefs;
+  if (state.caneta?.usa) pr = { ...pr, caneta: true };
+  return pr;
 }
 function cicloDe(date) { const i = cicloInfo(date); return i ? adaptacaoCiclo(i, state.days[date]?.sintomas || []) : null; }
 
@@ -2912,6 +2951,8 @@ document.addEventListener('click', (e) => {
     case 'fe-view': return verFotoCorpo(el.dataset.id);
     case 'fe-del': state.fotosCorpo = (state.fotosCorpo || []).filter((f) => f.id !== el.dataset.id); document.getElementById('photo-view')?.remove(); return persist();
     case 'nivel-ok': state.nivelVisto = nivelAtual().nivel; return persist();
+    case 'sint-caneta': { const d = getDay(todayStr()); const set = new Set(d.sintomasCaneta || []); set.has(el.dataset.v) ? set.delete(el.dataset.v) : set.add(el.dataset.v); d.sintomasCaneta = [...set]; return persist(); }
+    case 'caneta-todas': ui.canetaTodas = !ui.canetaTodas; return render();
     case 'import-pick': return document.getElementById('import-file')?.click();
     case 'water-open': ui.waterOpen = !ui.waterOpen; return render();
     case 'plan-pdf': return printPlan();
@@ -3163,6 +3204,13 @@ document.addEventListener('submit', (e) => {
     if (c.ativo) askPermission().finally(() => { syncReminders(c, state.checkins); render(); });
     else syncReminders(c, state.checkins);
     toast(`Check-in combinado: ${descLembrete(c)}`);
+    return;
+  }
+  if (kind === 'caneta') {
+    const fd = new FormData(form);
+    state.caneta = { usa: fd.get('usa') === 'on', remedio: fd.get('remedio'), diaDose: fd.get('diaDose') };
+    persist();
+    toast(state.caneta.usa ? 'Plano ajustado para a caneta' : 'Salvo');
     return;
   }
   if (kind === 'profile') {

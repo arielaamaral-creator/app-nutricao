@@ -339,9 +339,12 @@ const CONFORTO_CARB = ['macarrao', 'mandioquinha', 'batata', 'polenta', 'batataD
 export function planDay(targets, day, excluded = [], prefs = {}) {
   const dn = dayNumber(day.date);
   const meals = day.meals || {};
-  const off = new Set((prefs.off || []).filter((id) => !meals[id]));
+  // Com caneta: lanches sempre ligados e refeições principais menores (pouco volume de cada vez).
+  const off = new Set((prefs.off || []).filter((id) => !meals[id] && !(prefs.caneta && id.startsWith('lanche'))));
   const fixos = prefs.fixos || {};
-  const MEALS_ON = MEALS.filter((m) => !off.has(m.id)).map((m) => (m.id === 'jantar' && prefs.jantarLanche ? JANTAR_LANCHE : m));
+  const SHARE_CANETA = { cafe: 0.2, lancheManha: 0.15, almoco: 0.25, lancheTarde: 0.17, jantar: 0.23 };
+  const MEALS_ON = MEALS.filter((m) => !off.has(m.id)).map((m) => (m.id === 'jantar' && prefs.jantarLanche ? JANTAR_LANCHE : m))
+    .map((m) => (prefs.caneta && SHARE_CANETA[m.id] ? { ...m, share: SHARE_CANETA[m.id] } : m));
   let consumed = { kcal: 0, p: 0, c: 0, f: 0 };
   let pendingShare = 0;
   for (const m of MEALS_ON) {

@@ -1,5 +1,6 @@
 import { bookRecipes } from './recipes.js';
 import { questionarioTexto } from './questionario.js';
+import { adaptacaoCaneta, SINTOMAS_CANETA } from './caneta.js';
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 // Nutri de bolso que conversa: chat com a IA (Claude, da Anthropic) usando a chave
 // da própria pessoa, guardada só neste aparelho. A IA pode propor mudanças no
@@ -176,6 +177,11 @@ export function buildContext({ state, ev, targets, recentDays, today, semana }) 
     const sint = (state.days?.[today]?.sintomas || []).map((k) => SINTOMAS[k]?.nome).filter(Boolean);
     const ad = adaptacaoCiclo(ci, state.days?.[today]?.sintomas || []);
     lines.push(`Ciclo menstrual: ${FASES[ci.fase].nome}, dia ${ci.dia} de ~${ci.duracao}; próxima menstruação prevista ${ci.proxima}.${sint.length ? ` Sintomas hoje: ${sint.join(', ')}.` : ''}${ad?.kcal ? ` O app deu +${ad.kcal} kcal de folga hoje.` : ''} Leve isso em conta (fome, retenção, rendimento no treino) e acolha.`);
+  }
+  if (state.caneta?.usa) {
+    const ad = adaptacaoCaneta(state.caneta, today, state.days?.[today]?.sintomasCaneta || []);
+    const sint = (state.days?.[today]?.sintomasCaneta || []).map((k) => SINTOMAS_CANETA[k]?.nome).filter(Boolean);
+    lines.push(`Usa caneta emagrecedora (${state.caneta.remedio || 'GLP-1'})${ad?.dose != null ? `, ${ad.dose} dia(s) depois da última aplicação` : ''}.${sint.length ? ` Hoje: ${sint.join(', ')}.` : ''} Priorize proteína (mín. 1,6 g/kg), refeições pequenas e frequentes, hidratação e fibras; não deixe comer pouco demais; dose e efeitos são com o médico.`);
   }
   if (state.plan?.ativo) lines.push('Ela está seguindo um plano próprio (Meu plano), não o cardápio automático. As ferramentas mexem no cardápio automático.');
 
