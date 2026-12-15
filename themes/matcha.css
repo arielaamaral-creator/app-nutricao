@@ -523,3 +523,5 @@ nav { box-shadow:none; background:var(--bg); }
 .legend { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
 .bm-key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-left: .4rem; }
 .bm-key.bom { background: #2e8b57; } .bm-key.atencao { background: #c0563b; } .bm-key.neutro { background: #3b78c0; }
+.bm-body3d path, .bm-body3d ellipse { stroke: color-mix(in srgb, var(--brand) 70%, black); stroke-width: .6; stroke-opacity: .35; }
+.bm-body3d { filter: drop-shadow(0 6px 8px rgba(0,0,0,.12)); }

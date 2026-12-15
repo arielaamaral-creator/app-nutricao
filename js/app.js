@@ -513,7 +513,7 @@ function renderBodyMap() {
       <button class="${mode === 'circ' ? 'on' : ''}" data-act="map-mode" data-v="circ">Medidas (cm)</button>
       <button class="${mode === 'dobras' ? 'on' : ''}" data-act="map-mode" data-v="dobras">Dobras (mm)</button>
     </div>
-    ${regions.length ? bodySvg(regions, mode) : `<p class="muted">Esta avaliação não tem ${mode === 'dobras' ? 'dobras' : 'medidas'} registradas.</p>`}
+    ${regions.length ? bodySvg(regions, mode, state.profile.sexo) : `<p class="muted">Esta avaliação não tem ${mode === 'dobras' ? 'dobras' : 'medidas'} registradas.</p>`}
     ${regions.length && ref ? `<p class="hint legend"><span class="bm-key bom"></span> diminuiu <span class="bm-key atencao"></span> aumentou <span class="bm-key neutro"></span> aumento que pode ser músculo</p>` : ''}
     ${mode === 'dobras' && comp?.somaDobras != null ? `<p class="hint">Soma das dobras: ${fmt(evCur.somaDobras, 1)} mm (${comp.somaDobras > 0 ? '+' : '−'}${fmt(Math.abs(comp.somaDobras), 1)} mm).</p>` : ''}
   </section>`;
