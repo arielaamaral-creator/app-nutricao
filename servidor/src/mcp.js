@@ -1,0 +1,126 @@
+// Conector MCP do Nutri: o app do Claude (na assinatura da pessoa) conversa como
+// nutricionista e ajusta o cardápio. JSON-RPC por POST, sem streaming.
+import { TOOLS, toProposal, buildContext, summarizeDay } from '../../js/chatcoach.js';
+import { applyOps } from '../../js/ops.js';
+import { loadFoods, currentEvaluation, targetsFor, menuText, emptyDay } from '../../js/snapshot.js';
+import { lerTudo, enfileirar } from './db.js';
+
+export const INSTRUCOES = `Nutri é o app de nutrição da pessoa. Nesta conversa você é a nutricionista de bolso dela.
+
+Jeito de falar: como uma nutricionista de confiança no consultório ou no WhatsApp. Português do Brasil, frases curtas, acolhedora e prática. Comece entendendo: pergunte o que não deu certo, em que momento do dia, por quê (fome, tempo, gosto, dinheiro, rotina, emoção). Uma pergunta por vez. Explique o porquê das sugestões em linguagem simples. Elogie o que deu certo. Quando ela vacilar muito, dê um puxão de orelha com carinho (ou direto, se o tom escolhido no perfil for "firme"). Quando estiver sem ânimo, acolha antes de orientar.
+
+Princípios: nada de dieta restritiva nem terrorismo nutricional. O plano tem que caber na vida dela e ser sustentável. Ao trocar ou tirar algo, cuide dos nutrientes: proteína suficiente, fibras (frutas, legumes, feijão, integrais), gorduras boas, cálcio, ferro e variedade, e diga de onde vem o nutriente que saiu. Você não substitui nutricionista ou médico: diante de sinais de transtorno alimentar, gravidez, doença, remédios ou sintomas, recomende procurar um profissional e não corte calorias.
+
+Ferramentas:
+- Chame ver_situacao no começo da conversa para saber perfil, metas, cardápio de hoje, últimos dias e anotações.
+- Antes de mudar o cardápio (excluir_alimentos, incluir_alimentos, ajustar_refeicoes, fixar_alimento, ajustar_metas), diga em uma frase o que vai mudar e pergunte se pode. Só mude depois do sim.
+- registrar_agua e registrar_peso quando ela contar quanto bebeu ou quanto pesou.
+- Use anotar para guardar o que vale lembrar nas próximas conversas (rotina, preferências, alergias, o que funcionou), sem pedir licença.
+- Use só ids de alimentos e refeições que aparecem em ver_situacao. As mudanças aparecem no app quando ela abrir.`;
+
+const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+const num = (name, description) => ({ name, description, inputSchema: { type: 'object', properties: { valor: { type: 'number' } }, required: ['valor'], additionalProperties: false } });
+
+const EXTRAS = [
+  { name: 'ver_situacao', description: 'Perfil, avaliação, metas do dia, cardápio de hoje, últimos 7 dias, combinados e anotações, e a lista de alimentos com ids. Chame no começo da conversa.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'ver_cardapio', description: 'Cardápio de um dia (data AAAA-MM-DD; vazio = hoje).', inputSchema: { type: 'object', properties: { data: { type: 'string' } }, required: ['data'], additionalProperties: false } },
+  num('registrar_agua', 'Soma água bebida hoje, em ml (valor).'),
+  num('registrar_peso', 'Registra o peso de hoje em kg (valor).'),
+];
+
+export const ferramentas = () => [...EXTRAS, ...TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.input_schema }))];
+
+/** Estado como vai ficar: o que o app mandou + mudanças ainda na fila. */
+async function estadoEfetivo(env) {
+  const tudo = await lerTudo(env);
+  const state = structuredClone(tudo.estado || { profile: {}, assessments: [], checkins: [], days: {}, excluded: [], prefs: {} });
+  state.excluded ||= []; state.days ||= {}; state.profile ||= {};
+  loadFoods(state);
+  const pendentes = applyOps(state, tudo.ops);
+  return { state, pendentes, vazio: !tudo.estado };
+}
+
+export async function executar(nome, args, env) {
+  const hoje = hojeSP();
+  const { state, pendentes, vazio } = await estadoEfetivo(env);
+  if (nome === 'ver_situacao') {
+    if (vazio) return 'O app ainda não sincronizou nenhum dado. Peça para ela abrir o app no celular, ir em Perfil → Conectar ao Claude e salvar.';
+    const ev = currentEvaluation(state);
+    const day = { ...emptyDay(hoje), ...(state.days[hoje] || {}) };
+    const recent = Object.keys(state.days).filter((d) => d <= hoje).sort().slice(-7).map((d) => summarizeDay(state.days[d]));
+    const ctx = buildContext({ state, ev, targets: targetsFor(state, ev, day), recentDays: recent, today: hoje });
+    return `${ctx}\n\nCardápio de hoje:\n${menuText(state, hoje)}${pendentes.length ? `\n\nMudanças feitas pelo Claude que o app ainda não abriu: ${pendentes.join('; ')}` : ''}`;
+  }
+  if (nome === 'ver_cardapio') {
+    const data = /^\d{4}-\d{2}-\d{2}$/.test(args.data || '') ? args.data : hoje;
+    return `Cardápio de ${data}:\n${menuText(state, data)}`;
+  }
+  if (nome === 'registrar_agua') {
+    const ml = Math.round(Number(args.valor));
+    if (!(ml > 0 && ml <= 5000)) return 'Erro: informe a água em ml (1 a 5000).';
+    await enfileirar(env, { tipo: 'agua', data: hoje, ml });
+    const total = (state.days[hoje]?.agua || 0) + ml;
+    return `Feito: +${ml} ml de água hoje (total ${total} ml).`;
+  }
+  if (nome === 'registrar_peso') {
+    const kg = Math.round(Number(args.valor) * 10) / 10;
+    if (!(kg >= 25 && kg <= 350)) return 'Erro: informe o peso em kg.';
+    await enfileirar(env, { tipo: 'peso', data: hoje, kg });
+    return `Feito: peso de ${kg} kg registrado hoje.`;
+  }
+  if (nome === 'anotar') {
+    const texto = String(args.texto || '').trim().slice(0, 300);
+    if (!texto) return 'Erro: texto vazio.';
+    await enfileirar(env, { tipo: 'nota', data: hoje, texto });
+    return 'Anotado.';
+  }
+  if (TOOLS.some((t) => t.name === nome)) {
+    const p = toProposal(nome, args, state);
+    if (p.erro) return `Erro: ${p.erro}`;
+    await enfileirar(env, { tipo: 'proposta', proposta: p });
+    return `Feito: ${p.texto}. Aparece no app quando ela abrir.`;
+  }
+  throw new Error(`Ferramenta desconhecida: ${nome}`);
+}
+
+const resp = (id, result) => ({ jsonrpc: '2.0', id, result });
+const falha = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
+
+async function tratar(m, env) {
+  const id = m.id;
+  switch (m.method) {
+    case 'initialize':
+      return resp(id, {
+        protocolVersion: typeof m.params?.protocolVersion === 'string' ? m.params.protocolVersion : '2025-06-18',
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'nutri', title: 'Nutri de bolso', version: '1.0.0' },
+        instructions: INSTRUCOES,
+      });
+    case 'ping': return resp(id, {});
+    case 'tools/list': return resp(id, { tools: ferramentas() });
+    case 'tools/call': {
+      const nome = String(m.params?.name || '');
+      if (!ferramentas().some((t) => t.name === nome)) return falha(id, -32602, `Ferramenta desconhecida: ${nome}`);
+      try {
+        const texto = await executar(nome, m.params?.arguments || {}, env);
+        return resp(id, { content: [{ type: 'text', text: texto }], isError: texto.startsWith('Erro:') });
+      } catch (e) {
+        return resp(id, { content: [{ type: 'text', text: `Erro: ${e.message}` }], isError: true });
+      }
+    }
+    default:
+      if (id === undefined || id === null) return null;
+      return falha(id, -32601, `Método não suportado: ${m.method}`);
+  }
+}
+
+export async function mcp(req, env) {
+  if (req.method !== 'POST') return new Response('Use POST.', { status: 405, headers: { allow: 'POST' } });
+  let corpo;
+  try { corpo = await req.json(); } catch { return Response.json(falha(null, -32700, 'JSON inválido'), { status: 400 }); }
+  const lote = Array.isArray(corpo) ? corpo : [corpo];
+  const saidas = (await Promise.all(lote.map((m) => tratar(m, env)))).filter(Boolean);
+  if (!saidas.length) return new Response(null, { status: 202 });
+  return Response.json(Array.isArray(corpo) ? saidas : saidas[0]);
+}

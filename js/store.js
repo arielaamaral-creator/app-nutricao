@@ -40,7 +40,9 @@ export function load() {
 }
 
 export function save(state) {
+  state.atualizadoEm = new Date().toISOString();
   localStorage.setItem(activeKey(), JSON.stringify(state));
+  if (typeof window !== 'undefined' && !isDemo()) window.dispatchEvent(new Event('nutri:salvo'));
 }
 
 export function exportJson(state) {

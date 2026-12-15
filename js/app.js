@@ -11,7 +11,9 @@ import { allRecipes, recipeFood, recipeTotals, normalizeRecipe } from './recipes
 import { coachMessages } from './coach.js';
 import { searchLocal, searchOFF, productOFF, findByBarcode, startScanner } from './lookup.js';
 import { lineChart } from './chart.js';
-import { sendChat, buildContext, summarizeDay, applyProposal, errorText, bridgePrompt, parseBridge } from './chatcoach.js';
+import { buildContext, summarizeDay, applyProposal, bridgePrompt, parseBridge } from './chatcoach.js';
+import { sendChat, errorText } from './chatapi.js';
+import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
 import { ACTIVITY_TYPES, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK } from './activity.js';
 
 let state = load();
@@ -487,7 +489,7 @@ function renderProgress() {
     ${chart('Massa magra', lean, 'kg', 1)}
     ${chart('Cintura', waist, 'cm', 1)}
     ${checks.length ? `<section class="card"><h2>Check-ins</h2><ul class="history">
-      ${[...checks].reverse().map((c) => `<li><span>${dateBR(c.data)}</span><span>${fmt(c.peso, 1)} kg</span><span>adesão ${c.adesao} · energia ${c.energia} · fome ${c.fome} · sono ${c.sono ?? '–'}</span>
+      ${[...checks].reverse().map((c) => `<li><span>${dateBR(c.data)}</span><span>${fmt(c.peso, 1)} kg</span><span>${c.adesao != null ? `adesão ${c.adesao} · energia ${c.energia} · fome ${c.fome} · sono ${c.sono ?? '–'}` : 'só peso'}</span>
         <span><button class="link danger" data-act="del-check" data-id="${c.id}">Apagar</button></span>${c.obs ? `<p class="obs">${esc(c.obs)}</p>` : ''}</li>`).join('')}
     </ul></section>` : ''}`;
 }
@@ -939,6 +941,7 @@ function renderProfile() {
       <p class="hint">${usingOwnPlan() ? 'Você está usando o seu plano.' : 'Você está usando o cardápio automático, montado a partir da avaliação.'}</p>
       <a class="button" href="#plano">📝 Meu plano</a>
     </section>
+    ${renderSyncSettings()}
     ${renderChatSettings()}
     ${renderStravaSettings()}
     <section class="card">
@@ -961,6 +964,54 @@ function renderProfile() {
       <p>São estimativas para acompanhar sua evolução. Não substituem a avaliação de uma nutricionista, principalmente se você tiver alguma condição de saúde.</p>
     </section>`;
 }
+
+// ---------- Conectar ao Claude (servidor próprio) ----------
+function renderSyncSettings() {
+  const cfg = syncConfig();
+  const st = ui.syncStatus;
+  return `<section class="card">
+    <h2>Conectar ao Claude</h2>
+    <p class="hint">Com o seu servidor na Cloudflare (grátis), você conversa com o nutri no próprio app do Claude e ele ajusta o cardápio aqui. O passo a passo está no arquivo <a href="https://github.com/arielaamaral-creator/app-nutricao/blob/main/servidor/README.md" target="_blank" rel="noopener">servidor/README.md</a>.</p>
+    ${cfg ? `<p>Conectado a <strong>${esc(cfg.url.replace(/^https?:\/\//, ''))}</strong>.${st ? ` <small>${esc(st)}</small>` : ''}</p>
+      <div class="row"><button class="small" data-act="sync-now">Sincronizar agora</button><button class="link danger" data-act="sync-off">Desconectar</button></div>`
+    : `<form data-form="sync" class="stack">
+        <label>Endereço do servidor <input name="url" type="url" placeholder="https://nutri.seu-nome.workers.dev" required></label>
+        <label>Senha de sincronização <input name="token" type="password" autocomplete="off" required></label>
+        <button class="primary">Conectar</button>
+      </form>`}
+  </section>`;
+}
+
+let pushTimer = null;
+let syncing = false;
+async function runSync(quiet = true) {
+  const cfg = syncConfig();
+  if (!cfg || isDemo() || syncing) return;
+  syncing = true;
+  try {
+    const r = await syncNow(cfg, state);
+    state = r.state;
+    localStorage.setItem('nutri:v1', JSON.stringify(state));
+    if (r.trocou || r.aplicadas.length) { refreshFoods(); render(); }
+    if (r.aplicadas.length) toast(`O nutri ajustou: ${r.aplicadas.join(' · ')}`, 6000);
+    else if (!quiet) toast('Sincronizado');
+    ui.syncStatus = `Última sincronização: ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+  } catch (err) {
+    ui.syncStatus = `Não sincronizou: ${err.message}`;
+    if (!quiet) toast(ui.syncStatus);
+  } finally { syncing = false; }
+}
+
+window.addEventListener('nutri:salvo', () => {
+  const cfg = syncConfig();
+  if (!cfg || isDemo()) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(async () => {
+    if (syncing) return;
+    try { await pushState(cfg, state); } catch { runSync(); }
+  }, 2000);
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') runSync(); });
 
 // ---------- Conversar com o nutri ----------
 const KEY_STORE = 'nutri:anthropicKey';
@@ -1149,6 +1200,10 @@ document.addEventListener('click', (e) => {
     }
     case 'chat-new':
       if (confirm('Limpar a conversa? O que o nutri anotou e os ajustes aplicados continuam valendo.')) { state.chat = { messages: [], view: [], ctx: '' }; persist(); }
+      return;
+    case 'sync-now': runSync(false).then(render); return;
+    case 'sync-off':
+      if (confirm('Desconectar deste servidor? Seus dados continuam neste aparelho.')) { setSyncConfig(null); ui.syncStatus = ''; render(); }
       return;
     case 'bridge-copy':
       copyText(bridgePrompt(appContext())).then((ok) => toast(ok ? 'Copiado! Agora cole no Claude.' : 'Não consegui copiar.'));
@@ -1389,6 +1444,12 @@ document.addEventListener('submit', (e) => {
     toast('Chave salva neste aparelho');
     return render();
   }
+  if (kind === 'sync') {
+    const fd = new FormData(form);
+    setSyncConfig({ url: fd.get('url').trim().replace(/\/+$/, ''), token: fd.get('token').trim() });
+    runSync(false).then(() => { if (ui.syncStatus?.startsWith('Não')) setSyncConfig(null); render(); });
+    return;
+  }
   if (kind === 'bridge') {
     const r = parseBridge(new FormData(form).get('code'), state);
     if (r.notas.length) state.nutriNotas = [...(state.nutriNotas || []), ...r.notas.map((t) => ({ data: todayStr(), texto: t }))];
@@ -1517,13 +1578,15 @@ document.addEventListener('submit', (e) => {
   }
 });
 
-function toast(msg) {
+function toast(msg, ms = 1800) {
   const t = $('#toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => t.classList.remove('show'), 1800);
+  toast.t = setTimeout(() => t.classList.remove('show'), ms);
 }
+
+runSync();
 
 handleStravaReturn().then((handled) => {
   if (handled) render();

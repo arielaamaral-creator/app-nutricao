@@ -49,6 +49,8 @@ Não há etapa de build: são arquivos estáticos (`index.html`, `styles.css`, `
 
 ## Nutri de bolso que conversa
 
+- **No app do Claude, com conector (recomendado):** a pasta `servidor/` tem um servidor grátis para a sua conta da Cloudflare. O app sincroniza com ele e o Claude conversa como nutricionista, vê seu cardápio e muda o plano direto. Passo a passo em [servidor/README.md](servidor/README.md).
+
 - **Sem custo (padrão):** em Hoje → "Conversar com o nutri", o botão *Copiar meus dados* copia um resumo (metas, últimos 7 dias, cardápio, anotações, lista de alimentos) com instruções. Cole numa conversa no app do Claude. Quando combinarem mudanças, o Claude gera um bloco ```ajuste``` em JSON; cole no app e toque em *Aplicar* em cada mudança.
 - **Opcional, pago por uso:** com uma chave da Anthropic (Perfil), o chat roda dentro do app (Claude Opus 5.5, com fallback do servidor em caso de recusa). A chave fica só no aparelho e não vai no backup. SDK oficial empacotado em `vendor/anthropic/`.
 - Mudanças possíveis: tirar/voltar alimentos, desligar/religar refeições (as calorias vão para as outras), fixar um alimento num componente, ajustar objetivo e proteína (1,2 a 2,4 g/kg), anotar preferências. Tudo pode ser desfeito em Perfil.

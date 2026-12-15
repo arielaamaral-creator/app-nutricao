@@ -1,0 +1,62 @@
+// Visão do estado sem depender da tela: avaliação vigente, metas e cardápio de um dia.
+// Usado pelo servidor (conector do Claude); espelha a lógica da tela Hoje.
+import { evaluate, dailyTargets } from './calc.js';
+import { planDay, portionLabel } from './menu.js';
+import { planAverage, planDayCustom } from './plan.js';
+import { setCustomFoods } from './foods.js';
+import { allRecipes, recipeFood } from './recipes.js';
+import { activityBonus } from './activity.js';
+
+export function loadFoods(state) {
+  setCustomFoods(state.customFoods || []);
+  setCustomFoods(state.customFoods || [], allRecipes(state.receitas || []).map(recipeFood).filter(Boolean));
+}
+
+export function currentEvaluation(state) {
+  const assess = [...(state.assessments || [])].sort((a, b) => a.data.localeCompare(b.data));
+  const checks = [...(state.checkins || [])].filter((c) => c.peso).sort((a, b) => a.data.localeCompare(b.data));
+  const lastA = assess[assess.length - 1];
+  const lastC = checks[checks.length - 1];
+  if (!lastA && !lastC) return null;
+  let a = lastA || { data: lastC.data, peso: lastC.peso, protocolo: 'nenhum', dobras: {}, circ: {} };
+  if (lastC && lastC.data > a.data) a = { ...a, peso: lastC.peso, data: lastC.data };
+  const ev = evaluate(state.profile || {}, a);
+  return ev.get ? ev : null;
+}
+
+export const usingOwnPlan = (state) => !!(state.plan?.ativo && state.plan.refeicoes?.some((r) => r.opcoes.length));
+
+export function targetsFor(state, ev, day) {
+  if (usingOwnPlan(state)) return planAverage(state.plan);
+  if (!ev) return null;
+  const t = dailyTargets(ev, state.profile.objetivo, day?.tipo || 'normal');
+  const g = state.prefs?.proteinaGkg;
+  const out = g ? { ...t, p: g * ev.peso, c: Math.max(50, (t.kcal - g * ev.peso * 4 - t.f * 9) / 4) } : t;
+  const b = day ? activityBonus(day) : 0;
+  return b ? { ...out, kcal: out.kcal + b, c: out.c + b / 4, bonus: b } : out;
+}
+
+export function emptyDay(date) {
+  return { date, tipo: 'normal', meals: {}, overrides: {}, extras: [], planChoice: {} };
+}
+
+/** Cardápio do dia em texto, para o conector. */
+export function menuText(state, date) {
+  const day = { ...emptyDay(date), ...(state.days?.[date] || {}) };
+  const ev = currentEvaluation(state);
+  if (usingOwnPlan(state)) {
+    const plan = planDayCustom(state.plan, day);
+    return 'Ela segue o próprio plano (Meu plano):\n' + plan.meals.map((r) => `${r.meal.nome}${r.meal.hora ? ` (${r.meal.hora})` : ''}: ${r.status !== 'pendente' ? r.status : `${r.option?.nome || 'opção'}: ${r.items.map((it) => `${it.food?.nome || it.nome} ${Math.round(it.g || 0)} g`).join('; ')} (~${Math.round(r.total.kcal)} kcal)`}`).join('\n');
+  }
+  const t = targetsFor(state, ev, day);
+  if (!t) return 'Ainda não há cardápio: falta preencher o perfil e uma avaliação ou um peso no app.';
+  const plan = planDay(t, day, state.excluded || [], state.prefs);
+  const lines = plan.meals.map((r) => {
+    const head = `${r.meal.nome} (${r.meal.hora})`;
+    if (r.status !== 'pendente') return `${head}: ${r.status}${r.eaten ? `, ${Math.round(r.eaten.kcal)} kcal` : ''}`;
+    const items = r.plan.items.map((it) => `${it.food.nome} ${portionLabel(it.food, it.g)}`).join('; ');
+    return `${head}: ${items} (~${Math.round(r.plan.total.kcal)} kcal)`;
+  });
+  lines.push(`Previsto no dia: ${Math.round(plan.projected.kcal)} de ${Math.round(t.kcal)} kcal; proteína ${Math.round(plan.projected.p)}/${Math.round(t.p)} g.`);
+  return lines.join('\n');
+}

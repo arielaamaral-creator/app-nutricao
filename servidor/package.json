@@ -1,0 +1,13 @@
+{
+  "name": "nutri-servidor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "banco": "wrangler d1 execute nutri --remote --file=schema.sql"
+  },
+  "devDependencies": {
+    "wrangler": "4.128.0"
+  }
+}
