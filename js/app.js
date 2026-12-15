@@ -1915,10 +1915,15 @@ function prepControl() {
     <small>Selecione Preparos-pessoais.json uma vez neste navegador. O arquivo fica fora do backup e da sincronização do perfil.</small></div>`;
 }
 
+// O livro dela: fichas do acervo + receitas da série, numeradas em sequência.
+const MEU_LIVRO = [...ACERVO, ...receitasSerie];
+const SERIE_NUM = new Map(receitasSerie.map((r, i) => [r.id, ACERVO.length + i + 1]));
+const numeroSerie = (id) => SERIE_NUM.get(id);
+
 function bookCard(r, colecao = '') {
   const m = r.macros;
   const open = ui.bookOpen === r.id;
-  const numero = numeroFicha(r.id);
+  const numero = numeroFicha(r.id) || numeroSerie(r.id);
   const porcao = r.porcao && norm(r.porcao) !== 'porcao' ? r.porcao : '';
   const dados = [r.rendimento && 'Rende ' + r.rendimento, porcao && 'Porção de referência · ' + porcao].filter(Boolean);
   return `<section class="card recipe">
@@ -1940,7 +1945,7 @@ function bookCard(r, colecao = '') {
       <ul>${r.nutricaoTexto.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : ''}
       ${r.preparo ? renderSteps(r) : ''}
       ${r.notas?.map((nota) => `<p>${esc(nota)}</p>`).join('') || ''}
-      ${r.preparo ? '' : numero ? '<p class="hint">Use “Importar preparos” no topo de Receitas.</p>'
+      ${r.preparo ? '' : numeroFicha(r.id) ? '<p class="hint">Use “Importar preparos” no topo de Receitas.</p>'
         : r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir o preparo</a></p>` : r.pagina ? `<p class="hint">${esc(r.livro)} · página ${r.pagina}</p>` : ''}
     </div>` : ''}
   </section>`;
@@ -1950,14 +1955,14 @@ function bookResults() {
   const q = ui.bkQ || '', cat = ui.bkCat || '', src = ui.bkSource || 'all';
   const stars = new Set(state.receitasFavoritas || []);
   const ok = (r) => src !== 'stars' || stars.has(r.id);
-  const own = cat || src === 'book' || src === 'import' || src === 'series' ? [] : allRecipes(state.receitas || []).filter((r) => {
+  const own = cat || src === 'book' || src === 'import' ? [] : allRecipes(state.receitas || []).filter((r) => {
     if (!ok(r) || (src === 'mine' && r.id.startsWith('b_'))) return false;
     const text = norm([r.nome, ...r.ingredientes.map((it) => FOOD_BY_ID[it.foodId]?.nome)].join(' '));
     return norm(q).split(/\s+/).every((term) => text.includes(term));
   });
   const catalog = bookRecipes(state);
   const listBySource = {
-    book: ACERVO, import: importedRecipes(state), mine: [], series: receitasSerie,
+    book: MEU_LIVRO, import: importedRecipes(state), mine: [],
   };
   const list = listBySource[src] || [...catalog, ...receitasSerie];
   const books = searchBookRecipes(src === 'stars' ? list.filter(ok) : list, q, { categoria: cat }).filter(r=>!ui.onlySuggested || r.preparoSugerido);
@@ -1970,7 +1975,7 @@ function bookResults() {
   }
   const ownShown = own.slice(0, lim);
   const bookShown = books.slice(0, Math.max(0, lim - ownShown.length));
-  return `<p class="muted bk-total" role="status">${fmt(total)} receita${total > 1 ? 's' : ''}</p>` + ownShown.map(ownRecipeCard).join('') + bookShown.map((r) => bookCard(r, r.id.startsWith('serie_') ? 'Coleção pessoal' : '')).join('')
+  return `<p class="muted bk-total" role="status">${fmt(total)} receita${total > 1 ? 's' : ''}</p>` + ownShown.map(ownRecipeCard).join('') + bookShown.map((r) => bookCard(r, r.id.startsWith('serie_') ? 'Meu livro' : '')).join('')
     + (total > lim ? `<button data-act="book-more">Mostrar mais (${fmt(total - lim)} restantes)</button>` : '');
 }
 
@@ -2004,7 +2009,7 @@ function importBooks(text) {
 function renderRecipes() {
   const D = ui.recipeDraft;
   const source = ui.bkSource || 'all';
-  const filters = [['all','Todas'], ['book','Meu livro'], ['series','Coleção pessoal'], ['mine','Minhas'], ['stars','Favoritas']];
+  const filters = [['all','Todas'], ['book','Meu livro'], ['mine','Minhas'], ['stars','Favoritas']];
   if (importedRecipes(state).length) filters.push(['import','Importadas']);
   else if (source === 'import') resetBookView('all');
   return `
@@ -2013,7 +2018,7 @@ function renderRecipes() {
       <div class="bk-title"><h2>Receitas</h2>${D ? '' : '<button class="link" data-act="recipe-new">+ Nova receita</button>'}</div>
       <div class="bk-book">
         <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6q7-3 13 1 6-4 13-1v20q-7-3-13 1-6-4-13-1ZM16 7v20M7 11l5 1m-5 4 5 1m8-5 5-1m-5 6 5-1"/></svg>
-        <div><strong>Meu livro de receitas</strong><small>${fmt(ACERVO.length)} fichas · ${Object.keys(BOOK_CATEGORIES).length} categorias</small></div>
+        <div><strong>Meu livro de receitas</strong><small>${fmt(MEU_LIVRO.length)} fichas · ${Object.keys(BOOK_CATEGORIES).length} categorias</small></div>
       </div>
       ${prepControl()}
       <a class="cz-quick" href="#guia">Congelamento, conservação e utensílios ›</a>
