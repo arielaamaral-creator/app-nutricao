@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planDay, substitutes, MEALS, recipeSuggestions, mealKind } from '../js/menu.js';
+import { planDay, substitutes, MEALS, recipeSuggestions, mealKind, buildRecipeCombo } from '../js/menu.js';
 import { FOOD_BY_ID, setCustomFoods } from '../js/foods.js';
 import { planDayCustom, recipeOption } from '../js/plan.js';
 import { bookRecipeFood } from '../js/recipes.js';
@@ -40,12 +40,16 @@ test('sugere receitas que cabem na refeição, também no plano próprio', () =>
   assert.equal(mealKind({ id: 'x', nome: 'Refeição', hora: '13:00' }), 'principal');
   const cafe = recipeSuggestions({ id: 'cafe' }, { kcal: 360, p: 24 });
   assert.equal(cafe[0].food.id, 'r_l_a');
+  // Panqueca de banana já tem fruta e proteína suficiente: fica só a receita, na medida da refeição.
   assert.equal(cafe[0].porcoes, 2);
+  assert.ok(Math.abs(cafe[0].kcal - 360) < 60);
   assert.equal(recipeSuggestions({ id: 'almoco' }, { kcal: 500, p: 40 })[0].food.id, 'r_l_b');
   const plan = { ativo: true, refeicoes: [{ id: 'm1', nome: 'Café', hora: '07:00', opcoes: [{ id: 'o1', nome: 'Pão', itens: [{ foodId: 'paoFrances', g: 50 }] }] }] };
   const day = { date: '2026-12-15', meals: {}, receitas: { m1: 'r_l_a|200' } };
   assert.equal(recipeOption(day, 'm1').nome, 'Panqueca de banana');
-  assert.equal(Math.round(planDayCustom(plan, day).meals[0].total.kcal), 360);
+  // No plano próprio, a receita é ajustada às calorias da opção do plano (pão francês 50 g ≈ 150 kcal).
+  const tot = planDayCustom(plan, day).meals[0].total.kcal;
+  assert.ok(tot > 100 && tot < 220, String(tot));
   setCustomFoods([], []);
 });
 
@@ -90,4 +94,23 @@ test('treinos e passos do relógio pelo Health Webhook viram registros do dia', 
   assert.equal(days.reduce((a, d) => a + (d.passos || 0), 0), 6500);
   applyOps(st, healthOps({ deleted: [{ type: 'exercise', id: 'ex2' }] }).map((op) => ({ op })));
   assert.equal(Object.values(st.days).flatMap((d) => d.atividades || []).length, 1);
+});
+
+test('receita de almoço vira refeição completa: almôndega com macarrão e salada, lasanha só com salada', () => {
+  setCustomFoods([], [
+    bookRecipeFood({ id: 'l_alm', nome: 'Almôndegas recheadas com mussarela', livro: 'L', pagina: 1, categoria: 'principal', macros: { kcal: 280, p: 30, c: 8, f: 14 } }),
+    bookRecipeFood({ id: 'l_las', nome: 'Lasanha de frango', livro: 'L', pagina: 2, categoria: 'principal', macros: { kcal: 300, p: 25, c: 30, f: 9 } }),
+  ]);
+  const alvo = { p: 40, c: 60, f: 15 };
+  const alm = buildRecipeCombo(MEALS[2], FOOD_BY_ID.r_l_alm, alvo, {});
+  const ids = alm.items.map((i) => i.food.id);
+  assert.equal(ids[0], 'r_l_alm');
+  assert.equal(alm.porcoes, 1);
+  assert.ok(ids.includes('macarrao') && ids.includes('salada'), ids.join());
+  assert.ok(!ids.includes('feijaoCarioca'), 'massa não vai com feijão');
+  const las = buildRecipeCombo(MEALS[2], FOOD_BY_ID.r_l_las, alvo, {});
+  assert.deepEqual(las.items.map((i) => i.food.id).filter((id) => id !== 'azeite'), ['r_l_las', 'salada']);
+  const kcal = alvo.p * 4 + alvo.c * 4 + alvo.f * 9;
+  for (const c of [alm, las]) assert.ok(Math.abs(c.total.kcal - kcal) / kcal < 0.25, String(c.total.kcal));
+  setCustomFoods([], []);
 });

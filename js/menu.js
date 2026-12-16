@@ -229,6 +229,165 @@ export function buildRecipeMeal(recipe, target) {
   return { items: [item], total: sumMacros([item]), receita: true };
 }
 
+// ---------- Receita como parte de uma refeição de verdade ----------
+// Ninguém almoça só almôndega: a receita é um guia. O app entende o papel do prato
+// (prato completo, prato de proteína, acompanhamento) e monta o resto da refeição em volta,
+// com a porção da receita ajustada à meta.
+const RX = {
+  // Formatos que já são uma refeição inteira (vêm com massa, pão, massa de torta...).
+  unico: /lasanha|escondidinho|torta|pizza|hamb|burg|big mac|mac chicken|sanduiche|sandes|lanche|burrito|wrap|taco|panqueca|crepioca|canelone|calzone|pastel|quiche|empada|esfiha|sopa|caldo|canja|creme de|risoto|yakisoba|poke|marmit|bowl|cachorro|nhoque|feijoada|baiao|galinhada|paella|mexidinho|almoco|jantar|prato feito|omelete|fritada|tapioca|cuscuz/,
+  // Base de carboidrato dentro do prato.
+  carbo: /arroz|batata|pure|mandioc|aipim|macaxeira|macarr|espaguete(?! de (abobrinha|legumes|pupunha|cenoura))|massa(?! de)|penne|talharim|fusilli|nhoque|quinoa|cuscuz|polenta|feij[aã]o|grao.de.bico|lentilha|ervilha|inhame|mandioquinha|baroa|milho|com pao|no pao|pao de/,
+  legume: /abobrinha|berinjela|brocolis|couve|legume|vagem|abobora|cabotia|chuchu|espinafre|repolho|cenoura|pimentao|quiabo|jilo|aspargo|cogumelo|champignon|salada|tomate|palmito|maxixe/,
+  massa: /molho de tomate|ao sugo|sugo|bolonhesa|ragu|almondega|parmegian|pomodoro|ao pesto|alho e oleo|carbonara|calabresa|camarao ao alho/,
+  peixe: /peixe|tilapia|salmao|merluza|pescada|atum|sardinha|bacalhau|camarao|moqueca|frutos do mar/,
+  cremoso: /estrogonofe|strogonoff|fricasse|cremos|ao molho branco|ao creme|curry|xadrez|picadinho|panela|ensopad|guisad|cozid/,
+  doce: /bolo|muffin|cookie|biscoito|brownie|banana|chocolate|cacau|aveia|mingau|overnight|vitamina|smoothie|shake|iogurte|granola|pudim|mousse|sorvete|morango|maca|frutas|doce|mel\\b|canela|brigadeiro|panqueca de banana|waffle|cuca|torta doce|pao de mel|beijinho|gelatina|creme de leite ninho|nutella|coco/,
+};
+
+/** Papel da receita na refeição: unico (prato completo), proteina, carbo (acompanhamento), legume. */
+export function recipeRole(food) {
+  const nm = norm(food.nome);
+  const k = food.kcal || 1;
+  const pPct = (food.p * 4) / k, cPct = (food.c * 4) / k;
+  if (food.categoria === 'cafe' || food.categoria === 'sobremesa' || food.categoria === 'bebida' || food.categoria === 'petisco') {
+    return RX.doce.test(nm.replace(/batata.doce/g, '')) || food.categoria === 'sobremesa' || food.categoria === 'bebida' ? 'doce' : 'salgado';
+  }
+  if (food.categoria === 'salada') return pPct >= 0.25 ? 'proteina' : 'legume';
+  if (pPct < 0.15) return cPct >= 0.4 && !RX.legume.test(nm) ? 'carbo' : (RX.carbo.test(nm) ? 'carbo' : 'legume');
+  if (RX.unico.test(nm)) return 'unico';
+  // Carboidrato no nome, ou o carboidrato pesa no prato (arroz e batata nos ingredientes).
+  if (RX.carbo.test(nm) && cPct >= 0.2) return 'unico';
+  if (cPct >= 0.35 && RX.carbo.test(food.ingr || '')) return 'unico';
+  return 'proteina';
+}
+
+const half = (x) => Math.round(x * 2) / 2;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const okFood = (id, excluded) => FOOD_BY_ID[id] && !excluded.includes(id) ? FOOD_BY_ID[id] : null;
+const firstOk = (ids, excluded, dn = 0) => { const l = ids.filter((id) => okFood(id, excluded)); return l.length ? FOOD_BY_ID[l[dn % l.length]] : null; };
+
+/** Carboidrato que combina com o prato (almôndega com macarrão, estrogonofe com arroz...). */
+function pairCarb(recipe, meal, excluded, dn) {
+  const nm = norm(recipe.nome);
+  if (RX.massa.test(nm)) return firstOk(['macarrao', 'macarraoInt', 'arroz'], excluded, dn);
+  if (RX.peixe.test(nm)) return firstOk(/moqueca|ensopad|curry/.test(nm) ? ['arroz'] : ['arroz', 'batata', 'mandioquinha'], excluded, dn);
+  if (RX.cremoso.test(nm)) return firstOk(['arroz', 'arroz', 'mandioca', 'batata'], excluded, dn);
+  const opts = meal?.slots?.find((s) => s.key === 'carb')?.opcoes || ['arroz', 'arrozInt', 'batata', 'batataDoce'];
+  return firstOk(opts, excluded, dn) || firstOk(['arroz'], excluded);
+}
+
+/**
+ * Refeição montada em volta de uma receita.
+ * opts: { foodsBySlot, overridden: Set de slots trocados pela pessoa, excluded, dn }
+ * Devolve { items, total, receita: true, papel, porcoes } — a receita é sempre o 1º item.
+ */
+export function buildRecipeCombo(meal, recipe, target, opts = {}) {
+  const excluded = opts.excluded || [];
+  const dn = opts.dn || 0;
+  const fbs = opts.foodsBySlot || {};
+  const over = opts.overridden || new Set();
+  const kind = meal.lanche ? 'lanche' : mealKind(meal);
+  const role = recipeRole(recipe);
+  const kcalT = target.p * 4 + target.c * 4 + target.f * 9;
+  const rk = recipe.kcal * recipe.unidade.g / 100;
+  const rp = recipe.p * recipe.unidade.g / 100;
+  const items = [];
+  const rem = { ...target, kcal: kcalT };
+  const add = (slot, tipo, food, g, extra = {}) => {
+    if (!food || !(g > 0)) return null;
+    const m = macrosOf(food, g);
+    rem.p -= m.p; rem.c -= m.c; rem.f -= m.f; rem.kcal -= m.kcal;
+    const it = { slot, tipo, food, g, ...m, ...extra };
+    items.push(it);
+    return it;
+  };
+  const slotFood = (key, fallback) => (over.has(key) && fbs[key]) || fallback;
+  const vegFood = (key, id) => slotFood(key, (fbs[key]?.grupo === 'vegetal' && fbs[key]) || okFood(id, excluded));
+  let porcoes;
+
+  if (kind === 'principal') {
+    const nm = norm(recipe.nome);
+    const temLegume = RX.legume.test(nm);
+    if (role === 'unico') {
+      // Prato completo: a receita é o prato; vai uma salada do lado.
+      const salada = vegFood('veg1', 'salada');
+      const sk = salada ? macrosOf(salada, 100).kcal : 0;
+      porcoes = clamp(half((kcalT - sk) / rk), 0.5, 2.5);
+      add('receita', 'receita', recipe, porcoes * recipe.unidade.g, { porcoes, papel: role });
+      add('veg1', 'fixo', salada, 100);
+    } else if (role === 'proteina') {
+      // Prato de proteína: porção que cobre a proteína da refeição, com arroz/massa, feijão e salada.
+      const pAlvo = target.p * 0.85;
+      porcoes = clamp(half(pAlvo / Math.max(rp, 1)), 0.5, 2);
+      while (porcoes > 0.5 && porcoes * rk > kcalT * 0.8) porcoes -= 0.5;
+      add('receita', 'receita', recipe, porcoes * recipe.unidade.g, { porcoes, papel: role });
+      const carb = slotFood('carb', pairCarb(recipe, meal, excluded, dn));
+      const massa = carb && /macarr/.test(carb.id);
+      if (meal.id === 'almoco' && !massa && !RX.peixe.test(nm)) add('leg', 'fixo', slotFood('leg', fbs.leg?.grupo === 'leguminosa' ? fbs.leg : okFood('feijaoCarioca', excluded)), 100);
+      add('veg1', 'fixo', vegFood('veg1', 'salada'), 100);
+      if (!temLegume) add('veg2', 'fixo', vegFood('veg2', 'legumes'), 100);
+      if (carb) add('carb', 'carb', carb, sane(carb, roundPortion(carb, Math.max(rem.c, 0) / (carb.c / 100), 10)));
+    } else {
+      // Acompanhamento: entra no lugar do carboidrato (purê, arroz temperado) ou dos legumes.
+      porcoes = role === 'carbo'
+        ? clamp(half((target.c * 0.75) / Math.max(recipe.c * recipe.unidade.g / 100, 1)), 0.5, 2)
+        : 1;
+      add('receita', 'receita', recipe, porcoes * recipe.unidade.g, { porcoes, papel: role });
+      const prot = slotFood('prot', fbs.prot || firstOk(['frango', 'patinho', 'tilapia'], excluded, dn));
+      if (prot) add('prot', 'proteina', prot, sane(prot, roundPortion(prot, Math.max(rem.p, 0) / (prot.p / 100), 20)));
+      if (meal.id === 'almoco') add('leg', 'fixo', slotFood('leg', fbs.leg?.grupo === 'leguminosa' ? fbs.leg : okFood('feijaoCarioca', excluded)), 100);
+      if (role === 'carbo') {
+        add('veg1', 'fixo', vegFood('veg1', 'salada'), 100);
+        add('veg2', 'fixo', vegFood('veg2', 'legumes'), 100);
+      } else {
+        const carb = slotFood('carb', fbs.carb?.grupo === 'carb' ? fbs.carb : okFood('arroz', excluded));
+        if (carb) add('carb', 'carb', carb, sane(carb, roundPortion(carb, Math.max(rem.c, 0) / (carb.c / 100), 10)));
+      }
+    }
+    // Um fio de azeite se ainda sobra gordura na meta.
+    const azeite = okFood('azeite', excluded);
+    if (azeite && rem.f > 3) add('gord', 'gordura', azeite, sane(azeite, roundPortion(azeite, rem.f, 0)));
+  } else {
+    // Café e lanches: a receita é a base; completa com proteína ou fruta se ainda faltar.
+    const doce = role === 'doce';
+    porcoes = clamp(half((kcalT * 0.8) / rk), 0.5, 2);
+    if (porcoes * rk > kcalT * 1.2 && porcoes > 0.5) porcoes -= 0.5;
+    add('receita', 'receita', recipe, porcoes * recipe.unidade.g, { porcoes, papel: role });
+    if (rem.p >= 8 && rem.kcal >= 60) {
+      const prot = slotFood('prot', doce ? firstOk(['iogurteGrego', 'iogurte', 'iogurteProteico'], excluded, dn) : firstOk(['ovo', 'minas', 'cottage'], excluded, dn));
+      if (prot) add('prot', prot.grupo === 'proteina' ? 'proteina' : 'proteina', prot, sane(prot, roundPortion(prot, rem.p / (prot.p / 100), 20)));
+    }
+    if (rem.kcal >= 50) {
+      const fruta = slotFood('fruta', fbs.fruta?.grupo === 'fruta' ? fbs.fruta : firstOk(['banana', 'morango', 'mamao', 'maca'], excluded, dn));
+      const temFruta = /banana|maca|morango|frutas|mamao|abacaxi|manga|uva|pera|laranja|limao|coco|acai|goiaba|kiwi|melao|melancia|ameixa|maracuja/.test(norm(recipe.nome));
+      if (fruta && !temFruta) add('fruta', 'fixo', fruta, fruta.unidade.g);
+    }
+    // Sem nada que complete (a receita já tem fruta, proteína ok): meia porção a mais, se couber.
+    if (items.length === 1 && porcoes < 2 && Math.abs(kcalT - (porcoes + 0.5) * rk) < Math.abs(kcalT - porcoes * rk)) {
+      porcoes += 0.5;
+      items.length = 0;
+      add('receita', 'receita', recipe, porcoes * recipe.unidade.g, { porcoes, papel: role });
+    }
+  }
+  return { items, total: sumMacros(items), receita: true, papel: role, porcoes };
+}
+
+const PAPEL_TXT = { unico: 'prato completo', proteina: 'prato principal', carbo: 'acompanhamento', legume: 'acompanhamento', doce: '', salgado: '' };
+/** Texto curto do que acompanha a receita: "com arroz, feijão e salada". */
+export function comboResumo(combo) {
+  const nomes = combo.items.slice(1).map((it) => {
+    const n = norm(it.food.nome);
+    if (it.food.id === 'azeite') return null;
+    if (it.food.grupo === 'vegetal') return /salada|alface|folha/.test(n) ? 'salada' : 'legumes';
+    return it.food.nome.replace(/\s*\(.*?\)/, '').replace(/ (cozid[oa]|natural|desnatado|prata)$/i, '').replace(/ branco$/i, '').toLowerCase();
+  }).filter(Boolean);
+  const u = [...new Set(nomes)];
+  if (!u.length) return '';
+  return 'com ' + (u.length > 1 ? u.slice(0, -1).join(', ') + ' e ' + u[u.length - 1] : u[0]);
+}
+export { PAPEL_TXT };
+
 // ---------- Receitas dos livros no cardápio automático ----------
 // Em quais refeições entra receita do livro: café e lanches usam receitas de café; almoço e jantar, pratos principais.
 const RECIPE_CATS = { cafe: ['cafe'], lancheManha: ['cafe'], lancheTarde: ['cafe'], almoco: ['principal'], jantar: ['principal'] };
@@ -251,9 +410,13 @@ export function autoRecipe(meal, target, dn, excluded = []) {
   const cands = FOODS.filter((f) => {
     if (!f.livro || !cats.includes(f.categoria) || excluded.includes(f.id)) return false;
     const k = f.kcal * f.unidade.g / 100;
-    if (!(k >= kcalTarget * 0.6 && k <= kcalTarget * 1.15)) return false;
-    // Almoço e jantar precisam de proteína de verdade.
-    return cats[0] !== 'principal' || (f.p * f.unidade.g / 100) * 4 / k >= 0.2;
+    if (!(k > 0)) return false;
+    if (cats[0] !== 'principal') return k >= kcalTarget * 0.35 && k <= kcalTarget * 1.1;
+    // Almoço e jantar: prato de proteína (o app completa com arroz, feijão e salada) ou prato completo que caiba.
+    const role = recipeRole(f);
+    if ((f.p * f.unidade.g / 100) * 4 / k < 0.2) return false;
+    if (role === 'proteina') return f.p * f.unidade.g / 100 >= 12;
+    return role === 'unico' && k >= kcalTarget * 0.35 && k <= kcalTarget * 1.15;
   }).sort((a, b) => a.id.localeCompare(b.id));
   if (!cands.length) return null;
   return cands[hash(dn * 7 + MEALS.findIndex((m) => m.id === meal.id)) % cands.length];
@@ -420,7 +583,10 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
       ...(adic[meal.id] || []).filter((x) => FOOD_BY_ID[x.foodId] && x.g > 0).map((x) => ({ slot: 'add_' + x.foodId, tipo: 'fixo', adicao: true, food: FOOD_BY_ID[x.foodId], g: x.g, ...macrosOf(FOOD_BY_ID[x.foodId], x.g) }))];
     const ext = sumMacros(extras);
     const tgt = extras.length ? { p: Math.max(0, target.p - ext.p), c: Math.max(0, target.c - ext.c), f: Math.max(0, target.f - ext.f) } : target;
-    const built = recipe ? buildRecipeMeal(recipe, extras.some((x) => x.suplemento || x.adicao) ? tgt : target) : buildMeal(meal, tgt, foodsBySlot);
+    const overridden = new Set(meal.slots.map((s) => s.key).filter((k) => day.overrides?.[`${meal.id}.${k}`] || fixos[`${meal.id}.${k}`]));
+    const built = recipe
+      ? buildRecipeCombo(meal, recipe, extras.some((x) => x.suplemento || x.adicao) ? tgt : target, { foodsBySlot, overridden, excluded, dn })
+      : buildMeal(meal, tgt, foodsBySlot);
     const addIt = recipe ? extras.filter((x) => x.suplemento || x.adicao) : extras;
     if (addIt.length) { built.items.push(...addIt); built.total = sumMacros([built.total, ...addIt]); }
     if (doce && !recipe) built.conforto = true;
@@ -474,28 +640,39 @@ const SUGGEST_CATS = { cafe: ['cafe'], lanche: ['cafe', 'petisco', 'sobremesa', 
 export function recipeSuggestions(meal, total, dn = 0, excluded = [], n = 3, skip = [], opts = {}) {
   const kcal = total?.kcal || ((total?.p || 0) * 4 + (total?.c || 0) * 4 + (total?.f || 0) * 9);
   if (!(kcal > 40)) return [];
-  const kind = mealKind(meal);
+  const kind = meal?.lanche ? 'lanche' : mealKind(meal);
   const cats = SUGGEST_CATS[kind];
+  // Meta da refeição em gramas (se veio só kcal e proteína, divide o resto entre carbo e gordura).
+  const p = total?.p ?? kcal * 0.25 / 4;
+  const c = total?.c ?? Math.max(0, kcal - p * 4) * 0.55 / 4;
+  const f = total?.f ?? Math.max(0, kcal - p * 4 - c * 4) / 9;
+  const target = { p, c, f };
+  const tpl = templateMeal(meal);
   const out = [];
-  for (const f of FOODS) {
-    if (!f.livro || !cats.includes(f.categoria) || excluded.includes(f.id) || skip.includes(f.id)) continue;
-    const k = f.kcal * f.unidade.g / 100;
+  for (const food of FOODS) {
+    if (!food.livro || !cats.includes(food.categoria) || excluded.includes(food.id) || skip.includes(food.id)) continue;
+    const k = food.kcal * food.unidade.g / 100;
     if (!(k > 0)) continue;
-    const ratio = kcal / k;
-    if (ratio < 0.4 || ratio > 2.75) continue;
-    const porcoes = Math.min(2.5, Math.max(0.5, Math.round(ratio * 2) / 2));
-    const g = porcoes * f.unidade.g;
-    const m = macrosOf(f, g);
-    if (kind === 'principal' && (m.p * 4) / m.kcal < 0.15) continue;
+    const role = recipeRole(food);
+    if (kind === 'principal') {
+      // Sugestão de almoço/jantar é prato de verdade (acompanhamentos o app já coloca).
+      if (role !== 'unico' && role !== 'proteina') continue;
+      if ((food.p * 4) / food.kcal < 0.15) continue;
+    }
+    const combo = buildRecipeCombo(tpl, food, target, { excluded, dn });
+    const m = combo.total;
+    if (!(m.kcal > 0)) continue;
     let score = Math.abs(m.kcal - kcal) / kcal;
-    if (total?.p > 0) score += 0.5 * Math.abs(m.p - total.p) / Math.max(total.p, 10);
+    if (p > 0) score += 0.5 * Math.abs(m.p - p) / Math.max(p, 10);
     if (opts.conforto) {
-      const nm = norm(f.nome);
-      const doce = f.categoria === 'sobremesa' || /chocolate|brigadeiro|bolo|cookie|brownie|cacau|mousse|panqueca doce|pudim|banoffee|beijinho|prestigio|nutella|doce de/.test(nm);
+      const nm = norm(food.nome);
+      const doce = food.categoria === 'sobremesa' || /chocolate|brigadeiro|bolo|cookie|brownie|cacau|mousse|panqueca doce|pudim|banoffee|beijinho|prestigio|nutella|doce de/.test(nm);
       const aconchego = /lasanha|escondidinho|estrogonofe|strogonoff|pizza|hamb|nhoque|risoto|macarr|parmegian|feijoada|torta/.test(nm);
       if (kind === 'principal' ? aconchego : doce) score -= 0.35;
     }
-    out.push({ food: f, porcoes, g, ...m, score });
+    if (score > 0.6) continue;
+    const r = combo.items[0];
+    out.push({ food, porcoes: combo.porcoes, g: r.g, ...m, score, combo, resumo: comboResumo(combo) });
   }
   out.sort((a, b) => a.score - b.score || a.food.id.localeCompare(b.food.id));
   const seen = new Set();
@@ -503,4 +680,15 @@ export function recipeSuggestions(meal, total, dn = 0, excluded = [], n = 3, ski
   if (!top.length) return [];
   const start = hash(dn * 13 + kind.length) % top.length;
   return Array.from({ length: Math.min(n, top.length) }, (_, i) => top[(start + i) % top.length]);
+}
+
+/** Refeição do cardápio automático que serve de molde para uma refeição do plano próprio. */
+export function templateMeal(meal) {
+  if (!meal) return MEALS[2];
+  if (meal.slots) return meal;
+  const kind = mealKind(meal);
+  if (kind === 'cafe') return MEALS[0];
+  if (kind === 'lanche') return MEALS[3];
+  const h = parseInt((meal.hora || '').slice(0, 2), 10);
+  return h >= 16 ? MEALS[4] : MEALS[2];
 }
