@@ -13,7 +13,9 @@ import { buildDemo } from './demo.js';
 import { loadFoods } from './snapshot.js';
 import { ACERVO, bookRecipes, importedRecipes, numeroFicha, allRecipes, recipeTotals, normalizeRecipe, recipeFoods, parseBookFile, searchBookRecipes, BOOK_CATEGORIES } from './recipes.js';
 import { coachMessages } from './coach.js';
-import { searchLocal, searchOFF, productOFF, findByBarcode, startScanner, loadQR } from './lookup.js';
+import { searchOFF, productOFF, findByBarcode, startScanner, loadQR } from './lookup.js';
+import { loadBase, baseReady, baseFoods, rankSearch } from './basebr.js';
+import { medidasDe, medidaPadrao, rotuloMedida, ehLiquido, ehCaseira, alimentoDoRotulo, rotuloEstranho } from './medidas.js';
 import { lineChart } from './chart.js';
 import { mountBody3D, activeBody3D } from './body3d.js';
 import { howtoHtml } from './howto.js';
@@ -759,22 +761,16 @@ function editorSheet() {
     ${E.items.length ? `<ul class="ed-items">${E.items.map((it, i) => {
       if (it.free) return `<li><span><b>${esc(it.nome)}</b><small>${fmt(it.kcal)} kcal${it.tipo === 'bebida' ? '' : ' (do seu jeito)'}</small></span><span></span><button class="icon-x" data-act="ed-del" data-i="${i}" aria-label="Tirar">✕</button></li>`;
       const f = FOOD_BY_ID[it.foodId];
-      return `<li><span><b>${esc(f.nome)}</b><small>${esc(portionLabel(f, it.g))} · ${fmt(macrosOf(f, it.g).kcal)} kcal</small></span>
+      return `<li><button class="ed-edit" data-act="ed-edit" data-i="${i}" aria-label="Mudar quantidade de ${esc(f.nome)}"><b>${esc(f.nome)}</b><small>${esc(it.rotulo || portionLabel(f, it.g))} · ${fmt(macrosOf(f, it.g).kcal)} kcal ✎</small></button>
         <label class="ed-g"><input type="number" min="1" max="3000" inputmode="decimal" value="${Math.round(it.g)}" data-act="ed-g" data-i="${i}" aria-label="Gramas">g</label>
         <button class="icon-x" data-act="ed-del" data-i="${i}" aria-label="Tirar">✕</button></li>`;
     }).join('')}</ul>${macroLine(tot)}` : ''}
-    <div class="search-pill"><span aria-hidden="true">🔍</span><input type="search" data-act="ed-q" value="${esc(E.q)}" placeholder="Buscar alimento (ex.: banana, whey)" autocomplete="off" aria-label="Buscar alimento"></div>
+    <div class="search-pill"><span aria-hidden="true">🔍</span><input type="search" data-act="ed-q" value="${esc(E.q)}" placeholder="Buscar alimento (ex.: pão de queijo, coca zero)" autocomplete="off" aria-label="Buscar alimento"></div>
     <div id="ed-results">${editorResults()}</div>
     ${E.form === 'novo' ? `<form class="ed-form" data-form="ed-novo">
-        <label>Nome <input name="nome" required maxlength="60" placeholder="ex.: Pão de queijo"></label>
-        <div class="grid2">
-          <label>Calorias (kcal/100 g) <input name="kcal" type="number" min="0" max="900" inputmode="decimal" required></label>
-          <label>Proteína (g/100 g) <input name="p" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
-          <label>Carboidrato (g/100 g) <input name="c" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
-          <label>Gordura (g/100 g) <input name="f" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
-          <label>Quanto comeu (g) <input name="g" type="number" min="1" max="3000" inputmode="decimal" required></label>
-        </div>
-        <div class="row"><button class="primary">Adicionar</button><button type="button" data-act="ed-form" data-v="">Cancelar</button></div>
+        <p class="hint">Cadastre com a tabela da embalagem. Depois você escolhe quanto comeu: em gramas, em porções ou na medida.</p>
+        ${rotuloFields()}
+        <div class="row"><button class="primary">Cadastrar e escolher quantidade</button><button type="button" data-act="ed-form" data-v="">Cancelar</button></div>
       </form>` : `<button class="chip-btn" data-act="ed-form" data-v="novo">+ Adicionar alimento novo</button>`}
     ${E.form === 'livre' ? `<form class="ed-form" data-form="ed-livre">
         <label>O que você comeu <input name="nome" required maxlength="80" placeholder="ex.: prato feito com arroz, feijão e frango"></label>
@@ -787,12 +783,9 @@ function editorSheet() {
 
 function editorResults() {
   const E = ui.ed;
-  if (E.q.trim().length < 2) return '';
-  const local = searchLocal(E.q, 8);
-  ui.edLocal = local;
-  const row = (f, src, i) => `<li><button class="result" data-act="ed-pick" data-src="${src}" data-i="${i}"><span>${esc(f.nome)}${f.marca ? ` <small>· ${esc(f.marca)}</small>` : ''}</span><small>${fmt(f.kcal * f.unidade.g / 100)} kcal · 1 ${esc(f.unidade.nome)}</small></button></li>`;
-  return `<ul class="results">${local.map((f, i) => row(f, 'local', i)).join('')}</ul>
-    ${E.online ? (E.online.length ? `<ul class="results">${E.online.map((f, i) => row(f, 'online', i)).join('')}</ul>` : '<p class="muted">Nada encontrado na internet.</p>') : `<button class="link" data-act="ed-online" ${E.loading ? 'disabled' : ''}>${E.loading ? 'Buscando…' : (local.length ? 'Não achou? Buscar na internet' : 'Nada na sua tabela. Buscar na internet')}</button>`}`;
+  if (E.sel && E.editIdx != null) return pkPanel(E, 'ed', { botao: 'Salvar quantidade' });
+  if (E.sel) return pkPanel(E, 'ed', { botao: `Adicionar ao ${(mealChoices().find((m) => m.id === E.meal)?.nome || 'prato').toLowerCase()}` });
+  return pkResultsHtml(E, 'ed', { comReceitas: true, vazio: '' });
 }
 
 function saveEditor() {
@@ -801,7 +794,7 @@ function saveEditor() {
   day.extras = (day.extras || []).filter((x) => x.refeicao !== E.meal);
   for (const it of E.items) {
     if (it.free) day.extras.push({ id: uid(), nome: it.nome, tipo: it.tipo || 'comida', refeicao: E.meal, kcal: it.kcal, p: it.p, c: it.c, f: it.f });
-    else logFood(FOOD_BY_ID[it.foodId], it.g, E.meal);
+    else logFood(FOOD_BY_ID[it.foodId], it.g, E.meal, it.rotulo);
   }
   if (E.meal !== 'extra') day.meals[E.meal] = { status: 'fora', diario: true, eaten: { kcal: 0, p: 0, c: 0, f: 0 } };
   ui.ed = null;
@@ -810,12 +803,195 @@ function saveEditor() {
   toast('Refeição registrada');
 }
 
+// ---------- Buscar alimento, no estilo do MyFitnessPal ----------
+// Uma busca só: seus recentes, seus alimentos, a tabela do app, a base brasileira (TACO + IBGE,
+// sem marca) e, sozinhos depois de um instante, os produtos com marca do Open Food Facts.
+// Ao escolher, a pessoa diz quanto comeu (gramas, ml ou medida caseira) e vê calorias e macros na hora.
+// Contextos: 'add' (tela Adicionar), 'ed' (janela "O que você comeu"), 'fd' (aba Alimentos), 'pick' (janela de porção).
+function pkState(ctx) { return ctx === 'add' ? ui.add : ctx === 'ed' ? ui.ed : ctx === 'fd' ? ui.fd : ui.pick; }
+
+function pkResultsList(P, { comReceitas = false } = {}) {
+  const q = (P.q || '').trim();
+  if (q.length < 2) return [];
+  if (!baseReady()) loadBase().then(() => pkRefreshAll()).catch(() => {});
+  const recentes = recentFoodIds(30).map((id) => FOOD_BY_ID[id]).filter(Boolean);
+  const meus = FOODS.filter((f) => f.custom && !f.receita);
+  const app = FOODS.filter((f) => !f.custom && !f.receita);
+  const fontes = [{ itens: recentes, bonus: 4, tipo: 'recente' }, { itens: meus, bonus: 3, tipo: 'meu' }, { itens: app, bonus: 2, tipo: 'app' }];
+  if (comReceitas) fontes.push({ itens: FOODS.filter((f) => f.receita), bonus: -1, tipo: 'receita' });
+  if (baseReady()) fontes.push({ itens: baseFoods(), bonus: 0, tipo: 'base' });
+  const vistos = new Set(meus.filter((f) => f.baseId).map((f) => f.baseId));
+  let receitas = 0;
+  return rankSearch(q, fontes, 40).filter((r) => !(r.tipo === 'base' && vistos.has(r.food.baseId)))
+    .filter((r) => r.tipo !== 'receita' || ++receitas <= 4).slice(0, 30);
+}
+
+const PK_TAG = { recente: '🕘 ', meu: '' , app: '', receita: '📚 ', base: '', online: '' };
+function pkRow(r, i, ctx) {
+  const f = r.food;
+  const m = medidaPadrao(f);
+  const g = ehCaseira(m) ? m.g : 100;
+  const medida = ehCaseira(m) ? `1 ${m.nome}` : (ehLiquido(f) ? '100 ml' : '100 g');
+  const origem = r.tipo === 'online' ? (f.marca || 'marca') : r.tipo === 'base' ? (f.fonte || '').replace('Tabela ', '').replace(' (Unicamp)', '') : r.tipo === 'meu' ? 'meu alimento' : r.tipo === 'recente' ? 'recente' : '';
+  return `<li><button class="result pk-row" data-act="pk-sel" data-pk="${ctx}" data-i="${i}">
+    <span class="pk-name">${PK_TAG[r.tipo] || ''}${esc(f.nome)}<small>${esc(medida)}${origem ? ' · ' + esc(origem) : ''}</small></span>
+    <span class="pk-kcal">${fmt(f.kcal * g / 100)}<small>kcal</small></span></button></li>`;
+}
+
+function pkResultsHtml(P, ctx, opts = {}) {
+  const q = (P.q || '').trim();
+  if (q.length < 2) return opts.vazio ?? '<p class="hint center">Digite o que você comeu: arroz, pão de queijo, coca zero, marca…</p>';
+  const list = pkResultsList(P, opts);
+  const online = (P.online || []).map((food) => ({ food, tipo: 'online' }));
+  P.list = [...list, ...online];
+  const rows = list.map((r, i) => pkRow(r, i, ctx)).join('');
+  const onl = online.map((r, i) => pkRow(r, list.length + i, ctx)).join('');
+  let status = '';
+  if (P.loading) status = '<p class="muted pk-status">Buscando produtos com marca…</p>';
+  else if (P.onlineErr) status = `<p class="muted pk-status">Sem internet para buscar marcas agora. <button class="link" data-act="pk-online" data-pk="${ctx}">Tentar de novo</button></p>`;
+  else if (!P.online && q.length >= 2) status = `<button class="link pk-status" data-act="pk-online" data-pk="${ctx}">🔎 Buscar produtos com marca</button>`;
+  else if (P.online && !online.length) status = '<p class="muted pk-status">Nenhum produto com marca encontrado.</p>';
+  return `${rows ? `<ul class="results pk-list">${rows}</ul>` : (baseReady() ? '<p class="muted">Nada na tabela com esse nome.</p>' : '<p class="muted">Carregando a tabela de alimentos…</p>')}
+    ${onl ? `<h4 class="pk-h">Produtos com marca · Open Food Facts</h4><ul class="results pk-list">${onl}</ul>` : ''}
+    ${status}`;
+}
+
+function pkSelect(P, food) {
+  const m = medidaPadrao(food);
+  P.sel = food;
+  P.med = m.id;
+  P.qtd = ehCaseira(m) ? 1 : 100;
+}
+
+function pkGrams(P) {
+  const m = medidasDe(P.sel).find((x) => x.id === P.med) || { id: 'g', g: 1 };
+  return { g: Math.max(0, (Number(P.qtd) || 0) * m.g), m };
+}
+
+function pkTotHtml(P) {
+  const { g } = pkGrams(P);
+  const m = macrosOf(P.sel, g);
+  const fib = (P.sel.fib || 0) * g / 100;
+  const kc = Math.max(1, m.p * 4 + m.c * 4 + m.f * 9);
+  const pct = (v, k) => Math.round(v * k / kc * 100);
+  return `<div class="pk-kc"><strong>${fmt(m.kcal)}</strong><small>kcal</small></div>
+    <div class="pk-macs">
+      <span class="c"><b>${fmt(m.c, 1)} g</b><small>Carbo · ${pct(m.c, 4)}%</small></span>
+      <span class="p"><b>${fmt(m.p, 1)} g</b><small>Proteína · ${pct(m.p, 4)}%</small></span>
+      <span class="g"><b>${fmt(m.f, 1)} g</b><small>Gordura · ${pct(m.f, 9)}%</small></span>
+      ${P.sel.fib != null ? `<span class="fb"><b>${fmt(fib, 1)} g</b><small>Fibra</small></span>` : ''}
+    </div>`;
+}
+
+function pkPanel(P, ctx, { botao = 'Adicionar', extra = '' } = {}) {
+  const f = P.sel;
+  const ms = medidasDe(f);
+  const { m } = pkGrams(P);
+  const caseira = ehCaseira(m);
+  const rapidos = caseira ? [0.5, 1, 1.5, 2, 3] : (m.id === 'ml' ? [100, 200, 300, 500] : [50, 100, 150, 200]);
+  const fonte = f.fonte || (f.custom ? 'Meus alimentos' : 'Tabela do app (TACO/USDA)');
+  return `<div class="pk-sel">
+    <div class="row-between"><h3>${esc(f.nome)}</h3>${ctx === 'pick' ? '' : `<button class="link" data-act="pk-unsel" data-pk="${ctx}">Trocar</button>`}</div>
+    <small class="muted">${f.marca ? esc(f.marca) + ' · ' : ''}${esc(fonte)}</small>
+    <div class="pk-qty">
+      <label>Quantidade <input type="number" min="0" max="5000" step="any" inputmode="decimal" value="${String(P.qtd).replace(',', '.')}" data-act="pk-qtd" data-pk="${ctx}"></label>
+      <label>Medida <select data-act="pk-med" data-pk="${ctx}">${ms.map((x) => `<option value="${x.id}" ${x.id === P.med ? 'selected' : ''}>${esc(x.nome)}${ehCaseira(x) ? ` (${fmt(x.g)} ${/ml\)/.test(x.nome) ? 'ml' : 'g'})` : ''}</option>`).join('')}</select></label>
+    </div>
+    <div class="pk-quick">${rapidos.map((v) => `<button type="button" class="${Number(P.qtd) === v ? 'on' : ''}" data-act="pk-qset" data-pk="${ctx}" data-v="${v}">${String(v).replace('.', ',').replace('0,5', '½').replace('1,5', '1½')}${caseira ? '' : ' ' + (m.id === 'ml' ? 'ml' : 'g')}</button>`).join('')}</div>
+    <div class="pk-tot" id="pk-tot-${ctx}">${pkTotHtml(P)}</div>
+    ${extra}
+    <button class="primary wide" data-act="pk-add" data-pk="${ctx}">${esc(botao)}</button>
+  </div>`;
+}
+
+function pkRefresh(ctx) {
+  if (ctx === 'add' && ui.add) { const el = $('#add-results'); if (el) el.innerHTML = addBody(); }
+  if (ctx === 'ed' && ui.ed) { const el = $('#ed-results'); if (el) el.innerHTML = editorResults(); }
+  if (ctx === 'fd' && ui.fd) { const el = $('#fd-more'); if (el) el.innerHTML = foodsMore(); }
+  if (ctx === 'pick' && ui.pick) syncSheet();
+}
+function pkRefreshAll() { ['add', 'ed', 'fd'].forEach(pkRefresh); }
+
+let pkTimer = null;
+function pkQuery(ctx, value) {
+  const P = pkState(ctx);
+  if (!P) return;
+  P.q = value; P.sel = null; P.online = null; P.onlineErr = false; P.loading = false;
+  pkRefresh(ctx);
+  clearTimeout(pkTimer);
+  if (value.trim().length >= 3) pkTimer = setTimeout(() => pkOnline(ctx), 900);
+}
+
+function pkOnline(ctx) {
+  const P = pkState(ctx);
+  const q = (P?.q || '').trim();
+  if (!P || q.length < 2 || P.sel) return;
+  P.loading = true; P.onlineErr = false; pkRefresh(ctx);
+  searchOFF(q).then((list) => { if (P.q.trim() === q) P.online = list; })
+    .catch(() => { if (P.q.trim() === q) P.onlineErr = true; })
+    .finally(() => { P.loading = false; if (pkState(ctx) === P && !P.sel) pkRefresh(ctx); });
+}
+
+// Guarda o alimento escolhido (da base ou da internet) para aparecer nos recentes e no diário.
+function pkFood(food) {
+  if (food.id && FOOD_BY_ID[food.id]) return FOOD_BY_ID[food.id];
+  return saveFoundFood(food);
+}
+
+function pkAdd(ctx) {
+  const P = pkState(ctx);
+  if (!P?.sel) return;
+  const { g, m } = pkGrams(P);
+  if (!(g > 0)) { toast('Diga quanto você comeu'); return; }
+  const rotulo = rotuloMedida(P.qtd, m);
+  const food = pkFood(P.sel);
+  if (ctx === 'ed') {
+    const item = { foodId: food.id, g, rotulo, qtd: P.qtd, med: P.med };
+    if (ui.ed.editIdx != null && ui.ed.items[ui.ed.editIdx]) ui.ed.items[ui.ed.editIdx] = item;
+    else ui.ed.items.push(item);
+    ui.ed.q = ''; ui.ed.online = null; ui.ed.sel = null; ui.ed.editIdx = null;
+    save(state);
+    syncSheet();
+    setTimeout(() => $('#sheet [data-act=ed-q]')?.focus(), 50);
+    return;
+  }
+  const meal = ctx === 'add' ? (routeParam() || 'extra') : (P.meal || 'extra');
+  logFood(food, g, meal, rotulo);
+  if (ctx === 'add') { ui.add = null; save(state); toast('Adicionado ao diário'); location.hash = '#hoje'; return; }
+  ui.pick = null; ui.sheet = null;
+  persist();
+  toast('Adicionado ao diário');
+}
+
+function pkOpenSheet(food) {
+  ui.pick = { meal: 'extra' };
+  pkSelect(ui.pick, food);
+  ui.sheet = { type: 'pick' };
+  syncSheet();
+}
+
+function pickSheet() {
+  const P = ui.pick;
+  if (!P?.sel) return '';
+  const meals = `<label>Em qual refeição <select data-act="pk-meal">${mealChoices().map((m) => `<option value="${m.id}" ${m.id === P.meal ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}</select></label>`;
+  return `<div class="sheet-head"><h3>Registrar no diário</h3><button class="icon-x" data-act="sheet-close" aria-label="Fechar">✕</button></div>
+    ${pkPanel(P, 'pick', { botao: 'Adicionar ao diário', extra: meals })}`;
+}
+
+// Aba Alimentos: além da sua lista, a base brasileira e os produtos com marca.
+function foodsMore() {
+  const P = ui.fd;
+  if (!P || (P.q || '').trim().length < 2) return '';
+  return `<h3>Mais alimentos</h3><p class="hint">Tabela brasileira (TACO e IBGE) e produtos com marca. Toque para registrar com a medida que você comeu.</p>${pkResultsHtml(P, 'fd', { vazio: '' })}`;
+}
+
 // Janela única (detalhes de alimento, refeição ou o "o que você comeu").
 function sheetHtml() {
   const s = ui.sheet;
   if (s.type === 'food') return foodSheet(s.id);
   if (s.type === 'meal') return mealSheet(s.id);
   if (s.type === 'edit' && ui.ed) return editorSheet();
+  if (s.type === 'pick') return pickSheet();
   return '';
 }
 
@@ -827,7 +1003,7 @@ function syncSheet() {
     d.id = 'sheet';
     d.className = 'sheet';
     d.addEventListener('click', (ev) => { if (ev.target === d) { ui.sheet = null; d.close(); } });
-    d.addEventListener('close', () => { ui.sheet = null; ui.ed = null; });
+    d.addEventListener('close', () => { ui.sheet = null; ui.ed = null; ui.pick = null; });
     document.body.appendChild(d);
   }
   const html = sheetHtml();
@@ -1384,7 +1560,7 @@ function foodTabList(tab) {
   const plain = FOODS.filter((f) => !f.receita);
   if (tab === 'recentes') return recentFoodIds().map((id) => FOOD_BY_ID[id]);
   const byName = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
-  if (tab === 'meus') return plain.filter((f) => f.custom).sort(byName);
+  if (tab === 'meus') return plain.filter((f) => f.custom && !f.base).sort(byName);
   if (tab === 'fora') return plain.filter((f) => state.excluded.includes(f.id)).sort(byName);
   return plain.sort(byName);
 }
@@ -1402,6 +1578,7 @@ function foodRow(f) {
 }
 
 function renderFoods() {
+  ui.fd ||= { q: ui.foodQ || '' };
   const tab = ui.foodTab || 'todos';
   const list = foodTabList(tab);
   const excludedCount = state.excluded.filter((id) => FOOD_BY_ID[id] && !FOOD_BY_ID[id].receita).length;
@@ -1421,27 +1598,69 @@ function renderFoods() {
     <div class="row food-actions"><button class="primary" data-act="food-new">+ Cadastrar alimento</button><a class="button" href="#adicionar/extra">📷 Ler código de barras</a></div>
     ${ui.foodNew ? renderFoodForm() : ''}
     <section class="card flush">
-      ${list.length ? `<ul class="food-list">${list.map(foodRow).join('')}</ul><p class="muted center none" hidden>Nada encontrado.</p>` : `<p class="muted pad">${empty}</p>`}
+      ${list.length ? `<ul class="food-list">${list.map(foodRow).join('')}</ul><p class="muted center none" hidden>Nada encontrado na sua lista.</p>` : `<p class="muted pad">${empty}</p>`}
     </section>
+    <section class="card fd-more" id="fd-more">${foodsMore()}</section>
     <p class="hint center">Toque em um alimento para ver os detalhes. Valores da tabela por 100 g; ao lado, as calorias da medida caseira.</p>`;
 }
 
+// Formulário de alimento no estilo do MyFitnessPal: porção do rótulo (ex.: 1 fatia = 25 g),
+// valores por porção ou por 100 g, e medidas extras. Usado em Alimentos, no "O que você comeu" e no código de barras.
+function rotuloFields({ grupo = false, nome = '' } = {}) {
+  const groupOpts = Object.entries(GROUP_NAMES).filter(([k]) => k !== 'receita').map(([k, v]) => `<option value="${k}" ${k === 'outros' ? 'selected' : ''}>${v}</option>`).join('');
+  const n = (name, label, req = true, step = '0.1') => `<label>${label} <input name="${name}" type="number" step="${step}" min="0" max="5000" inputmode="decimal" ${req ? 'required' : ''}></label>`;
+  return `<label>Nome <input name="nome" required maxlength="60" value="${esc(nome)}" placeholder="ex.: Pão de queijo da padaria"></label>
+    <div class="grid2">
+      <label>Marca (opcional) <input name="marca" maxlength="40"></label>
+      ${grupo ? `<label>Grupo <select name="grupo">${groupOpts}</select></label>` : ''}
+    </div>
+    <fieldset class="rot-box"><legend>Porção (como está no rótulo)</legend>
+      <div class="rot-porcao">
+        <label>Tamanho <input name="porcaoG" type="number" step="any" min="0.1" max="5000" inputmode="decimal" placeholder="30" required></label>
+        <label>Em <select name="porcaoUnid"><option value="g">g</option><option value="ml">ml</option></select></label>
+        <label>Nome da porção <input name="porcaoNome" maxlength="30" placeholder="1 fatia, 1 pote, 2 biscoitos…"></label>
+      </div>
+      <div class="rot-base" role="radiogroup" aria-label="Os valores são">
+        <span>Os valores abaixo são</span>
+        <label class="chip"><input type="radio" name="base" value="porcao" checked> por porção</label>
+        <label class="chip"><input type="radio" name="base" value="100"> por 100 g/ml</label>
+      </div>
+    </fieldset>
+    <div class="grid2">
+      ${n('kcal', 'Calorias (kcal)', true, '1')}${n('p', 'Proteína (g)')}${n('c', 'Carboidrato (g)')}${n('f', 'Gordura (g)')}${n('fib', 'Fibra (g, opcional)', false)}
+    </div>
+    <details class="rot-extra"><summary>+ Outras medidas (opcional)</summary>
+      <p class="hint">Ex.: 1 unidade = 40 g, 1 colher de sopa = 15 g. Elas aparecem para escolher na hora de registrar.</p>
+      ${[1, 2, 3].map((i) => `<div class="rot-porcao rot-med"><label>Medida <input name="mnome${i}" maxlength="30" placeholder="${['unidade', 'colher de sopa', 'xícara'][i - 1]}"></label><label>Peso (g) <input name="mg${i}" type="number" step="any" min="0.1" max="5000" inputmode="decimal"></label></div>`).join('')}
+    </details>`;
+}
+
+function rotuloFood(form, extra = {}) {
+  const fd = new FormData(form);
+  const v = (k) => fd.get(k) ?? '';
+  const food = alimentoDoRotulo({
+    nome: v('nome'), marca: v('marca'), grupo: v('grupo') || 'outros',
+    porcaoG: num(v('porcaoG')), porcaoUnid: v('porcaoUnid'), porcaoNome: v('porcaoNome'), base: v('base'),
+    kcal: num(v('kcal')), p: num(v('p')), c: num(v('c')), f: num(v('f')), fib: v('fib') === '' ? '' : num(v('fib')),
+    medidas: [1, 2, 3].map((i) => ({ nome: v('mnome' + i), g: num(v('mg' + i)) })),
+  });
+  if (rotuloEstranho(food)) { toast('Os valores ficaram altos demais para 100 g. Confira o tamanho da porção e se são por porção ou por 100 g.'); return null; }
+  return { ...food, ...extra, id: 'c_' + uid() };
+}
+
+function guardaAlimento(food) {
+  state.customFoods = [...(state.customFoods || []), food];
+  refreshFoods();
+  save(state);
+  return FOOD_BY_ID[food.id] || food;
+}
+
 function renderFoodForm() {
-  const groupOpts = Object.entries(GROUP_NAMES).filter(([k]) => k !== 'receita').map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   return `<section class="card">
       <h2>Cadastrar alimento</h2>
-      <p class="hint">Use a tabela nutricional da embalagem. Se ela mostrar valores por porção, converta para 100 g.</p>
+      <p class="hint">Copie da tabela nutricional da embalagem, do jeito que ela está: por porção ou por 100 g. O app faz a conta.</p>
       <form data-form="food">
-        <label>Nome <input name="nome" required maxlength="60" placeholder="ex.: Pão de queijo da padaria"></label>
-        <div class="grid2">
-          <label>Grupo <select name="grupo" required>${groupOpts}</select></label>
-          <label>Calorias (kcal/100 g) <input name="kcal" type="number" step="1" min="0" max="900" inputmode="decimal" required></label>
-          <label>Proteína (g/100 g) <input name="p" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
-          <label>Carboidrato (g/100 g) <input name="c" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
-          <label>Gordura (g/100 g) <input name="f" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
-          <label>Medida caseira <input name="unome" placeholder="ex.: unidade" maxlength="30"></label>
-          <label>Peso da medida (g) <input name="ug" type="number" step="1" min="1" max="1000" inputmode="decimal" placeholder="ex.: 40"></label>
-        </div>
+        ${rotuloFields({ grupo: true })}
         <div class="row"><button class="primary">Salvar alimento</button><button type="button" data-act="food-new">Cancelar</button></div>
       </form>
     </section>`;
@@ -1462,7 +1681,7 @@ function foodSheet(id) {
     <div class="switch-row"><span><b>Usar no cardápio</b><small>Desligado, o app troca por outro do mesmo grupo.</small></span>
       <input type="checkbox" class="switch" data-act="food-toggle" data-id="${f.id}" ${on ? 'checked' : ''} aria-label="Usar no cardápio"></div>
     <div class="row">
-      <a class="button primary" href="#adicionar/extra" data-act="sheet-close">Registrar no diário</a>
+      <button class="primary" data-act="pk-food" data-id="${f.id}">Registrar no diário</button>
       ${f.custom ? `<button class="danger" data-act="del-food" data-id="${f.id}">Apagar</button>` : ''}
     </div>`;
 }
@@ -1470,6 +1689,8 @@ function foodSheet(id) {
 function norm(s) { return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 
 function filterFoods() {
+  ui.fd ||= { q: '' };
+  if ((ui.fd.q || '') !== (ui.foodQ || '')) pkQuery('fd', ui.foodQ || '');
   const q = norm(ui.foodQ || '');
   const g = (ui.foodTab || 'todos') === 'todos' ? (ui.foodGroup || '') : '';
   let shown = 0;
@@ -1860,66 +2081,29 @@ function renderAdd() {
       <h2>Adicionar alimento</h2>
       <label>Refeição <select data-act="add-meal">${mealChoices().map((m) => `<option value="${m.id}" ${m.id === meal ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}</select></label>
       <div class="search-row">
-        <input type="search" data-act="add-q" value="${esc(A.q)}" placeholder="Buscar: arroz, iogurte, marca…" aria-label="Buscar alimento" autocomplete="off">
+        <input type="search" data-act="add-q" value="${esc(A.q)}" placeholder="Buscar: arroz, pão de queijo, marca…" aria-label="Buscar alimento" autocomplete="off">
         <button data-act="scan" aria-label="Ler código de barras">📷</button>
       </div>
       ${A.scanning ? `<div class="scanner"><video id="scan-video" muted playsinline></video><div class="scan-line"></div><button data-act="scan-stop">Cancelar</button><small>Aponte para o código de barras da embalagem.</small></div>` : ''}
       ${A.error ? `<p class="error">${esc(A.error)}</p>` : ''}
     </section>
     ${A.notFound ? renderNotFound(A.notFound) : ''}
-    ${A.sel ? renderSelected(A.sel) : ''}
-    <div id="add-results">${renderAddResults()}</div>`;
+    <div id="add-results">${addBody()}</div>`;
 }
 
-function renderAddResults() {
+function addBody() {
   const A = ui.add;
-  if (A.sel || A.notFound) return '';
-  const local = A.q.trim().length >= 2 ? searchLocal(A.q) : [];
-  const row = (f, src, i) => `<li><button class="result" data-act="add-sel" data-src="${src}" data-i="${i}">
-      <span>${esc(f.nome)}${f.marca ? ` <small>· ${esc(f.marca)}</small>` : ''}</span>
-      <small>${fmt(f.kcal)} kcal/100 g · P ${fmt(f.p, 1)} C ${fmt(f.c, 1)} G ${fmt(f.f, 1)}</small></button></li>`;
-  ui.addLocal = local;
-  return `
-    ${A.q.trim().length >= 2 ? `<section class="card">
-      <h3>Na sua tabela</h3>
-      ${local.length ? `<ul class="results">${local.map((f, i) => row(f, 'local', i)).join('')}</ul>` : '<p class="muted">Nada na tabela do app.</p>'}
-      <button data-act="add-online" ${A.loading ? 'disabled' : ''}>${A.loading ? 'Buscando…' : '🔎 Buscar mais produtos na internet'}</button>
-      ${A.online ? (A.online.length ? `<h3 class="mt">Open Food Facts</h3><ul class="results">${A.online.map((f, i) => row(f, 'online', i)).join('')}</ul>` : '<p class="muted mt">Nenhum produto encontrado na internet.</p>') : ''}
-    </section>` : '<p class="hint center">Digite pelo menos 2 letras ou leia o código de barras.</p>'}`;
-}
-
-function renderSelected(f) {
-  const g = ui.add.g ?? f.unidade.g;
-  const m = macrosOf(f, g);
-  return `<section class="card selected">
-    <div class="row-between"><h3>${esc(f.nome)}</h3><button class="link" data-act="add-unsel">Trocar</button></div>
-    ${f.marca ? `<small>${esc(f.marca)}${f.codigo ? ' · ' + esc(f.codigo) : ''}</small>` : ''}
-    <p class="muted">Por 100 g: ${fmt(f.kcal)} kcal · P ${fmt(f.p, 1)} g · C ${fmt(f.c, 1)} g · G ${fmt(f.f, 1)} g${f.fonte ? ` · fonte: ${esc(f.fonte)}` : ''}</p>
-    <form data-form="add-food">
-      <label>Quantidade (g) <input name="g" type="number" min="1" max="3000" step="1" inputmode="decimal" value="${Math.round(g)}" data-act="add-g" required></label>
-      <div class="row">
-        <button type="button" data-act="add-qty" data-g="${f.unidade.g}">1 ${esc(f.unidade.nome)} (${fmt(f.unidade.g)} g)</button>
-        <button type="button" data-act="add-qty" data-g="100">100 g</button>
-      </div>
-      <p class="goal" id="add-total">${fmt(m.kcal)} kcal · P ${fmt(m.p)} g · C ${fmt(m.c)} g · G ${fmt(m.f)} g</p>
-      <button class="primary wide">Adicionar ao diário</button>
-    </form>
-  </section>`;
+  if (A.notFound) return '';
+  if (A.sel) return `<section class="card">${pkPanel(A, 'add', { botao: 'Adicionar ao diário' })}</section>`;
+  return `<section class="card pk-card">${pkResultsHtml(A, 'add')}</section>`;
 }
 
 function renderNotFound(code) {
   return `<section class="card">
     <h3>Código ${esc(code)} não encontrado</h3>
-    <p class="hint">Cadastre com a tabela nutricional da embalagem (valores por 100 g). Da próxima vez, o app reconhece o código.</p>
+    <p class="hint">Cadastre com a tabela nutricional da embalagem, do jeito que ela está (por porção ou por 100 g). Da próxima vez, o app reconhece o código.</p>
     <form data-form="barcode-food">
-      <label>Nome <input name="nome" required maxlength="60"></label>
-      <div class="grid2">
-        <label>Calorias (kcal/100 g) <input name="kcal" type="number" step="1" min="0" max="900" inputmode="decimal" required></label>
-        <label>Proteína (g/100 g) <input name="p" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
-        <label>Carboidrato (g/100 g) <input name="c" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
-        <label>Gordura (g/100 g) <input name="f" type="number" step="0.1" min="0" max="100" inputmode="decimal" required></label>
-        <label>Porção da embalagem (g) <input name="ug" type="number" step="1" min="1" max="1000" inputmode="decimal"></label>
-      </div>
+      ${rotuloFields()}
       <div class="row"><button class="primary">Cadastrar</button><button type="button" data-act="add-unsel">Cancelar</button></div>
     </form>
   </section>`;
@@ -1927,17 +2111,19 @@ function renderNotFound(code) {
 
 function saveFoundFood(f) {
   // Guarda produtos da internet em Meus alimentos, para aparecerem na busca local depois.
-  const exist = state.customFoods.find((x) => (f.codigo && x.codigo === f.codigo) || (x.nome === f.nome && (x.marca || '') === (f.marca || '')));
+  const exist = state.customFoods.find((x) => (f.codigo && x.codigo === f.codigo) || (f.baseId && x.baseId === f.baseId) || (x.nome === f.nome && (x.marca || '') === (f.marca || '')));
   if (exist) return FOODS.find((x) => x.id === exist.id) || exist;
-  const food = { ...f, id: 'c_' + uid() };
+  const { _n, ...limpo } = f;
+  const food = { ...limpo, id: 'c_' + uid() };
+  if (f.baseId) food.base = true;
   state.customFoods.push(food);
   refreshFoods();
   return FOODS.find((x) => x.id === food.id);
 }
 
-function logFood(food, g, refeicao) {
+function logFood(food, g, refeicao, rotulo) {
   const day = getDay(viewDate);
-  day.extras.push({ id: uid(), nome: `${food.nome} (${portionLabel(food, g)})`, tipo: 'comida', refeicao, foodId: food.id, g, ...macrosOf(food, g) });
+  day.extras.push({ id: uid(), nome: `${food.nome} (${rotulo || portionLabel(food, g)})`, tipo: 'comida', refeicao, foodId: food.id, g, ...macrosOf(food, g) });
   if (refeicao && refeicao !== 'extra' && !day.meals[refeicao]) day.meals[refeicao] = { status: 'fora', diario: true, eaten: { kcal: 0, p: 0, c: 0, f: 0 } };
 }
 
@@ -1951,12 +2137,12 @@ async function beginScan() {
       ui.add.scanning = false;
       if (navigator.vibrate) navigator.vibrate(80);
       const local = findByBarcode(code);
-      if (local) { ui.add.sel = local; ui.add.g = null; return render(); }
+      if (local) { pkSelect(ui.add, local); return render(); }
       ui.add.loading = true; render();
       try {
         const f = await productOFF(code);
         ui.add.loading = false;
-        if (f) { ui.add.sel = f; ui.add.g = null; } else ui.add.notFound = code;
+        if (f) pkSelect(ui.add, f); else ui.add.notFound = code;
       } catch {
         ui.add.loading = false; ui.add.notFound = code;
         ui.add.error = 'Sem internet para consultar o código. Você pode cadastrar à mão.';
@@ -3033,23 +3219,33 @@ document.addEventListener('click', (e) => {
     case 'food-new': ui.foodNew = !ui.foodNew; return render();
     case 'meal-open': ui.sheet = { type: 'meal', id: el.dataset.meal }; ui.openSubs = null; ui.troca = null; ui.trocaQ = ''; return syncSheet();
     case 'ed-open': return openEditor(el.dataset.meal, el.dataset.mode);
-    case 'ed-del': ui.ed.items.splice(Number(el.dataset.i), 1); return syncSheet();
-    case 'ed-form': ui.ed.form = el.dataset.v; syncSheet(); $('#sheet .ed-form input')?.focus(); return;
-    case 'ed-pick': {
-      let f = (el.dataset.src === 'local' ? ui.edLocal : ui.ed.online)[Number(el.dataset.i)];
-      if (el.dataset.src === 'online') f = saveFoundFood(f);
-      ui.ed.items.push({ foodId: f.id, g: f.unidade.g });
-      ui.ed.q = ''; ui.ed.online = null;
-      return syncSheet();
-    }
-    case 'ed-online': {
-      const q = ui.ed.q.trim();
-      if (q.length < 2) return;
-      ui.ed.loading = true; $('#ed-results').innerHTML = editorResults();
-      searchOFF(q).then((list) => { if (ui.ed) ui.ed.online = list; }).catch(() => { toast('Não deu para buscar na internet agora.'); })
-        .finally(() => { if (ui.ed) { ui.ed.loading = false; const r = $('#ed-results'); if (r) r.innerHTML = editorResults(); } });
+    case 'ed-del': ui.ed.items.splice(Number(el.dataset.i), 1); ui.ed.sel = null; ui.ed.editIdx = null; return syncSheet();
+    case 'ed-edit': {
+      const E = ui.ed, it = E.items[Number(el.dataset.i)], f = it && FOOD_BY_ID[it.foodId];
+      if (!f) return;
+      E.sel = f; E.editIdx = Number(el.dataset.i);
+      const ms = medidasDe(f);
+      if (it.med && ms.some((m) => m.id === it.med)) { E.med = it.med; E.qtd = it.qtd; } else { E.med = 'g'; E.qtd = Math.round(it.g); }
+      syncSheet();
+      setTimeout(() => $('#sheet [data-act=pk-qtd]')?.focus(), 50);
       return;
     }
+    case 'ed-form': ui.ed.form = el.dataset.v; syncSheet(); $('#sheet .ed-form input')?.focus(); return;
+    case 'pk-sel': {
+      const P = pkState(el.dataset.pk);
+      const r = P?.list?.[Number(el.dataset.i)];
+      if (!r) return;
+      pkSelect(P, r.food);
+      if (el.dataset.pk === 'fd') { pkOpenSheet(r.food); P.sel = null; return; }
+      pkRefresh(el.dataset.pk);
+      if (el.dataset.pk === 'add') window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    case 'pk-unsel': { const P = pkState(el.dataset.pk); if (P) { P.sel = null; P.notFound = ''; P.editIdx = null; } return el.dataset.pk === 'add' ? render() : pkRefresh(el.dataset.pk); }
+    case 'pk-online': return pkOnline(el.dataset.pk);
+    case 'pk-qset': { const P = pkState(el.dataset.pk); if (P) P.qtd = Number(el.dataset.v); return pkRefresh(el.dataset.pk); }
+    case 'pk-add': return pkAdd(el.dataset.pk);
+    case 'pk-food': { const f = FOOD_BY_ID[el.dataset.id]; if (f) pkOpenSheet(f); return; }
     case 'ed-save': return saveEditor();
     case 'howto': e.preventDefault(); return openHowto(el.dataset.key);
     case 'howto-close': return $('#howto-dlg')?.close();
@@ -3109,21 +3305,7 @@ document.addEventListener('click', (e) => {
     case 'recipe-clear': day.receitas = { ...(day.receitas || {}), [el.dataset.meal]: '' }; return persist();
     case 'scan': return beginScan();
     case 'scan-stop': endScan(); return render();
-    case 'add-online': {
-      const q = ui.add.q.trim();
-      if (q.length < 2) return;
-      ui.add.loading = true; ui.add.error = ''; render();
-      searchOFF(q).then((list) => { ui.add.online = list; }).catch(() => { ui.add.error = 'Não deu para buscar na internet agora. Confira a conexão.'; ui.add.online = null; })
-        .finally(() => { ui.add.loading = false; render(); });
-      return;
-    }
-    case 'add-sel': {
-      const list = el.dataset.src === 'local' ? ui.addLocal : ui.add.online;
-      ui.add.sel = list[Number(el.dataset.i)]; ui.add.g = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    case 'add-unsel': ui.add.sel = null; ui.add.notFound = ''; ui.add.g = null; return render();
-    case 'add-qty': ui.add.g = Number(el.dataset.g); return render();
+    case 'add-unsel': ui.add.sel = null; ui.add.notFound = ''; return render();
     case 'bk-source':
       ui.onlySuggested = false; ui.bkSource = el.dataset.v; ui.bkLimit = 30; ui.bkCat = ''; return render();
     case 'bk-star': {
@@ -3359,6 +3541,16 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.dataset.act === 'pk-med') {
+    const P = pkState(el.dataset.pk);
+    if (!P?.sel) return;
+    const { g } = pkGrams(P);
+    P.med = el.value;
+    const m = medidasDe(P.sel).find((x) => x.id === P.med);
+    P.qtd = ehCaseira(m) ? Math.max(0.5, Math.round((g / m.g) * 2) / 2) : Math.round(g) || 100;
+    return pkRefresh(el.dataset.pk);
+  }
+  if (el.dataset.act === 'pk-meal' && ui.pick) { ui.pick.meal = el.value; return; }
   if (el.dataset.act === 'photo-profile' && el.files?.[0]) {
     // Guarda uma cópia maior para poder reenquadrar depois e abre o ajuste.
     shrinkPhoto(el.files[0], 1024).then((src) => openCropper(src)).catch(() => toast('Não consegui ler a foto'));
@@ -3502,8 +3694,12 @@ document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.dataset.act === 'food-search') { ui.foodQ = el.value; filterFoods(); }
   if (el.dataset.act === 'troca-q') { ui.trocaQ = el.value; const a = trocaAlvo(el.dataset.key); const box = $('#troca-res'); if (a && box) box.innerHTML = trocaBusca(a.meal, a.it, a.own ? a.r : null, el.dataset.key, el.value); return; }
-  if (el.dataset.act === 'ed-q' && ui.ed) { ui.ed.q = el.value; ui.ed.online = null; $('#ed-results').innerHTML = editorResults(); }
-  if (el.dataset.act === 'ed-g' && ui.ed) { const it = ui.ed.items[Number(el.dataset.i)]; if (it) it.g = num(el.value) || it.g; }
+  if (el.dataset.act === 'ed-q' && ui.ed) pkQuery('ed', el.value);
+  if (el.dataset.act === 'ed-g' && ui.ed) { const it = ui.ed.items[Number(el.dataset.i)]; if (it) { it.g = num(el.value) || it.g; delete it.rotulo; delete it.qtd; delete it.med; } }
+  if (el.dataset.act === 'pk-qtd') {
+    const P = pkState(el.dataset.pk);
+    if (P?.sel) { P.qtd = num(el.value) || 0; const t = $('#pk-tot-' + el.dataset.pk); if (t) t.innerHTML = pkTotHtml(P); }
+  }
   if (el.dataset.act === 'cz-q') {
     ui.czQ=el.value;
     $('#cz-results').innerHTML=kitchenResults();
@@ -3516,15 +3712,7 @@ document.addEventListener('input', (e) => {
   }
   if (el.dataset.act === 'bk-q') { ui.bkQ = el.value; ui.bkLimit = 30; $('#bk-results').innerHTML = bookResults(); }
   if (el.dataset.act === 'rp-q') { ui.rpQ = el.value; $('#rp-results').innerHTML = recipePickerResults(el.dataset.meal); }
-  if (el.dataset.act === 'add-q') {
-    ui.add.q = el.value; ui.add.online = null;
-    $('#add-results').innerHTML = renderAddResults();
-  }
-  if (el.dataset.act === 'add-g' && ui.add?.sel) {
-    ui.add.g = num(el.value) || 0;
-    const m = macrosOf(ui.add.sel, ui.add.g);
-    $('#add-total').textContent = `${fmt(m.kcal)} kcal · P ${fmt(m.p)} g · C ${fmt(m.c)} g · G ${fmt(m.f)} g`;
-  }
+  if (el.dataset.act === 'add-q') pkQuery('add', el.value);
   if (el.dataset.act === 'rd-field' && ui.recipeDraft) {
     ui.recipeDraft[el.name] = el.name === 'rendimento' ? (num(el.value) || 1) : el.value;
   }
@@ -3671,23 +3859,12 @@ document.addEventListener('submit', (e) => {
     const day = getDay(viewDate);
     day.agua = Math.max(0, (day.agua || 0) + ml);
     persist();
-  } else if (kind === 'add-food') {
-    const g = num(new FormData(form).get('g')) || 0;
-    let food = ui.add.sel;
-    if (!food.id) food = saveFoundFood(food);
-    const meal = routeParam() || 'extra';
-    logFood(food, g, meal);
-    ui.add = null;
-    save(state);
-    toast('Adicionado ao diário');
-    location.hash = '#hoje';
   } else if (kind === 'barcode-food') {
-    const fd = new FormData(form);
-    const ug = num(fd.get('ug'));
-    const food = saveFoundFood({ nome: fd.get('nome').trim(), codigo: ui.add.notFound, grupo: 'outros', kcal: num(fd.get('kcal')) || 0, p: num(fd.get('p')) || 0, c: num(fd.get('c')) || 0, f: num(fd.get('f')) || 0,
-      unidade: ug ? { nome: 'porção', g: ug } : { nome: 'porção', g: 100 } });
-    save(state);
-    ui.add.notFound = ''; ui.add.sel = food; ui.add.g = null; ui.add.error = '';
+    const novo = rotuloFood(form, { codigo: ui.add.notFound });
+    if (!novo) return;
+    const food = guardaAlimento(novo);
+    ui.add.notFound = ''; pkSelect(ui.add, food); ui.add.error = '';
+    toast('Alimento cadastrado');
     render();
   } else if (kind === 'recipe') {
     const D = ui.recipeDraft;
@@ -3720,24 +3897,19 @@ document.addEventListener('submit', (e) => {
     state.plan.refeicoes.push({ id: uid(), nome: fd.get('nome').trim(), hora: fd.get('hora'), opcoes: [{ id: uid(), nome: 'Opção 1', itens: [] }] });
     persist();
   } else if (kind === 'food') {
-    const fd = new FormData(form);
-    const ug = num(fd.get('ug'));
-    const food = { id: 'c_' + uid(), nome: fd.get('nome').trim(), grupo: fd.get('grupo'), kcal: num(fd.get('kcal')) || 0, p: num(fd.get('p')) || 0, c: num(fd.get('c')) || 0, f: num(fd.get('f')) || 0,
-      unidade: ug ? { nome: fd.get('unome').trim() || 'porção', g: ug } : { nome: 'porção', g: 100 } };
-    state.customFoods = [...(state.customFoods || []), food];
-    refreshFoods();
+    const novo = rotuloFood(form);
+    if (!novo) return;
+    guardaAlimento(novo);
     ui.foodNew = false;
     persist();
     toast('Alimento cadastrado');
   } else if (kind === 'ed-novo') {
-    const fd = new FormData(form);
-    const g = num(fd.get('g')) || 100;
-    const food = { id: 'c_' + uid(), nome: fd.get('nome').trim(), grupo: 'outros', kcal: num(fd.get('kcal')) || 0, p: num(fd.get('p')) || 0, c: num(fd.get('c')) || 0, f: num(fd.get('f')) || 0, unidade: { nome: 'porção', g } };
-    state.customFoods = [...(state.customFoods || []), food];
-    refreshFoods();
-    save(state);
-    ui.ed.items.push({ foodId: food.id, g });
+    const novo = rotuloFood(form);
+    if (!novo) return;
+    const food = guardaAlimento(novo);
     ui.ed.form = '';
+    ui.ed.q = food.nome;
+    pkSelect(ui.ed, food);
     syncSheet();
   } else if (kind === 'imp-novo') {
     const fd = new FormData(form);
@@ -3788,7 +3960,7 @@ if (location.hash.startsWith('#conectar=')) {
   history.replaceState(null, '', location.pathname + '#perfil/conexoes');
   if (cfg) conectarCom(cfg);
 }
-window.addEventListener('hashchange', () => { endScan(); fimScanConexao(); if (route() !== 'adicionar') ui.add = null; ui.recipeFor = null; ui.editing = null; ui.draft = null; ui.openSubs = null; ui.extraOpen = null; ui.outFor = null; render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { if (ui.sheet) { ui.sheet = null; syncSheet(); } endScan(); fimScanConexao(); if (route() !== 'adicionar') ui.add = null; ui.recipeFor = null; ui.editing = null; ui.draft = null; ui.openSubs = null; ui.extraOpen = null; ui.outFor = null; render(); window.scrollTo(0, 0); });
 render();
 
 document.querySelector('meta[name=theme-color]')?.setAttribute('content', (THEMES.find((t) => t.id === currentTheme()) || THEMES[0]).cor);
