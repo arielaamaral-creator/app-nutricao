@@ -17,6 +17,39 @@
       var t = localStorage.getItem('nutri:tema');
       if (t && /^[a-z]+$/.test(t)) document.getElementById('tema-css').href = 'themes/' + t + '.css';
     })();
+    // Modo claro/escuro escolhido no app ('' = segue o celular).
+    // Os temas usam @media (prefers-color-scheme: dark); aqui essas regras são ligadas
+    // ou desligadas conforme a escolha, sem precisar duplicar o CSS.
+    (function () {
+      var orig = new WeakMap();
+      function walk(rules, forca) {
+        for (var i = 0; i < rules.length; i++) {
+          var r = rules[i];
+          if (r.media && r.cssRules) {
+            var m = orig.get(r);
+            if (m === undefined) { m = r.media.mediaText; orig.set(r, m); }
+            if (/prefers-color-scheme:\s*dark/.test(m)) {
+              var alvo = forca || m;
+              if (r.media.mediaText !== alvo) r.media.mediaText = alvo;
+            }
+          }
+          if (r.cssRules) walk(r.cssRules, forca);
+        }
+      }
+      window.nutriModo = function (modo) {
+        if (modo === undefined) modo = localStorage.getItem('nutri:modo') || '';
+        var forca = modo === 'escuro' ? 'all' : modo === 'claro' ? 'not all' : null;
+        var root = document.documentElement;
+        root.style.colorScheme = modo === 'escuro' ? 'dark' : modo === 'claro' ? 'light' : '';
+        root.setAttribute('data-modo', modo || 'auto');
+        for (var i = 0; i < document.styleSheets.length; i++) {
+          try { walk(document.styleSheets[i].cssRules, forca); } catch (e) { /* folha de outro site */ }
+        }
+      };
+      window.nutriModo();
+      var links = document.querySelectorAll('link[rel=stylesheet]');
+      for (var j = 0; j < links.length; j++) links[j].addEventListener('load', function () { window.nutriModo(); });
+    })();
   </script>
 </head>
 <body>
