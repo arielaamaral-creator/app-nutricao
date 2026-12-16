@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS ops (
   json TEXT NOT NULL
 );
 
+-- Pessoas convidadas pela dona do servidor. Guardam só o mínimo (js/privacidade.js), e contas
+-- sem uso por 90 dias são apagadas sozinhas (cron no wrangler.toml).
 -- Pessoas convidadas pela dona do servidor. O convite é um link fixo: vale para quantas
 -- pessoas ela mandar, até ela trocar o link (o antigo para de funcionar; quem já entrou continua).
 CREATE TABLE IF NOT EXISTS convites (
@@ -23,7 +25,8 @@ CREATE TABLE IF NOT EXISTS contas (
   nome TEXT NOT NULL,
   token_hash TEXT NOT NULL UNIQUE,
   mcp TEXT NOT NULL UNIQUE,
-  criada_em TEXT NOT NULL
+  criada_em TEXT NOT NULL,
+  visto_em TEXT
 );
 CREATE TABLE IF NOT EXISTS estado_conta (
   conta TEXT PRIMARY KEY,

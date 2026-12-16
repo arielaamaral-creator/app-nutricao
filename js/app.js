@@ -29,6 +29,7 @@ import { DIAS, describe as descLembrete, checkinDue, syncReminders, askPermissio
 import { hcAvailable, hcConnect, hcPull } from './healthconnect.js';
 import { RELOGIOS, relogio, plataforma, parseWorkoutFile, APK_URL } from './relogios.js';
 import { IAS, ia, comConector } from './ias.js';
+import { termosOk, termosAceitos, aceitarTermos, TERMOS_HTML, TERMOS_VERSAO } from './termos.js';
 import { applyOp } from './ops.js';
 import { NIVEIS, COMPRAS, DOBRAS_O_QUE, CIRC_O_QUE, DICAS_MEDIR } from './avalguia.js';
 import { REMEDIOS, SINTOMAS_CANETA, adaptacaoCaneta, metasCaneta, diasDaDose, sintomasDoRemedio } from './caneta.js';
@@ -37,7 +38,7 @@ import { VONTADES, vontadeMacros, dicasDanos, vontadesSemana, tomVontade, TROCAS
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 import { equivalentes, buscarEquivalente, tabelaConsulta } from './substituicao.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
-import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
+import { syncConfig, setSyncConfig, syncNow, pushState, apagarMinhaConta } from './sync.js';
 import { ACTIVITY_TYPES, INTENSITY, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK, nivelEfetivo, desafioComeco } from './activity.js';
 
 let state = load();
@@ -2651,8 +2652,13 @@ function renderProfile() {
     </section>
 `,
     aparencia: () => renderThemes(),
-    conexoes: () => `<p class="hint pad">Tudo aqui é opcional. O app funciona sem nenhuma conexão.</p>${renderConviteRecebido()}${renderSyncSettings()}${renderConectorIA()}${renderConvites()}${renderRelogios()}${renderStravaSettings()}${renderChatSettings()}`,
+    conexoes: () => `<p class="hint pad">Tudo aqui é opcional. O app funciona sem nenhuma conexão.</p>${renderConviteRecebido()}${renderSyncSettings()}${renderConectorIA()}${renderMeusDados()}${renderConvites()}${renderRelogios()}${renderStravaSettings()}${renderChatSettings()}`,
     app: () => `
+    <section class="card">
+      <h2>Termos de uso e privacidade</h2>
+      <p class="hint">${termosAceitos() ? `Você concordou em ${new Date(termosAceitos().aceitoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.` : ''} O app não substitui médico nem nutricionista, e seus dados ficam no seu celular.</p>
+      <button class="small" data-act="termos-ver">Ler os termos</button>
+    </section>
     <section class="card">
       <h2>Modo exemplo</h2>
       <p class="hint">${isDemo() ? 'Você está vendo dados fictícios. Ao sair, seus dados voltam como estavam.' : 'Encha o app com dados fictícios (3 avaliações, 11 check-ins, 2 semanas de registros e um plano) para conhecer tudo. Seus dados não são apagados.'}</p>
@@ -2820,9 +2826,15 @@ function renderConviteRecebido() {
   return `<section class="card convite-card">
     <h2>🎉 Você recebeu um convite</h2>
     <p>Com ele, o seu Nutri de Bolso ganha um <b>nutricionista na IA</b> (Claude, ChatGPT ou Le Chat): você conta como foi o dia e ele ajusta o cardápio aqui no app.</p>
-    <p class="hint">Seus dados ficam guardados no servidor de quem te convidou, separados dos dados dela.</p>
+    <details class="convite-dados" open><summary><b>O que vai para o servidor</b></summary>
+      <p class="hint">Para o nutri te ajudar, um resumo fica guardado no servidor de quem te convidou, separado dos dados dela. Tecnicamente, ela consegue ver esse resumo.</p>
+      <p><b>Vai:</b> nome, sexo, nascimento, altura, objetivo, peso e % de gordura (sem as medidas), notas do check-in das últimas 8 semanas, cardápio e o que você comeu e treinou nos últimos 14 dias, alimentos que não come e alergias.</p>
+      <p><b>Não vai:</b> fotos, dobras e medidas do corpo, ciclo menstrual, sintomas, remédios e canetas, receitas dos livros. Isso fica só no seu celular.</p>
+      <p class="hint">Você pode apagar tudo do servidor quando quiser, em 👤 → Conexões. Contas sem uso por 90 dias são apagadas sozinhas.</p>
+    </details>
     <form data-form="convite" class="stack">
       <label>Seu nome <input name="nome" maxlength="40" required autocomplete="given-name" placeholder="Como o nutri te chama"></label>
+      <label class="check"><input type="checkbox" name="aceite" required> Li e concordo com o que vai para o servidor</label>
       <button class="primary" ${ui.convBusy ? 'disabled' : ''}>${ui.convBusy ? 'Criando…' : 'Criar minha conexão'}</button>
       <button type="button" class="link" data-act="convite-nao">Agora não</button>
     </form>
@@ -2863,9 +2875,24 @@ function renderConvites() {
         <button class="small" data-act="conv-copiar">Copiar link</button>
       </div>` : '<p>O convite está desligado.</p>'}
     ${c ? `<h3 style="margin-top:1rem">Quem entrou (${c.contas.length})</h3>
-      ${c.contas.length ? `<ul class="convidados">${c.contas.map((p) => `<li><span>${esc(p.nome)} <small class="muted">desde ${new Date(p.criada_em).toLocaleDateString('pt-BR')}</small></span><button class="link danger" data-act="conv-tirar" data-id="${esc(p.id)}" data-nome="${esc(p.nome)}">Tirar</button></li>`).join('')}</ul>` : '<p class="hint">Ninguém ainda.</p>'}
+      ${c.contas.length ? `<ul class="convidados">${c.contas.map((p) => `<li><span>${esc(p.nome)} <small class="muted">desde ${new Date(p.criada_em).toLocaleDateString('pt-BR')}${p.visto_em ? ` · usou em ${new Date(p.visto_em).toLocaleDateString('pt-BR')}` : ''}</small></span><button class="link danger" data-act="conv-tirar" data-id="${esc(p.id)}" data-nome="${esc(p.nome)}">Tirar</button></li>`).join('')}</ul>` : '<p class="hint">Ninguém ainda.</p>'}
       <div class="row"><button class="small" data-act="conv-trocar">${link ? 'Trocar o link' : 'Ligar o convite'}</button>${link ? '<button class="link danger" data-act="conv-desligar">Desligar convite</button>' : ''}</div>
-      <p class="hint">Trocar ou desligar faz o link antigo parar de funcionar. Quem já entrou continua.</p>` : ''}
+      <p class="hint">Trocar ou desligar faz o link antigo parar de funcionar. Quem já entrou continua.</p>
+      <p class="hint">🔒 De quem entra, o servidor guarda só um resumo (perfil básico, peso, cardápio e os últimos 14 dias), sem fotos, medidas, ciclo nem remédios. Cada pessoa pode apagar os próprios dados, e contas sem uso por 90 dias somem sozinhas.</p>` : ''}
+  </section>`;
+}
+
+// ---------- Pessoa convidada: o que fica no servidor ----------
+function renderMeusDados() {
+  const cfg = syncConfig();
+  if (!cfg || cfg.papel !== 'convidada') return '';
+  const saude = !!state.prefs?.compartilharSaude;
+  return `<section class="card">
+    <h2>🔒 Seus dados no servidor</h2>
+    <p class="hint">Só um resumo vai para o servidor de quem te convidou: perfil básico, peso e % de gordura, notas do check-in (8 semanas), cardápio e o que comeu e treinou nos últimos 14 dias. Fotos, medidas, ciclo e remédios ficam só aqui no celular.</p>
+    <label class="check"><input type="checkbox" data-act="compartilhar-saude" ${saude ? 'checked' : ''}> Mandar também ciclo menstrual, sintomas e caneta/remédio, para o nutri adaptar o plano</label>
+    <button class="danger small" data-act="apagar-minha-conta">Apagar meus dados do servidor</button>
+    <p class="hint">Apaga a sua conta e tudo o que está no servidor. O app continua funcionando no celular, sem o nutri na IA.</p>
   </section>`;
 }
 
@@ -3178,6 +3205,30 @@ function render() {
   if (b3 && ui.body3d) mountBody3D(b3, ui.body3d);
   if (r === 'alimentos') filterFoods();
   syncSheet();
+  syncTermos();
+}
+
+// ---------- Termos de uso (primeira abertura) ----------
+function syncTermos() {
+  let el = document.getElementById('termos');
+  if (termosOk() && !ui.verTermos) { el?.remove(); document.body.classList.remove('termos-aberto'); return; }
+  if (el) return;
+  const lido = termosOk();
+  el = document.createElement('div');
+  el.id = 'termos'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'termos-tit');
+  el.innerHTML = `<div class="termos-box">
+    <img src="logo.png" alt="" class="termos-logo">
+    <h2 id="termos-tit">Termos de uso e privacidade</h2>
+    <p class="hint">Versão de ${TERMOS_VERSAO.split('-').reverse().join('/')}. Leia antes de começar.</p>
+    <div class="termos-texto">${TERMOS_HTML}</div>
+    ${lido ? `<p class="hint">Você concordou em ${new Date(termosAceitos().aceitoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p><button class="primary" data-act="termos-fechar">Fechar</button>`
+    : `<form data-form="termos" class="stack">
+      <label class="check"><input type="checkbox" name="ok" required> Tenho 18 anos ou mais, li e concordo com os termos</label>
+      <button class="primary">Concordo</button>
+    </form>`}
+  </div>`;
+  document.body.appendChild(el);
+  document.body.classList.add('termos-aberto');
 }
 
 // Fotos: reduz no aparelho antes de guardar (o espaço do navegador é pequeno).
@@ -3579,6 +3630,12 @@ document.addEventListener('click', (e) => {
       if (confirm('Desconectar deste servidor? Seus dados continuam neste aparelho.')) { setSyncConfig(null); ui.syncStatus = ''; render(); }
       return;
     case 'convite-nao': ui.convite = null; return render();
+    case 'termos-ver': ui.verTermos = true; return syncTermos();
+    case 'termos-fechar': ui.verTermos = false; return syncTermos();
+    case 'apagar-minha-conta':
+      if (!confirm('Apagar a sua conta e todos os seus dados do servidor? O app continua no celular, sem o nutri na IA.')) return;
+      apagarMinhaConta(syncConfig()).then(() => { setSyncConfig(null); ui.syncStatus = ''; toast('Seus dados foram apagados do servidor.'); render(); }).catch((e) => toast(e.message));
+      return;
     case 'conv-recarregar': ui.convErro = ''; return carregarConvites('GET');
     case 'conv-trocar': if (!ui.conv?.codigo || confirm('Trocar o link? O link antigo para de funcionar (quem já entrou continua).')) carregarConvites('POST'); return;
     case 'conv-desligar': if (confirm('Desligar o convite? Ninguém novo consegue entrar até você ligar de novo.')) carregarConvites('DELETE'); return;
@@ -3849,6 +3906,7 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.dataset.act === 'compartilhar-saude') { state.prefs ||= {}; state.prefs.compartilharSaude = el.checked; toast(el.checked ? 'Ciclo, sintomas e caneta vão para o nutri.' : 'Ciclo, sintomas e caneta ficam só no celular.'); persist(); return; }
   if (el.dataset.act === 'importar-treino') { const f = el.files?.[0]; el.value = ''; importarTreino(f); return; }
   if (el.dataset.act === 'pk-med') {
     const P = pkState(el.dataset.pk);
@@ -4068,6 +4126,11 @@ document.addEventListener('submit', (e) => {
     if (v && !m) { toast('Cole o endereço do projeto, que começa com https://claude.ai/'); return; }
     state.prefs ||= {}; state.prefs.claudeProjeto = m ? m[0] : '';
     toast(m ? 'Pronto: o botão abre o seu Nutri' : 'Link apagado'); persist(); return;
+  }
+  if (kind === 'termos') {
+    const r = aceitarTermos();
+    if (!isDemo()) { state.termos = r; save(state); }
+    ui.verTermos = false; syncTermos(); toast('Tudo certo. Bem-vinda ao Nutri de Bolso!'); return;
   }
   if (kind === 'convite') { aceitarConvite(String(new FormData(form).get('nome') || '').trim()); return; }
   if (kind === 'sync-link') {

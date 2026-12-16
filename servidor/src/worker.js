@@ -6,6 +6,9 @@
 import { mcp } from './mcp.js';
 import { lerTudo, enfileirar, gravar } from './db.js';
 import { healthOps } from '../../js/health.js';
+import { estadoMinimo } from '../../js/privacidade.js';
+
+const DIAS_SEM_USO = 90;
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -50,15 +53,26 @@ async function quem(senha, env) {
 }
 const senhaDe = (req) => (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || req.headers.get('x-api-key') || '';
 
+async function apagarConta(env, conta) {
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM contas WHERE id = ?').bind(conta),
+    env.DB.prepare('DELETE FROM estado_conta WHERE conta = ?').bind(conta),
+    env.DB.prepare('DELETE FROM ops_conta WHERE conta = ?').bind(conta),
+  ]);
+}
+
 async function sync(req, env) {
   const q = await quem(senhaDe(req), env);
   if (!q) return json({ erro: 'senha' }, 401);
+  if (q.conta) await env.DB.prepare('UPDATE contas SET visto_em = ? WHERE id = ?').bind(new Date().toISOString(), q.conta).run();
   if (req.method === 'GET') return json({ ...(await lerTudo(env, q.conta)), papel: q.conta ? 'convidada' : 'dona' });
   if (req.method === 'PUT') {
     let body;
     try { body = await req.json(); } catch { return json({ erro: 'JSON inválido' }, 400); }
     if (!body?.estado || typeof body.estado !== 'object' || !body.atualizadoEm) return json({ erro: 'faltou estado' }, 400);
-    if (!(await gravar(env, q.conta, body.estado, body.atualizadoEm, body.opsAplicadas))) return json({ erro: 'desatualizado' }, 409);
+    // Convidada: grava só o mínimo, mesmo que um app antigo mande tudo.
+    const estado = q.conta ? estadoMinimo(body.estado, { hoje: new Date().toISOString().slice(0, 10) }) : body.estado;
+    if (!(await gravar(env, q.conta, estado, body.atualizadoEm, body.opsAplicadas))) return json({ erro: 'desatualizado' }, 409);
     return json({ ok: true });
   }
   return json({ erro: 'método' }, 405);
@@ -73,7 +87,7 @@ async function convites(req, env) {
   const agora = new Date().toISOString();
   const lista = async () => {
     const atual = await env.DB.prepare('SELECT codigo, usos FROM convites WHERE ativo = 1 ORDER BY criado_em DESC').first();
-    const contas = (await env.DB.prepare('SELECT id, nome, criada_em FROM contas ORDER BY criada_em').all()).results;
+    const contas = (await env.DB.prepare('SELECT id, nome, criada_em, visto_em FROM contas ORDER BY criada_em').all()).results;
     return json({ codigo: atual?.codigo || null, usos: atual?.usos || 0, contas });
   };
   const novo = async () => env.DB.batch([
@@ -89,14 +103,28 @@ async function convites(req, env) {
   if (req.method === 'DELETE') {
     const conta = new URL(req.url).searchParams.get('conta');
     if (!conta) { await env.DB.prepare('UPDATE convites SET ativo = 0 WHERE ativo = 1').run(); return lista(); }
-    await env.DB.batch([
-      env.DB.prepare('DELETE FROM contas WHERE id = ?').bind(conta),
-      env.DB.prepare('DELETE FROM estado_conta WHERE conta = ?').bind(conta),
-      env.DB.prepare('DELETE FROM ops_conta WHERE conta = ?').bind(conta),
-    ]);
+    await apagarConta(env, conta);
     return lista();
   }
   return json({ erro: 'método' }, 405);
+}
+
+// Pessoa convidada apaga a própria conta e todos os dados dela neste servidor.
+async function minhaConta(req, env) {
+  if (req.method !== 'DELETE') return json({ erro: 'método' }, 405);
+  const q = await quem(senhaDe(req), env);
+  if (!q) return json({ erro: 'senha' }, 401);
+  if (!q.conta) return json({ erro: 'a dona não apaga a conta por aqui' }, 403);
+  await apagarConta(env, q.conta);
+  return json({ ok: true });
+}
+
+/** Apaga contas de convidadas sem uso há DIAS_SEM_USO dias (roda todo dia pelo cron). */
+export async function limparParadas(env, agora = Date.now()) {
+  const limite = new Date(agora - DIAS_SEM_USO * 864e5).toISOString();
+  const velhas = (await env.DB.prepare('SELECT id FROM contas WHERE COALESCE(visto_em, criada_em) < ?').bind(limite).all()).results;
+  for (const c of velhas) await apagarConta(env, c.id);
+  return velhas.length;
 }
 
 // Pessoa convidada: usa o código do link para criar uma conta própria (senha do app + endereço do conector).
@@ -114,7 +142,7 @@ async function entrar(req, env) {
   const segredo = aleatorio(18);
   const agora = new Date().toISOString();
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO contas (id, nome, token_hash, mcp, criada_em) VALUES (?, ?, ?, ?, ?)').bind(id, nome, await sha256(token), segredo, agora),
+    env.DB.prepare('INSERT INTO contas (id, nome, token_hash, mcp, criada_em, visto_em) VALUES (?, ?, ?, ?, ?, ?)').bind(id, nome, await sha256(token), segredo, agora, agora),
     env.DB.prepare('UPDATE convites SET usos = usos + 1 WHERE codigo = ?').bind(codigo),
   ]);
   const origem = new URL(req.url).origin;
@@ -135,6 +163,7 @@ async function saude(req, env) {
 }
 
 export default {
+  async scheduled(_ev, env) { await limparParadas(env); },
   async fetch(req, env) {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS' && url.pathname.startsWith('/api/')) return new Response(null, { status: 204, headers: CORS });
@@ -142,6 +171,7 @@ export default {
     if (url.pathname === '/api/saude') return saude(req, env);
     if (url.pathname === '/api/convites') return convites(req, env);
     if (url.pathname === '/api/entrar') return entrar(req, env);
+    if (url.pathname === '/api/minha-conta') return minhaConta(req, env);
     const m = url.pathname.match(/^\/mcp\/([^/]+)\/?$/);
     if (m) {
       if (env.MCP_SEGREDO && igual(m[1], env.MCP_SEGREDO)) return mcp(req, env);

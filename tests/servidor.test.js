@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import worker from '../servidor/src/worker.js';
+import worker, { limparParadas } from '../servidor/src/worker.js';
 
 // D1 de mentira em cima do SQLite do Node.
 function fakeD1() {
@@ -44,11 +44,11 @@ test('convite: dona gera, convidada cria a conta e cada uma vê só os próprios
 
   const t = r.json.token;
   await call('/api/sync', { method: 'PUT', senha: 'senha-da-dona', body: { estado: { quem: 'dona' }, atualizadoEm: '2026-12-16T10:00:00Z' } });
-  await call('/api/sync', { method: 'PUT', senha: t, body: { estado: { quem: 'amiga' }, atualizadoEm: '2026-12-16T10:00:00Z' } });
+  await call('/api/sync', { method: 'PUT', senha: t, body: { estado: { profile: { nome: 'amiga' } }, atualizadoEm: '2026-12-16T10:00:00Z' } });
   const dona = (await call('/api/sync', { senha: 'senha-da-dona' })).json;
   const amiga = (await call('/api/sync', { senha: t })).json;
   assert.equal(dona.estado.quem, 'dona'); assert.equal(dona.papel, 'dona');
-  assert.equal(amiga.estado.quem, 'amiga'); assert.equal(amiga.papel, 'convidada');
+  assert.equal(amiga.estado.profile.nome, 'amiga'); assert.equal(amiga.papel, 'convidada');
 
   // Convidada não convida.
   assert.equal((await call('/api/convites', { method: 'POST', senha: t })).status, 403);
@@ -79,4 +79,20 @@ test('convite: dona gera, convidada cria a conta e cada uma vê só os próprios
   assert.equal((await call('/api/entrar', { method: 'POST', body: { codigo: c.codigo } })).status, 404);
   assert.equal((await call('/api/entrar', { method: 'POST', body: { codigo: novo.codigo } })).status, 200);
   assert.equal((await call('/api/sync', { senha: r2.json.token })).status, 200);
+});
+
+test('convidada: servidor guarda só o mínimo, ela apaga a conta e contas paradas somem', async () => {
+  const { json: c } = await call('/api/convites', { senha: 'senha-da-dona' });
+  const { json: r } = await call('/api/entrar', { method: 'POST', body: { codigo: c.codigo, nome: 'Bia' } });
+  await call('/api/sync', { method: 'PUT', senha: r.token, body: { estado: { profile: { nome: 'Bia', foto: 'F' }, fotosCorpo: [1], ciclo: {}, prefs: {} }, atualizadoEm: '2026-12-16T11:00:00Z' } });
+  const e = (await call('/api/sync', { senha: r.token })).json.estado;
+  assert.equal(e.profile.foto, undefined); assert.equal(e.fotosCorpo, undefined); assert.equal(e.ciclo, undefined);
+  assert.equal((await call('/api/minha-conta', { method: 'DELETE', senha: 'senha-da-dona' })).status, 403);
+  assert.equal((await call('/api/minha-conta', { method: 'DELETE', senha: r.token })).status, 200);
+  assert.equal((await call('/api/sync', { senha: r.token })).status, 401);
+
+  const { json: r2 } = await call('/api/entrar', { method: 'POST', body: { codigo: c.codigo, nome: 'Parada' } });
+  assert.equal(await limparParadas(env, Date.now() + 89 * 864e5), 0);
+  assert.ok(await limparParadas(env, Date.now() + 91 * 864e5) >= 1);
+  assert.equal((await call('/api/sync', { senha: r2.token })).status, 401);
 });

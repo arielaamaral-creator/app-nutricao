@@ -167,6 +167,10 @@ export function evaluate(profile, assessment) {
       out.metodoGordura = proto.nome + ' + Siri';
     }
   }
+  if (out.percGordura == null && Number(assessment.gorduraPct) > 0) {
+    out.percGordura = Number(assessment.gorduraPct);
+    out.metodoGordura = 'Informado';
+  }
   if (out.percGordura == null) {
     const navy = navyBodyFat(sex, height, Number(c.pescoco), Number(c.cintura), Number(c.quadril));
     if (navy != null) {
