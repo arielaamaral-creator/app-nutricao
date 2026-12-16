@@ -2,7 +2,7 @@ import { pessoal, instalarPreparos, removerPreparos } from './preparos.js';
 import receitasSerie from './receitas-serie.js';
 import { evaluate, dailyTargets, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
 import { planDay, portionLabel, estimateOut, sumMacros, macrosOf, MEALS, recipeSuggestions, dayNumber, mealKind } from './menu.js';
-import { planDayCustom, planAverage, optionTotal, chosenOption, generatePlan, recipeOption, refeicaoDoPlano } from './plan.js';
+import { planDayCustom, planAverage, optionTotal, itemMacros, chosenOption, generatePlan, recipeOption, refeicaoDoPlano } from './plan.js';
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
 import { shoppingList } from './shopping.js';
 import { planoPreparo, diasDoPreparo, dur, loteDaSemana, semanaDoPreparo } from './preparo.js';
@@ -344,7 +344,8 @@ async function gerarPdf(nome, montar) {
     else if (r === 'sem-suporte') toast('Atualize o app Android (baixe o APK de novo) para salvar o PDF. No site, o botão já baixa.', 6000);
   } catch (e) {
     console.error(e);
-    toast('Não consegui gerar o PDF. Confira a internet e tente de novo.');
+    const semNet = /internet|carregou/i.test(e?.message || '');
+    toast(semNet ? 'Não consegui carregar o gerador de PDF. Confira a internet e tente de novo.' : `Deu um erro ao montar o PDF (${String(e?.message || e).slice(0, 80)}). Me mande um print desta mensagem.`, 7000);
   }
 }
 
