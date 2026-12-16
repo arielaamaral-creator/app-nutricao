@@ -530,7 +530,7 @@ function recipeSugs(meal, total, mode, current) {
   const sugs = recipeSuggestions(meal, total, dayNumber(viewDate), state.excluded, 3, current ? [current] : [], { conforto: !!cicloDe(viewDate)?.conforto });
   if (!sugs.length) return '';
   const porc = (n) => `${String(n).replace('.', ',')} ${n > 1 ? 'porções' : 'porção'}`;
-  return `<div class="recipe-sugs"><small>📚 Receitas que cabem nesta refeição</small><div class="sug-list">${sugs.map((x) => `<button data-act="${mode === 'plan' ? 'plan-recipe' : 'recipe-pick'}" data-meal="${meal.id}" data-food="${x.food.id}" data-g="${x.g}"><b>${esc(x.food.nome)}</b><small>${porc(x.porcoes)} · ${fmt(x.kcal)} kcal · P ${fmt(x.p)} g</small></button>`).join('')}</div></div>`;
+  return `<div class="recipe-sugs"><small>📚 Receitas para montar esta refeição</small><div class="sug-list">${sugs.map((x) => `<button data-act="${mode === 'plan' ? 'plan-recipe' : 'recipe-pick'}" data-meal="${meal.id}" data-food="${x.food.id}" data-g="${x.g}"><b>${esc(x.food.nome)}</b><small>${porc(x.porcoes)}${x.resumo ? ' ' + esc(x.resumo) : ''}</small><small>${fmt(x.kcal)} kcal · P ${fmt(x.p)} g no prato todo</small></button>`).join('')}</div></div>`;
 }
 
 function day_optName(meal, r) {
@@ -598,7 +598,7 @@ function renderItem(meal, it) {
   const subs = it.suplemento || it.adicao ? [] : substitutes(it, state.excluded, meal);
   const open = ui.openSubs === key;
   return `<li>
-    <div class="ms-item"><span><b>${it.suplemento ? '💊 ' : it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))}${it.adicao ? ' · combinado com o nutri' : ''}</small></span>
+    <div class="ms-item"><span><b>${it.suplemento ? '💊 ' : it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))} · ${fmt(it.kcal)} kcal${it.adicao ? ' · combinado com o nutri' : ''}</small>${it.food.receita ? `<small class="it-mac">P ${fmt(it.p)} g · C ${fmt(it.c)} g · G ${fmt(it.f)} g</small>` : ''}</span>
     ${it.adicao ? `<button class="link" data-act="adicao-del" data-meal="${meal.id}" data-food="${it.food.id}">Tirar</button>` : ''}
     ${subs.length ? `<button class="link" data-act="subs" data-key="${key}">${open ? 'Fechar' : 'Trocar'}</button>` : ''}</div>
     ${open ? `<div class="subs">${subs.map((s) => `<button data-act="pick" data-key="${key}" data-food="${s.food.id}">${esc(s.food.nome)} <small>${esc(portionLabel(s.food, s.g))}</small></button>`).join('')}</div>` : ''}
@@ -639,19 +639,23 @@ function mealSheet(id) {
     if (meal.opcoes.length > 1 || viaRecipe) opts = `<div class="options">${meal.opcoes.map((o, i) => `<button class="${o.id === r.option?.id ? 'on' : ''}" data-act="plan-choose" data-meal="${meal.id}" data-opt="${o.id}">${esc(o.nome || 'Opção ' + (i + 1))}<small>${fmt(optionTotal(o).kcal)} kcal</small></button>`).join('')}${viaRecipe ? `<button class="on">📚 ${esc(r.option.nome)}<small>${fmt(r.total.kcal)} kcal</small></button>` : ''}</div>`;
   }
   const list = v.items.length
-    ? `<ul class="ms-items">${v.items.map((it) => v.own ? `<li><div class="ms-item"><span><b>${it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))}</small></span></div></li>` : renderItem(meal, it)).join('')}</ul>`
+    ? `<ul class="ms-items">${v.items.map((it) => v.own ? `<li><div class="ms-item"><span><b>${it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))} · ${fmt(it.kcal)} kcal</small>${it.food.receita ? `<small class="it-mac">P ${fmt(it.p)} g · C ${fmt(it.c)} g · G ${fmt(it.f)} g</small>` : ''}</span></div></li>` : renderItem(meal, it)).join('')}</ul>`
     : `<p class="muted">Opção sem alimentos. Edite em <a href="#plano">Meu plano</a>.</p>`;
   const fichas = v.items.filter((it) => it.food?.receita).map((it) => mealRecipeDetails(it.food)).join('');
+  const rec = v.items.find((it) => it.food?.receita);
+  const guia = rec && v.items.length > 1
+    ? `<p class="rec-guia">📚 A receita é o guia do prato: ${esc(portionLabel(rec.food, rec.g))} de ${esc(rec.food.nome)}, na medida da sua meta, junto com o resto acima para fechar uma refeição completa.</p>`
+    : rec ? `<p class="rec-guia">📚 Porção de ${esc(rec.food.nome)} ajustada à sua meta.</p>` : '';
   let sugs = '';
   if (v.own) {
     const planOpt = chosenOption(meal, { ...getDay(viewDate), receitas: {} });
     sugs = recipeSugs(meal, optionTotal(planOpt), 'plan', r.option?.id === 'receita' ? r.option.itens[0].foodId : null);
   } else {
-    if (ui.recipeFor !== meal.id) sugs = recipeSugs(meal, { kcal: r.target.p * 4 + r.target.c * 4 + r.target.f * 9, p: r.target.p }, 'auto', r.plan.receita ? r.plan.items[0].food.id : null);
+    if (ui.recipeFor !== meal.id) sugs = recipeSugs(meal, { kcal: r.target.p * 4 + r.target.c * 4 + r.target.f * 9, p: r.target.p, c: r.target.c, f: r.target.f }, 'auto', r.plan.receita ? r.plan.items[0].food.id : null);
     sugs += `<div class="row more">${r.plan.receita ? `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : 'Trocar receita'}</button><button class="link" data-act="recipe-clear" data-meal="${meal.id}">Sem receita</button>` : `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : '📚 Usar uma receita'}</button>`}</div>
       ${ui.recipeFor === meal.id ? recipePicker(meal.id) : ''}`;
   }
-  return `${head}${opts}${list}${fichas}${macroLine(v.planned)}
+  return `${head}${opts}${list}${rec ? '<p class="tot-lbl">Total da refeição (receita + acompanhamentos)</p>' : ''}${macroLine(v.planned)}${guia}${fichas}
     <button class="ms-link" data-act="ed-open" data-mode="alter" data-meal="${meal.id}">✎ Comi com alterações (trocar, tirar ou mudar quantidade)</button>
     <button class="ms-link" data-act="ed-open" data-mode="add" data-meal="${meal.id}">+ Adicionar mais um alimento</button>
     ${sugs}

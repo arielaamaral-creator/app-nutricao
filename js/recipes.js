@@ -141,6 +141,8 @@ export function bookRecipeFood(r) {
     id: 'r_' + r.id, nome: r.nome, grupo: 'receita', receita: true, livro: r.livro, pagina: r.pagina, categoria: r.categoria,
     kcal: m.kcal, p: m.p, c: m.c, f: m.f,
     unidade: { nome: 'porção', g: 100 }, porUnidade: true, maxUnidades: 3,
+    // Ingredientes (só para o app entender o prato e montar a refeição em volta dele).
+    ingr: norm((r.ingredientesTexto || []).join(' ')).slice(0, 600),
   };
 }
 

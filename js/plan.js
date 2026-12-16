@@ -1,6 +1,6 @@
 // Plano próprio: refeições com várias opções, montado pela usuária (ou copiado do plano da nutricionista).
 import { FOOD_BY_ID } from './foods.js';
-import { MEALS, macrosOf, sumMacros, dayNumber, adicoesDoDia, planDay, autoRecipe, buildRecipeMeal, portionLabel } from './menu.js';
+import { MEALS, macrosOf, sumMacros, dayNumber, adicoesDoDia, planDay, autoRecipe, buildRecipeCombo, templateMeal, portionLabel } from './menu.js';
 
 export function emptyPlan() {
   return { ativo: false, refeicoes: [] };
@@ -33,13 +33,23 @@ export function chosenOption(meal, day, dn = dayNumber(day.date)) {
   return meal.opcoes.find((o) => o.id === choiceId) || meal.opcoes[dn % meal.opcoes.length];
 }
 
-/** Receita escolhida no Hoje no lugar das opções do plano: day.receitas[mealId] = "foodId|gramas". */
-export function recipeOption(day, mealId) {
+/**
+ * Receita escolhida no Hoje no lugar das opções do plano: day.receitas[mealId] = "foodId|gramas".
+ * A receita entra como guia: porção ajustada às calorias da opção do plano e acompanhamentos
+ * que fazem sentido (arroz, feijão, salada...). Sem a refeição do plano, vale a porção gravada.
+ */
+export function recipeOption(day, meal, base = null) {
+  const mealId = typeof meal === 'string' ? meal : meal?.id;
   const v = day.receitas?.[mealId];
   if (!v || typeof v !== 'string') return null;
   const [foodId, g] = v.split('|');
   const food = FOOD_BY_ID[foodId];
   if (!food) return null;
+  const t = base ? optionTotal(base) : null;
+  if (typeof meal === 'object' && t && t.kcal > 0) {
+    const combo = buildRecipeCombo(templateMeal(meal), food, { p: t.p, c: t.c, f: t.f }, { dn: dayNumber(day.date) });
+    return { id: 'receita', nome: food.nome, receita: true, itens: combo.items.map((it) => ({ foodId: it.food.id, g: Math.round(it.g) })) };
+  }
   return { id: 'receita', nome: food.nome, receita: true, itens: [{ foodId, g: Number(g) || food.unidade?.g || 100 }] };
 }
 
@@ -71,7 +81,7 @@ export function planDayCustom(plan, day, prefs = {}) {
   let pending = { kcal: 0, p: 0, c: 0, f: 0 };
   const dn = dayNumber(day.date);
   const meals = plan.refeicoes.map((meal) => {
-    const option = recipeOption(day, meal.id) || chosenOption(meal, day, dn);
+    const option = recipeOption(day, meal, chosenOption(meal, day, dn)) || chosenOption(meal, day, dn);
     const add = (adic[meal.id] || []).filter((x) => x.g > 0).map(itemMacros).filter(Boolean).map((x) => ({ ...x, adicao: true }));
     const total = sumMacros([optionTotal(option), ...add]);
     const st = day.meals?.[meal.id];
@@ -119,8 +129,8 @@ export function generatePlan(targets, { excluded = [], prefs = {}, date, opcoes 
     if (receitas && n > 1) {
       const rec = autoRecipe(meal, target, dn0 + mi, excluded);
       if (rec) {
-        const b = buildRecipeMeal(rec, target);
-        list = [...list.slice(0, n - 1), { nome: rec.nome, itens: [{ foodId: rec.id, g: b.items[0].g }] }];
+        const b = buildRecipeCombo(meal, rec, target, { excluded, dn: dn0 + mi });
+        list = [...list.slice(0, n - 1), { nome: rec.nome, itens: b.items.map((it) => ({ foodId: it.food.id, g: it.food.receita ? it.g : round5(it.g) })) }];
       }
     }
     return {
