@@ -52,10 +52,11 @@ test('sem dobras nem pescoço cai no Mifflin', () => {
   assert.equal(r.tmb, r.tmbMifflin);
 });
 
-test('metas: calorias nunca abaixo do basal e macros fecham as calorias', () => {
+test('metas: déficit de até 500 kcal, piso seguro e macros fecham as calorias', () => {
   const r = evaluate(profile, assessment);
   const t = dailyTargets(r, 'perder');
-  assert.ok(t.kcal >= r.tmb - 1);
+  assert.ok(t.kcal >= 1200);
+  assert.ok(t.kcal >= r.get - 500 - 1 && t.kcal <= r.get - 400);
   close(t.p * 4 + t.c * 4 + t.f * 9, t.kcal, 1e-6);
   const treino = dailyTargets(r, 'perder', 'treino');
   const descanso = dailyTargets(r, 'perder', 'descanso');
@@ -119,4 +120,25 @@ test('rótulo de porção em medida caseira', () => {
   assert.equal(portionLabel(FOOD_BY_ID.ovo, 100), '2 unidades (100 g)');
   assert.equal(portionLabel(FOOD_BY_ID.arroz, 100), '100 g (≈ 4 colheres de sopa cheias)');
   assert.equal(portionLabel(FOOD_BY_ID.leite, 200), '200 ml (≈ 1 copo)');
+});
+
+test('mulher com obesidade: Mifflin, peso ajustado e meta de emagrecimento realista', () => {
+  // Caso real: 85,1 kg, 1,62 m, 32 anos, 29,9% de gordura estimada, atividade leve.
+  const prof = { sexo: 'F', nascimento: '1994-08-10', altura: 162, atividade: 'leve', objetivo: 'perder' };
+  const r = evaluate(prof, { data: '2026-12-16', peso: 85.1, protocolo: 'nenhum', circ: { pescoco: 34, cintura: 92, quadril: 112 } });
+  assert.ok(r.imc >= 30);
+  assert.equal(r.tmb, r.tmbMifflin);
+  close(r.tmb, 1542.5, 1);
+  close(r.pesoRef, 70.5, 0.3);
+  const t = dailyTargets(r, 'perder');
+  close(t.kcal, r.get - 500, 1);
+  assert.ok(t.kcal < 1700 && t.kcal >= 1200, String(t.kcal));
+  assert.ok(t.p >= 100 && t.p <= 125, String(t.p));
+  assert.ok(t.f <= 60, String(t.f));
+});
+
+test('piso de 1200 kcal para mulher pequena e sedentária', () => {
+  const prof = { sexo: 'F', nascimento: '1960-01-01', altura: 150, atividade: 'sedentario', objetivo: 'perder' };
+  const r = evaluate(prof, { data: '2026-12-16', peso: 52, protocolo: 'nenhum', circ: {} });
+  assert.ok(dailyTargets(r, 'perder', 'descanso').kcal >= 1200 - 1);
 });

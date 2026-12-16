@@ -83,13 +83,14 @@ export function adaptacaoCaneta(caneta, date, sintomas = []) {
 }
 
 /** Aplica nas metas do dia: piso de proteína, gordura menor quando enjoa, piso de calorias. */
-export function metasCaneta(t, ad, peso, tmb, sexo) {
+// peso = peso de referência (ajustado quando o IMC passa de 25), não o peso total.
+export function metasCaneta(t, ad, peso, sexo) {
   if (!ad) return t;
   let { kcal, p, c, f } = t;
   const pMin = 1.6 * peso;
   if (p < pMin) { c = Math.max(50, c - (pMin - p)); p = pMin; }
   if (ad.fatorGordura < 1) { const nf = f * ad.fatorGordura; c += ((f - nf) * 9) / 4; f = nf; }
-  const piso = Math.max(tmb || 0, sexo === 'M' ? 1500 : 1200);
+  const piso = sexo === 'M' ? 1500 : 1200;
   if (kcal < piso) { c += (piso - kcal) / 4; kcal = piso; }
   return { ...t, kcal, p, c, f, caneta: true };
 }

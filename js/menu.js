@@ -100,7 +100,10 @@ function sane(food, g) {
   const r = SANE[food.id];
   if (!r || g <= 0) return g;
   const v = Math.min(r[1], Math.max(r[0], g));
-  return food.porUnidade ? Math.round(Math.max(food.unidade.g, Math.round(v / food.unidade.g) * food.unidade.g) * 10) / 10 : Math.round(v / 5) * 5 || v;
+  if (food.porUnidade) return Math.round(Math.max(food.unidade.g, Math.round(v / food.unidade.g) * food.unidade.g) * 10) / 10;
+  // Porções pequenas (azeite, castanha, pasta de amendoim) não arredondam de 5 em 5 nem passam do máximo.
+  if (r[1] <= 30) return Math.round(v);
+  return Math.min(r[1], Math.round(v / 5) * 5) || v;
 }
 
 // Jantar em formato de lanche, para quem prefere comer mais leve à noite.
@@ -167,6 +170,24 @@ export function pickFood(slot, dayNum, mealIdx, slotIdx, excluded = [], override
   return alt || null;
 }
 
+// Segundo vegetal do prato: se o "legumes" foi tirado ou repetiria a salada, entra outro legume (ou nada).
+const VEG_ALT = ['couveFlor', 'abobrinha', 'chuchu', 'brocolis', 'beterraba', 'vagem'];
+export function dedupeVeg(meal, foodsBySlot, excluded = [], dn = 0) {
+  const seen = new Set();
+  for (const slot of meal.slots) {
+    const f = foodsBySlot[slot.key];
+    if (!f) continue;
+    if (!seen.has(f.id)) { seen.add(f.id); continue; }
+    if (f.grupo !== 'vegetal') { foodsBySlot[slot.key] = null; continue; }
+    // Se ela tirou "legumes cozidos (brócolis, abobrinha, vagem)", esses três também não voltam.
+    const tirouMix = excluded.includes('legumes') ? ['brocolis', 'abobrinha', 'vagem'] : [];
+    const alt = VEG_ALT.filter((id) => FOOD_BY_ID[id] && !excluded.includes(id) && !tirouMix.includes(id) && !seen.has(id));
+    foodsBySlot[slot.key] = alt.length ? FOOD_BY_ID[alt[dn % alt.length]] : null;
+    if (foodsBySlot[slot.key]) seen.add(foodsBySlot[slot.key].id);
+  }
+  return foodsBySlot;
+}
+
 /** Combinação do dia para café e lanches (sem alimentos que ela tirou). */
 const comboFoods = (c) => Object.entries(c).filter(([k]) => !k.startsWith('_')).map(([, id]) => id);
 export function pickCombo(meal, dayNum, mealIdx = 0, excluded = [], used = new Set(), sabor = '') {
@@ -174,12 +195,16 @@ export function pickCombo(meal, dayNum, mealIdx = 0, excluded = [], used = new S
   // Quem prefere doce ou salgado recebe mais dessas combinações (sem ficar só com uma).
   if (sabor) { const pref = ok.filter((c) => c._s === sabor); if (pref.length >= 2) ok = pref; }
   if (!ok.length) return null;
+  // Prefere a combinação que repete menos o que já apareceu no dia (ovo e cuscuz no café e de novo no jantar, não).
   const start = (dayNum + mealIdx) % ok.length;
+  let best = null, bestN = Infinity;
   for (let i = 0; i < ok.length; i++) {
     const c = ok[(start + i) % ok.length];
-    if (!comboFoods(c).some((id) => used.has(id))) return c;
+    const n = comboFoods(c).filter((id) => used.has(id)).length;
+    if (n < bestN) { best = c; bestN = n; }
+    if (!n) break;
   }
-  return ok[start];
+  return best;
 }
 
 /** Monta uma refeição que se aproxima da meta {p, c, f}. */
@@ -227,6 +252,39 @@ export function buildRecipeMeal(recipe, target) {
   const g = portions * recipe.unidade.g;
   const item = { slot: 'receita', tipo: 'receita', food: recipe, g, porcoes: portions, ...macrosOf(recipe, g) };
   return { items: [item], total: sumMacros([item]), receita: true };
+}
+
+// Famílias de alimento: se a receita já leva, o app não coloca de novo do lado (receita de iogurte + pote de iogurte).
+const FAMILIA = [
+  [/^iogurte/, /iogurte|overnight/],
+  [/^leite/, /\bleite\b(?! de coco)|vitamina|smoothie|shake|mingau/],
+  [/^ovo$|^clara$/, /\bovos?\b|clara|omelete|fritada|crepioca|ovo mexido/],
+  [/^minas$|^cottage$|^ricota$|^mucarela$|^requeijao/, /queijo|cottage|ricota|mucarela|mussarela|requeijao/],
+  [/^whey$|^albumina$/, /whey|proteico|proteina em po|albumina/],
+  [/^salada$|^alface$|^tomate$|^pepino$|^repolho$|^couve$/, /\bsalada\b/],
+  [/^feijao/, /feij[aã]o|feijoada/],
+];
+// Receita que leva um alimento que ela tirou (abacate, atum, berinjela...) não é sugerida.
+const NOME_BASE = (nome) => norm(nome).replace(/\s*\(.*$/, '').replace(/ (em|cozid[oa]s?|grelhad[oa]|assad[oa]|fatiad[oa]|natural|desnatad[oa]|drenad[oa]|refogad[oa]|sem acucar|crua?|seco)\b.*$/, '').trim();
+const _nomesCache = new Map();
+export function levaExcluido(recipe, excluded = []) {
+  if (!excluded.length) return false;
+  const key = excluded.join(',');
+  let nomes = _nomesCache.get(key);
+  if (!nomes) {
+    nomes = excluded.map((id) => FOOD_BY_ID[id]).filter((f) => f && !f.receita).map((f) => NOME_BASE(f.nome)).filter((n) => n.length >= 4);
+    _nomesCache.clear(); _nomesCache.set(key, nomes);
+  }
+  const txt = norm(recipe.nome);
+  return nomes.some((n) => new RegExp('\\b' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(txt));
+}
+
+function jaNaReceita(food, rxTxt, recipe) {
+  const id = food.id;
+  for (const [ids, rx] of FAMILIA) if (ids.test(id) && rx.test(rxTxt)) return true;
+  // Salada como receita: não vai outra salada crua junto.
+  if (food.grupo === 'vegetal' && /^salada|^alface/.test(id) && recipe.categoria === 'salada') return true;
+  return false;
 }
 
 // ---------- Receita como parte de uma refeição de verdade ----------
@@ -294,8 +352,11 @@ export function buildRecipeCombo(meal, recipe, target, opts = {}) {
   const rp = recipe.p * recipe.unidade.g / 100;
   const items = [];
   const rem = { ...target, kcal: kcalT };
+  const rxTxt = norm(recipe.nome + ' ' + (recipe.ingr || ''));
   const add = (slot, tipo, food, g, extra = {}) => {
     if (!food || !(g > 0)) return null;
+    // Nada repetido no prato: o mesmo alimento duas vezes, ou um item que a receita já tem (salada com salada de...).
+    if (tipo !== 'receita' && (items.some((x) => x.food.id === food.id) || jaNaReceita(food, rxTxt, recipe))) return null;
     const m = macrosOf(food, g);
     rem.p -= m.p; rem.c -= m.c; rem.f -= m.f; rem.kcal -= m.kcal;
     const it = { slot, tipo, food, g, ...m, ...extra };
@@ -355,7 +416,10 @@ export function buildRecipeCombo(meal, recipe, target, opts = {}) {
     if (porcoes * rk > kcalT * 1.2 && porcoes > 0.5) porcoes -= 0.5;
     add('receita', 'receita', recipe, porcoes * recipe.unidade.g, { porcoes, papel: role });
     if (rem.p >= 8 && rem.kcal >= 60) {
-      const prot = slotFood('prot', doce ? firstOk(['iogurteGrego', 'iogurte', 'iogurteProteico'], excluded, dn) : firstOk(['ovo', 'minas', 'cottage'], excluded, dn));
+      const cands = (doce ? ['iogurteGrego', 'iogurte', 'iogurteProteico'] : ['ovo', 'minas', 'cottage', 'peru'])
+        .filter((id) => okFood(id, excluded) && !jaNaReceita(FOOD_BY_ID[id], rxTxt, recipe));
+      const pick = over.has('prot') && fbs.prot && !jaNaReceita(fbs.prot, rxTxt, recipe) ? fbs.prot : firstOk(cands, excluded, dn);
+      const prot = pick;
       if (prot) add('prot', prot.grupo === 'proteina' ? 'proteina' : 'proteina', prot, sane(prot, roundPortion(prot, rem.p / (prot.p / 100), 20)));
     }
     if (rem.kcal >= 50) {
@@ -408,7 +472,7 @@ export function autoRecipe(meal, target, dn, excluded = []) {
   const kcalTarget = target.p * 4 + target.c * 4 + target.f * 9;
   if (!(kcalTarget > 0)) return null;
   const cands = FOODS.filter((f) => {
-    if (!f.livro || !cats.includes(f.categoria) || excluded.includes(f.id)) return false;
+    if (!f.livro || !cats.includes(f.categoria) || excluded.includes(f.id) || levaExcluido(f, excluded)) return false;
     const k = f.kcal * f.unidade.g / 100;
     if (!(k > 0)) return false;
     if (cats[0] !== 'principal') return k >= kcalTarget * 0.35 && k <= kcalTarget * 1.1;
@@ -502,8 +566,9 @@ const CONFORTO_CARB = ['macarrao', 'mandioquinha', 'batata', 'polenta', 'batataD
 export function planDay(targets, day, excluded = [], prefs = {}) {
   const dn = dayNumber(day.date);
   const meals = day.meals || {};
-  // Com caneta: lanches sempre ligados e refeições principais menores (pouco volume de cada vez).
-  const off = new Set((prefs.off || []).filter((id) => !meals[id] && !(prefs.caneta && id.startsWith('lanche'))));
+  // Refeições que ela escolheu não fazer ficam fora (com caneta também: a escolha dela vale).
+  // Com caneta, as principais ficam um pouco menores (pouco volume de cada vez).
+  const off = new Set((prefs.off || []).filter((id) => !meals[id]));
   const fixos = prefs.fixos || {};
   const SHARE_CANETA = { cafe: 0.2, lancheManha: 0.15, almoco: 0.25, lancheTarde: 0.17, jantar: 0.23 };
   const MEALS_ON = MEALS.filter((m) => !off.has(m.id)).map((m) => (m.id === 'jantar' && prefs.jantarLanche ? JANTAR_LANCHE : m))
@@ -570,6 +635,7 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
         if (c.length) foodsBySlot.carb = FOOD_BY_ID[c[dn % c.length]];
       }
     });
+    dedupeVeg(meal, foodsBySlot, excluded, dn);
     for (const f of Object.values(foodsBySlot)) if (f && ['proteina', 'carb', 'fruta', 'laticinio'].includes(f.grupo)) used.add(f.id);
     if (st.status === 'feita' || st.status === 'fora' || st.status === 'pulada') {
       return { meal, status: st.status, eaten: st.eaten, plan: st.plan || null, outKcal: st.outKcal };
@@ -601,7 +667,8 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     }
     if (fixouG) built.total = sumMacros(built.items);
     if (doce && !recipe) built.conforto = true;
-    if (main) carry = { p: 0, c: 0, f: 0 };
+    // Almoço que passou da meta (porções mínimas + um docinho combinado) desconta do jantar; o que faltou vai junto.
+    if (main) carry = { p: target.p - built.total.p, c: target.c - built.total.c, f: target.f - built.total.f };
     else carry = { p: carry.p + base.p - built.total.p, c: carry.c + base.c - built.total.c, f: carry.f + base.f - built.total.f };
     if (recipe && chosen === undefined) built.auto = true;
     return { meal, status: 'pendente', target, plan: built };
@@ -661,7 +728,7 @@ export function recipeSuggestions(meal, total, dn = 0, excluded = [], n = 3, ski
   const tpl = templateMeal(meal);
   const out = [];
   for (const food of FOODS) {
-    if (!food.livro || !cats.includes(food.categoria) || excluded.includes(food.id) || skip.includes(food.id)) continue;
+    if (!food.livro || !cats.includes(food.categoria) || excluded.includes(food.id) || skip.includes(food.id) || levaExcluido(food, excluded)) continue;
     const k = food.kcal * food.unidade.g / 100;
     if (!(k > 0)) continue;
     const role = recipeRole(food);
