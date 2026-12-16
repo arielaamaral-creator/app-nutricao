@@ -49,7 +49,7 @@ export const ferramentas = () => [...EXTRAS, ...TOOLS.map((t) => ({ name: t.name
 
 /** Estado como vai ficar: o que o app mandou + mudanças ainda na fila. */
 async function estadoEfetivo(env) {
-  const tudo = await lerTudo(env);
+  const tudo = await lerTudo(env, env.CONTA || null);
   const state = structuredClone(tudo.estado || { profile: {}, assessments: [], checkins: [], days: {}, excluded: [], prefs: {} });
   state.excluded ||= []; state.days ||= {}; state.profile ||= {};
   loadFoods(state);
@@ -60,6 +60,7 @@ async function estadoEfetivo(env) {
 export async function executar(nome, args, env) {
   const hoje = hojeSP();
   if (nome === 'link_de_conexao') {
+    if (env.CONTA) return 'Para conectar outro aparelho: no app já conectado, toque em 👤 → Conexões → 📱 Conectar outro aparelho e leia o QR code no aparelho novo.';
     if (!env.SYNC_SENHA || !env.ORIGEM) return 'Erro: o servidor não tem a senha de sincronização configurada.';
     const link = linkConexao(env.ORIGEM, String(env.SYNC_SENHA).trim(), env.APP_URL || undefined);
     return `Link para conectar o app (entregue exatamente assim, como link clicável, e avise que leva a senha dela, então não deve ser compartilhado):\n${link}\n\nComo usar: no celular, toque no link (abre o app no navegador e conecta sozinho). No app Android instalado (APK), copie o link e cole em 👤 → Conexões → "Ou cole o link de conexão".`;
@@ -91,7 +92,7 @@ export async function executar(nome, args, env) {
     const t = targetsFor({ ...state, plan: { ativo: false } }, ev, emptyDay(hoje));
     if (!t) return 'Ainda não dá para montar: falta o perfil e uma avaliação ou um peso no app.';
     const plano = generatePlan(t, { excluded: state.excluded || [], prefs: state.prefs || {}, date: hoje, opcoes: Number(args.opcoes_por_refeicao) || 3, receitas: !!args.com_receitas });
-    await enfileirar(env, { tipo: 'plano', plano });
+    await enfileirar(env, { tipo: 'plano', plano }, env.CONTA || null);
     return `Feito. Plano montado para ${Math.round(t.kcal)} kcal e ${Math.round(t.p)} g de proteína por dia (aparece no app quando ela abrir):\n${planText(plano)}`;
   }
   if (nome === 'definir_opcao') {
@@ -101,33 +102,33 @@ export async function executar(nome, args, env) {
     const ruins = itens.filter((i) => !FOOD_BY_ID[i.foodId] || !(i.g > 0 && i.g <= 2000)).map((i) => i.foodId);
     if (!itens.length || ruins.length) return `Erro: alimento ou quantidade inválida${ruins.length ? `: ${ruins.join(', ')}` : ''}.`;
     const nomeOp = String(args.nome || '').trim().slice(0, 80) || 'Opção';
-    await enfileirar(env, { tipo: 'opcao', refeicao: m.id, numero: Number(args.numero) || 0, nome: nomeOp, itens });
+    await enfileirar(env, { tipo: 'opcao', refeicao: m.id, numero: Number(args.numero) || 0, nome: nomeOp, itens }, env.CONTA || null);
     const t = optionTotal({ itens });
     return `Feito: ${m.nome}, ${nomeOp} (~${Math.round(t.kcal)} kcal, P ${Math.round(t.p)} g). Aparece no app quando ela abrir.`;
   }
   if (nome === 'registrar_agua') {
     const ml = Math.round(Number(args.valor));
     if (!(ml > 0 && ml <= 5000)) return 'Erro: informe a água em ml (1 a 5000).';
-    await enfileirar(env, { tipo: 'agua', data: hoje, ml });
+    await enfileirar(env, { tipo: 'agua', data: hoje, ml }, env.CONTA || null);
     const total = (state.days[hoje]?.agua || 0) + ml;
     return `Feito: +${ml} ml de água hoje (total ${total} ml).`;
   }
   if (nome === 'registrar_peso') {
     const kg = Math.round(Number(args.valor) * 10) / 10;
     if (!(kg >= 25 && kg <= 350)) return 'Erro: informe o peso em kg.';
-    await enfileirar(env, { tipo: 'peso', data: hoje, kg });
+    await enfileirar(env, { tipo: 'peso', data: hoje, kg }, env.CONTA || null);
     return `Feito: peso de ${kg} kg registrado hoje.`;
   }
   if (nome === 'anotar') {
     const texto = String(args.texto || '').trim().slice(0, 300);
     if (!texto) return 'Erro: texto vazio.';
-    await enfileirar(env, { tipo: 'nota', data: hoje, texto });
+    await enfileirar(env, { tipo: 'nota', data: hoje, texto }, env.CONTA || null);
     return 'Anotado.';
   }
   if (TOOLS.some((t) => t.name === nome)) {
     const p = toProposal(nome, args, state);
     if (p.erro) return `Erro: ${p.erro}`;
-    await enfileirar(env, { tipo: 'proposta', proposta: p });
+    await enfileirar(env, { tipo: 'proposta', proposta: p }, env.CONTA || null);
     return `Feito: ${p.texto}. Aparece no app quando ela abrir.`;
   }
   throw new Error(`Ferramenta desconhecida: ${nome}`);
@@ -164,12 +165,12 @@ async function tratar(m, env) {
   }
 }
 
-export async function mcp(req, env) {
+export async function mcp(req, env, conta = null) {
   if (req.method !== 'POST') return new Response('Use POST.', { status: 405, headers: { allow: 'POST' } });
   let corpo;
   try { corpo = await req.json(); } catch { return Response.json(falha(null, -32700, 'JSON inválido'), { status: 400 }); }
   const lote = Array.isArray(corpo) ? corpo : [corpo];
-  const env2 = { ...env, ORIGEM: new URL(req.url).origin };
+  const env2 = { ...env, ORIGEM: new URL(req.url).origin, CONTA: conta };
   const saidas = (await Promise.all(lote.map((m) => tratar(m, env2)))).filter(Boolean);
   if (!saidas.length) return new Response(null, { status: 202 });
   return Response.json(Array.isArray(corpo) ? saidas : saidas[0]);

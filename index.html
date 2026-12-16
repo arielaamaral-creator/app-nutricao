@@ -38,7 +38,7 @@
         }
       }
       window.nutriModo = function (modo) {
-        if (modo === undefined) modo = localStorage.getItem('nutri:modo') || '';
+        if (modo === undefined) { modo = localStorage.getItem('nutri:claro-escuro'); if (modo === null) { var velho = localStorage.getItem('nutri:modo'); modo = velho === 'claro' || velho === 'escuro' ? velho : ''; } }
         var forca = modo === 'escuro' ? 'all' : modo === 'claro' ? 'not all' : null;
         var root = document.documentElement;
         root.style.colorScheme = modo === 'escuro' ? 'dark' : modo === 'claro' ? 'light' : '';

@@ -49,7 +49,7 @@ export async function syncNow(cfg, state) {
   const aplicadas = applyOps(state, remote.ops || []);
   state.atualizadoEm = new Date().toISOString();
   await call(cfg, 'PUT', { estado: outgoing(state), atualizadoEm: state.atualizadoEm, opsAplicadas: (remote.ops || []).map((o) => o.id) });
-  return { state, aplicadas, trocou };
+  return { state, aplicadas, trocou, papel: remote.papel || null };
 }
 
 export async function pushState(cfg, state) {

@@ -118,3 +118,15 @@
 .pp-como summary { cursor: pointer; color: var(--brand); font-weight: 600; font-size: .85rem; }
 .pp-como ol { margin: .4rem 0 .2rem; padding-left: 1.2rem; }
 .pp-como li { font-size: .86rem; margin-bottom: .35rem; line-height: 1.4; }
+
+/* Conexões: escolher marca de relógio / IA */
+.pick { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0; }
+.pick button { min-height: 36px; padding: .35rem .7rem; border-radius: 999px; font-size: .85rem; border: 1px solid var(--line); background: var(--card); color: var(--text); box-shadow: none; }
+.pick button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+.conector-url { display: flex; gap: .4rem; align-items: center; margin: .5rem 0; }
+.conector-url code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .45rem .6rem; border-radius: 8px; background: var(--brand-soft); font-size: .8rem; }
+.convite-card { border: 2px solid var(--brand); }
+.convidados { list-style: none; padding: 0; margin: .5rem 0; }
+.convidados li { display: flex; justify-content: space-between; align-items: center; padding: .35rem 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.relogio-passos { margin: .4rem 0 .8rem; padding-left: 1.2rem; }
+.relogio-passos li { margin-bottom: .45rem; line-height: 1.4; font-size: .9rem; }
