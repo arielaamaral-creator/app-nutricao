@@ -36,3 +36,14 @@ test('dias do preparo: do próximo dia escolhido até a véspera do seguinte', (
   assert.equal(dois.inicio, '2026-12-16');
   assert.equal(dois.dias.length, 4);
 });
+
+test('preparo só com as refeições escolhidas', () => {
+  const d = { date: '2026-12-20', meals: [
+    { id: 'cafe', nome: 'Café', kind: 'cafe', items: [it('cuscuz', 100), it('ovo', 100)] },
+    { id: 'almoco', nome: 'Almoço', kind: 'principal', items: [it('frango', 120), it('arroz', 150)] },
+    { id: 'jantar', nome: 'Jantar', kind: 'principal', items: [it('patinho', 120), it('batata', 150)] },
+  ] };
+  const P = planoPreparo([d], { incluir: ['almoco'] });
+  assert.deepEqual(P.tarefas.map((t) => t.id).sort(), ['arroz', 'frango']);
+  assert.equal(P.marmitas.total, 1);
+});
