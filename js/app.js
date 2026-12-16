@@ -5,6 +5,7 @@ import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf, M
 import { planDayCustom, planAverage, optionTotal, chosenOption, generatePlan, recipeOption, refeicaoDoPlano } from './plan.js';
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
 import { shoppingList } from './shopping.js';
+import { planoPreparo, diasDoPreparo, dur, loteDaSemana, semanaDoPreparo } from './preparo.js';
 import { isoWeek, weekStreak, achievements, monthReport, weekSummary, adherenceScore, ajusteRitmo, notasSemana, nota10 } from './progress.js';
 import { FOODS, FOOD_BY_ID, GROUP_NAMES } from './foods.js';
 import { load, save, exportJson, importJson, reset, todayStr, isDemo, enterDemo, exitDemo } from './store.js';
@@ -153,6 +154,7 @@ function renderInicio() {
     </div>
     ${ui.waterOpen ? renderWater(day) : ''}
     ${aviso}
+    ${preparoAviso()}
     <section class="card in-rings">
       ${ringBox(nutri, 'nd-k', `${nutri}%`, 'Nutrição', '#hoje')}
       ${ringBox(Math.min(100, (wk.exercicio / 4) * 100), 'nd-p', `${wk.exercicio}`, wk.exercicio === 1 ? 'Treino na semana' : 'Treinos na semana', '#treino')}
@@ -1500,38 +1502,25 @@ function renderGuide() {
 
 // ---------- Lista de compras ----------
 function weekItems(startDate, days = 7) {
-  const items = [];
-  const own = usingOwnPlan();
-  const ev = currentEvaluation();
-  for (let i = 0; i < days; i++) {
-    const date = shiftDate(startDate, i);
-    const day = state.days[date] || { date, tipo: 'normal', meals: {}, overrides: {}, extras: [], planChoice: {} };
-    if (own) {
-      for (const meal of state.plan.refeicoes) {
-        const opt = chosenOption(meal, day);
-        for (const it of opt?.itens || []) items.push({ foodId: it.foodId, g: it.g });
-      }
-    } else if (ev) {
-      const t = targetsFor(ev, day.tipo);
-      const plan = planDay(t, { ...day, meals: {}, extras: [] }, state.excluded, state.prefs);
-      for (const m of plan.meals) for (const it of m.plan?.items || []) items.push({ foodId: it.food.id, g: it.g });
-    }
-  }
-  return items;
+  const dates = Array.from({ length: days }, (_, i) => shiftDate(startDate, i));
+  return weekMeals(dates).flatMap((d) => d.meals.flatMap((m) => m.items.map((it) => ({ foodId: it.food.id, g: it.g }))));
 }
 
 function renderShopping() {
-  const start = todayStr();
+  // Com o preparo da semana configurado, a lista cobre os dias desse preparo.
+  const per = state.preparo ? diasDoPreparo(state.preparo, todayStr()) : null;
+  const start = per ? per.inicio : todayStr();
+  const ndias = per ? per.dias.length : 7;
   const key = start;
   if (state.compras?.chave !== key) state.compras = { chave: key, marcados: [] };
-  const list = shoppingList(weekItems(start));
+  const list = shoppingList(weekItems(start, ndias));
   const groups = Object.keys(GROUP_NAMES).filter((g) => list.some((x) => x.grupo === g));
   const done = state.compras.marcados.length;
   return `
     <a class="back" href="#hoje">‹ Voltar</a>
     <section class="card">
       <h2>Lista de compras</h2>
-      <p class="hint">Próximos 7 dias (${dateBR(start)} a ${dateBR(shiftDate(start, 6))}), somando o cardápio. Arroz, feijão, massas e carnes aparecem em peso cru. ${list.length ? `${done} de ${list.length} itens marcados.` : ''}</p>
+      <p class="hint">${per ? `Para o preparo de ${DIAS[per.diaSemana].toLowerCase()} (${dateBR(start)} a ${dateBR(shiftDate(start, ndias - 1))})` : `Próximos 7 dias (${dateBR(start)} a ${dateBR(shiftDate(start, 6))})`}, somando o cardápio. Arroz, feijão, massas e carnes aparecem em peso cru. ${list.length ? `${done} de ${list.length} itens marcados.` : ''}</p>
       ${list.length ? '' : '<p class="muted">Ainda não há cardápio para calcular. Faça uma avaliação ou monte Meu plano.</p>'}
     </section>
     ${kitchenShopping()}
@@ -1539,6 +1528,92 @@ function renderShopping() {
       ${list.filter((x) => x.grupo === g).map((x) => `<li><input type="checkbox" data-act="shop-toggle" data-id="${x.id}" ${state.compras.marcados.includes(x.id) ? 'checked' : ''} aria-label="${esc(x.nome)}"><span class="name">${esc(x.nome)}</span><span class="portion">${esc(x.qtd)}</span></li>`).join('')}
     </ul></section>`).join('')}
     ${list.length ? `<div class="row"><button data-act="shop-copy">Copiar lista</button><button data-act="shop-clear">Desmarcar tudo</button></div>` : ''}`;
+}
+
+// ---------- Preparo da semana ----------
+// Refeições de vários dias no mesmo formato (cardápio automático ou Meu plano), com receitas já montadas.
+function weekMeals(dates) {
+  const own = usingOwnPlan();
+  const ev = currentEvaluation();
+  return dates.map((date) => {
+    const day = state.days[date] || { date, tipo: 'normal', meals: {}, overrides: {}, extras: [], planChoice: {} };
+    if (own) {
+      const p = planDayCustom(state.plan, { ...day, meals: {}, extras: [] }, state.prefs);
+      return { date, meals: p.meals.map((m) => ({ id: m.meal.id, nome: m.meal.nome, kind: mealKind(m.meal), items: m.items })) };
+    }
+    if (!ev) return { date, meals: [] };
+    const p = planDay(withBonus(targetsFor(ev, day.tipo), day), { ...day, meals: {}, extras: [] }, state.excluded, prefsDoDia(day));
+    return { date, meals: p.meals.map((m) => ({ id: m.meal.id, nome: m.meal.nome, kind: m.meal.lanche ? 'lanche' : mealKind(m.meal), items: m.plan?.items || [] })) };
+  });
+}
+
+// Lembrete no Início: na véspera e no dia do preparo.
+function preparoAviso() {
+  if (!state.preparo) return '';
+  const dow = new Date(todayStr() + 'T12:00:00').getDay();
+  const dias = state.preparo.dias.map(Number);
+  if (dias.includes(dow)) return `<section class="card in-avisos"><span class="in-av-ico">🍱</span><div class="grow"><strong>Hoje é dia de preparo</strong><small class="block">Às ${esc(state.preparo.hora || '09:00')}. Veja quanto preparar de cada coisa.</small></div><a class="button primary small" href="#preparo">Abrir</a></section>`;
+  if (dias.includes((dow + 1) % 7)) return `<section class="card in-avisos"><span class="in-av-ico">🛒</span><div class="grow"><strong>Amanhã é dia de preparo</strong><small class="block">Confira as compras e o que precisa ficar de molho.</small></div><a class="button small" href="#preparo">Ver</a></section>`;
+  return '';
+}
+
+const PREPARO_PADRAO = { dias: [0], hora: '09:00', feitos: {}, simplificar: false };
+// Só lê; a configuração é salva quando a pessoa mexe em algo (preparoSet).
+function preparoCfg() { return state.preparo || PREPARO_PADRAO; }
+function preparoSet() { return state.preparo || (state.preparo = structuredClone(PREPARO_PADRAO)); }
+
+function renderPreparo() {
+  const cfg = preparoCfg();
+  const per = diasDoPreparo(cfg, todayStr());
+  const P = planoPreparo(weekMeals(per.dias), { geladeiraDias: Math.min(3, per.dias.length) });
+  const chave = per.inicio;
+  const feitos = cfg.feitos?.[chave] || [];
+  const quando = per.inicio === todayStr() ? 'Hoje' : `${DIAS[per.diaSemana]}, ${dateBR(per.inicio)}`;
+  const doisDias = (cfg.dias || []).length > 1;
+  const check = (id, html) => `<li class="pp-task ${feitos.includes(id) ? 'done' : ''}"><label><input type="checkbox" data-act="pp-toggle" data-id="${esc(id)}" ${feitos.includes(id) ? 'checked' : ''}><span>${html}</span></label></li>`;
+  const vazio = !P.tarefas.length && !P.receitas.length;
+  return `
+    <section class="card pp-head">
+      <div class="cz-label">Organize a semana</div>
+      <h2>Preparo da semana</h2>
+      <p class="hint">Reserve um tempo para deixar as refeições prontas. O app soma o que você vai comer de ${dateBR(per.dias[0])} a ${dateBR(per.dias[per.dias.length - 1])} e diz quanto preparar de cada coisa. Muda sozinho quando o seu plano muda.</p>
+      <div class="pp-cfg">
+        <label>Dia do preparo <select data-act="pp-dia">${DIAS.map((d, i) => `<option value="${i}" ${Number(cfg.dias[0]) === i ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+        <label>Horário <input type="time" value="${esc(cfg.hora || '09:00')}" data-act="pp-hora"></label>
+        <label class="switch"><input type="checkbox" data-act="pp-dois" ${doisDias ? 'checked' : ''}> Dividir em 2 preparos (${DIAS[cfg.dias[0]]} e ${DIAS[(Number(cfg.dias[0]) + 3) % 7]}), sem precisar de freezer</label>
+      </div>
+      ${vazio ? '<p class="muted">Ainda não há cardápio para calcular. Faça uma avaliação ou monte Meu plano.</p>' : `
+      <div class="pp-resumo">
+        <div><b>${quando}</b><small>às ${esc(cfg.hora || '09:00')}</small></div>
+        <div><b>≈ ${dur(P.tempo.total)}</b><small>de cozinha</small></div>
+        <div><b>${P.marmitas.total}</b><small>marmitas</small></div>
+      </div>
+      <p class="hint">${P.marmitas.geladeira} ${P.marmitas.geladeira === 1 ? 'fica' : 'ficam'} na geladeira (até 3 dias)${P.marmitas.freezer ? ` e ${P.marmitas.freezer} ${P.marmitas.freezer === 1 ? 'vai' : 'vão'} para o freezer. Na noite anterior, passe a marmita do dia seguinte do freezer para a geladeira` : ''}.</p>
+      <div class="row"><a class="button" href="#compras">🛒 Lista de compras</a><a class="button" href="#guia/marmitas">Como montar e guardar</a></div>`}
+    </section>
+    ${vazio ? '' : `
+    ${cfg.simplificar ? (() => { const l = prefsDoDia({ date: per.inicio }).lote || {}; const nm = (ids) => (ids || []).map((id) => esc(FOOD_BY_ID[id]?.nome.replace(/\s*\(.*?\)/, '').replace(/ (cozid[oa]|grelhad[oa]|refogad[oa])$/i, '').toLowerCase() || id)).join(' e ');
+      return `<section class="card pp-lote"><strong>✨ Semana simplificada</strong><p class="hint">Almoço e jantar usam poucas bases, cozidas de uma vez: ${nm(l.prot)}; ${nm(l.carb)}; ${nm(l.leg)}. Na semana seguinte elas mudam. Quer peixe ou outra coisa num dia? É só trocar na refeição.</p><button class="link" data-act="pp-simples" data-v="0">Voltar ao cardápio variado</button></section>`; })()
+      : P.tarefas.length > 8 ? `<section class="card callout"><strong>${P.tarefas.length} preparos diferentes é muita coisa</strong><p class="hint">O cardápio varia todo dia. Para caber numa manhã, o app pode deixar almoço e jantar da semana com 2 carnes, 2 acompanhamentos e 1 feijão, com as mesmas calorias e proteína.</p><button class="primary" data-act="pp-simples" data-v="1">Simplificar a semana</button></section>` : ''}
+    ${P.vespera.length ? `<section class="card callout"><strong>Na véspera</strong>${P.vespera.map((v) => `<p class="hint">${esc(v)}</p>`).join('')}</section>` : ''}
+    <section class="card">
+      <h3>O que preparar, na ordem</h3>
+      <p class="hint">Comece pelo que demora mais: enquanto a pressão e o forno trabalham, você adianta o resto.</p>
+      <ul class="pp-list">
+        ${P.tarefas.map((t) => check(t.id, `<b>${esc(t.acao)} ${esc(t.nome.toLowerCase())}</b><small>${esc(t.quanto)} · ${t.porcoes} ${t.porcoes === 1 ? 'porção' : 'porções'}${t.porcao ? ` de ~${t.porcao} g` : ''}</small><small class="pp-meta">${esc(t.onde)}${t.min ? ` · ${dur(t.min)}` : ''}${t.dica ? ` · ${esc(t.dica)}` : ''}</small>`)).join('')}
+        ${P.receitas.map((r) => check('rec_' + r.food.id, `<b>Fazer ${esc(r.food.nome)}</b><small>${String(r.porcoes).replace('.', ',')} ${r.porcoes > 1 ? 'porções' : 'porção'} para ${r.refeicoes} ${r.refeicoes === 1 ? 'refeição' : 'refeições'}${r.food.livro && r.food.pagina ? ` · ficha p. ${r.food.pagina}` : ''}</small>`)).join('')}
+        ${check('montar', `<b>Montar e etiquetar as marmitas</b><small>${P.marmitas.total} potes · ${dur(P.tempo.montar)} · escreva o dia e a refeição na tampa</small>`)}
+      </ul>
+      ${P.frescos.length ? `<h4>Fica para a hora</h4>${P.frescos.map((f) => `<p class="hint">• ${esc(f)}</p>`).join('')}` : ''}
+    </section>
+    ${P.receitas.length ? `<section class="card"><h3>Receitas da semana</h3>${P.receitas.map((r) => mealRecipeDetails(r.food).replace('<details class="bk-meal" open>', '<details class="bk-meal">')).join('')}</section>` : ''}
+    <section class="card">
+      <h3>Montagem das marmitas</h3>
+      <p class="hint">Quanto vai em cada pote, refeição por refeição.</p>
+      ${P.porDia.filter((d) => d.refeicoes.length).map((d) => `<details class="pp-dia"><summary>${DIAS[new Date(d.date + 'T12:00:00').getDay()]}, ${dateBR(d.date)}${d.refeicoes.some((r) => r.freezer) ? ' · ❄️ freezer' : ' · geladeira'}</summary>
+        ${d.refeicoes.map((r) => `<p class="pp-ref"><b>${esc(r.nome)}</b> ${r.items.map((it) => `${esc(it.food.nome.replace(/\s*\(.*?\)/, ''))} <small>${esc(portionLabel(it.food, it.g))}</small>`).join(' · ')}</p>`).join('')}
+      </details>`).join('')}
+    </section>`}`;
 }
 
 // ---------- Meu plano ----------
@@ -2547,10 +2622,10 @@ async function sendChatMessage(text) {
 function scrollChat() { if (route() === 'conversar') window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
 
 // ---------- Render e eventos ----------
-const ROUTES = { inicio: renderInicio, vontade: renderVontade, hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
-const NAV_OF = { hoje: 'hoje', vontade: 'hoje', guia: 'hoje', compras: 'hoje', plano: 'hoje', receitas: 'hoje', alimentos: 'hoje', importar: 'hoje', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
+const ROUTES = { inicio: renderInicio, vontade: renderVontade, hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, preparo: renderPreparo, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
+const NAV_OF = { hoje: 'hoje', vontade: 'hoje', guia: 'hoje', compras: 'hoje', preparo: 'hoje', plano: 'hoje', receitas: 'hoje', alimentos: 'hoje', importar: 'hoje', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
 const SUBNAV = {
-  hoje: [['hoje', 'Do dia'], ['plano', 'Meu plano'], ['receitas', 'Receitas'], ['alimentos', 'Alimentos'], ['compras', 'Compras'], ['guia', 'Guias']],
+  hoje: [['hoje', 'Do dia'], ['plano', 'Meu plano'], ['receitas', 'Receitas'], ['alimentos', 'Alimentos'], ['compras', 'Compras'], ['preparo', 'Preparo'], ['guia', 'Guias']],
   corpo: [['corpo', 'Resumo'], ['avaliacao', 'Nova avaliação'], ['evolucao', 'Check-in']],
 };
 function subnav(r) {
@@ -2568,7 +2643,7 @@ function render() {
   if (sub) html = sub + html.replace(/<a class="back" href="#(hoje|plano)">‹ Voltar<\/a>/, '');
   $('#view').innerHTML = html;
   const tabs = $('.subnav');
-  if (tabs && (r==='guia' || r==='compras')) tabs.scrollLeft=tabs.scrollWidth;
+  if (tabs && (r==='guia' || r==='compras' || r==='preparo')) tabs.scrollLeft=tabs.scrollWidth;
   const sp = $('#splash');
   if (sp && !sp.dataset.out) { sp.dataset.out = '1'; setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); }, 700); }
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (NAV_OF[r] || r)));
@@ -2843,6 +2918,7 @@ function prefsDoDia(day) {
   let pr = ad?.conforto ? { ...state.prefs, sabor: 'doce', conforto: true } : state.prefs;
   if (state.caneta?.usa) pr = { ...pr, caneta: true };
   if ((state.suplementos || []).length) pr = { ...pr, suplementos: suplementosPorRefeicao(state.suplementos) };
+  if (state.preparo?.simplificar) pr = { ...pr, lote: loteDaSemana(semanaDoPreparo(dayNumber(day.date), Number(state.preparo.dias[0]) || 0), state.excluded, FOOD_BY_ID) };
   return pr;
 }
 function cicloDe(date) { const i = cicloInfo(date); return i ? adaptacaoCiclo(i, state.days[date]?.sintomas || []) : null; }
@@ -3043,6 +3119,7 @@ document.addEventListener('click', (e) => {
       return;
     }
     case 'rd-del': ui.recipeDraft.ingredientes.splice(Number(el.dataset.i), 1); return render();
+    case 'pp-simples': preparoSet().simplificar = el.dataset.v === '1'; return persist();
     case 'demo-on':
       enterDemo(buildDemo(todayStr()));
       state = load(); refreshFoods(); viewDate = todayStr();
@@ -3089,7 +3166,8 @@ document.addEventListener('click', (e) => {
     case 'guide': ui.guideOpen = ui.guideOpen === el.dataset.id ? null : el.dataset.id; return render();
     case 'shop-clear': state.compras.marcados = []; return persist();
     case 'shop-copy': {
-      const text = shoppingList(weekItems(todayStr())).map((x) => `- ${x.nome}: ${x.qtd}`).join('\n');
+      const per = state.preparo ? diasDoPreparo(state.preparo, todayStr()) : null;
+      const text = shoppingList(per ? weekItems(per.inicio, per.dias.length) : weekItems(todayStr())).map((x) => `- ${x.nome}: ${x.qtd}`).join('\n');
       navigator.clipboard?.writeText(text).then(() => toast('Lista copiada'), () => toast('Não deu para copiar'));
       return;
     }
@@ -3302,6 +3380,16 @@ document.addEventListener('change', (e) => {
     }
     save(state); return;
   }
+  if (act === 'pp-toggle') {
+    const cfg = preparoSet(); const k = diasDoPreparo(cfg, todayStr()).inicio;
+    const l = cfg.feitos?.[k] || [];
+    cfg.feitos = { [k]: el.checked ? [...new Set([...l, el.dataset.id])] : l.filter((x) => x !== el.dataset.id) };
+    el.closest('.pp-task')?.classList.toggle('done', el.checked);
+    save(state); return;
+  }
+  if (act === 'pp-dois') { const cfg = preparoSet(); const d0 = Number(cfg.dias[0]) || 0; cfg.dias = el.checked ? [d0, (d0 + 3) % 7] : [d0]; return persist(); }
+  if (act === 'pp-dia') { const cfg = preparoSet(); const d0 = Number(el.value) || 0; cfg.dias = cfg.dias.length > 1 ? [d0, (d0 + 3) % 7] : [d0]; return persist(); }
+  if (act === 'pp-hora') { preparoSet().hora = el.value || '09:00'; return persist(); }
   if (act === 'shop-toggle') {
     const id = el.dataset.id;
     state.compras.marcados = el.checked ? [...new Set([...state.compras.marcados, id])] : state.compras.marcados.filter((x) => x !== id);

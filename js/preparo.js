@@ -1,0 +1,159 @@
+// Preparo da semana: transforma as refeições dos próximos dias num plano de cozinha
+// (o que cozinhar, quanto, em que ordem, quanto tempo leva e o que vai para a geladeira ou o freezer).
+import { RAW } from './shopping.js';
+
+// Como cada alimento é preparado em lote. min = minutos no fogo/forno; ativo = minutos com a mão na massa.
+// fresco = melhor fazer na hora (aparece como dica, não entra no lote).
+const TAREFAS = {
+  arroz: { acao: 'Cozinhar', onde: 'fogão', min: 25, ativo: 5, ordem: 2 },
+  arrozInt: { acao: 'Cozinhar', onde: 'fogão', min: 40, ativo: 5, ordem: 2 },
+  quinoa: { acao: 'Cozinhar', onde: 'fogão', min: 20, ativo: 5, ordem: 2 },
+  feijaoCarioca: { acao: 'Cozinhar na pressão', onde: 'pressão', min: 40, ativo: 10, ordem: 1, vespera: 'Deixe o feijão de molho na noite anterior (troque a água antes de cozinhar).' },
+  feijaoPreto: { acao: 'Cozinhar na pressão', onde: 'pressão', min: 45, ativo: 10, ordem: 1, vespera: 'Deixe o feijão de molho na noite anterior (troque a água antes de cozinhar).' },
+  feijaoBranco: { acao: 'Cozinhar na pressão', onde: 'pressão', min: 40, ativo: 10, ordem: 1, vespera: 'Deixe o feijão de molho na noite anterior (troque a água antes de cozinhar).' },
+  graoBico: { acao: 'Cozinhar na pressão', onde: 'pressão', min: 35, ativo: 10, ordem: 1, vespera: 'Deixe o grão-de-bico de molho na noite anterior.' },
+  lentilha: { acao: 'Cozinhar', onde: 'fogão', min: 25, ativo: 5, ordem: 2 },
+  batata: { acao: 'Cozinhar', onde: 'fogão', min: 25, ativo: 10, ordem: 3 },
+  batataDoce: { acao: 'Assar ou cozinhar', onde: 'forno', min: 35, ativo: 10, ordem: 3 },
+  mandioca: { acao: 'Cozinhar na pressão', onde: 'pressão', min: 25, ativo: 10, ordem: 3 },
+  mandioquinha: { acao: 'Cozinhar', onde: 'fogão', min: 20, ativo: 10, ordem: 3 },
+  abobora: { acao: 'Assar', onde: 'forno', min: 30, ativo: 10, ordem: 3 },
+  inhame: { acao: 'Cozinhar', onde: 'fogão', min: 25, ativo: 10, ordem: 3 },
+  frango: { acao: 'Temperar e assar', onde: 'forno', min: 35, ativo: 15, ordem: 4, dica: 'Corte em filés finos ou tiras para assar por igual.' },
+  coxaFrango: { acao: 'Temperar e assar', onde: 'forno', min: 45, ativo: 10, ordem: 4 },
+  patinho: { acao: 'Grelhar ou fazer de panela', onde: 'fogão', min: 30, ativo: 20, ordem: 4 },
+  alcatra: { acao: 'Grelhar em bifes', onde: 'fogão', min: 20, ativo: 20, ordem: 4 },
+  lombo: { acao: 'Temperar e assar', onde: 'forno', min: 50, ativo: 10, ordem: 4 },
+  carneMoida: { acao: 'Refogar', onde: 'fogão', min: 20, ativo: 15, ordem: 4, dica: 'Faça uma base neutra (cebola, alho, tomate) e varie o tempero ao montar.' },
+  tilapia: { fresco: 'Peixe fica melhor feito na hora: deixe as porções temperadas e congeladas cruas, e asse em 15 minutos no dia.' },
+  merluza: { fresco: 'Peixe fica melhor feito na hora: deixe as porções temperadas e congeladas cruas, e asse em 15 minutos no dia.' },
+  salmao: { fresco: 'Salmão fica melhor feito na hora: porcione cru, congele e asse ou grelhe em 15 minutos no dia.' },
+  macarrao: { fresco: 'Macarrão fica melhor feito na hora (10 minutos). Se quiser deixar pronto, cozinhe 2 minutos a menos e misture um fio de azeite.' },
+  macarraoInt: { fresco: 'Macarrão fica melhor feito na hora (10 minutos). Se quiser deixar pronto, cozinhe 2 minutos a menos e misture um fio de azeite.' },
+  legumes: { acao: 'Cozinhar no vapor', onde: 'fogão', min: 12, ativo: 15, ordem: 5, dica: 'Deixe al dente: eles terminam de amolecer ao reaquecer.' },
+  salada: { acao: 'Higienizar e guardar', onde: 'pia', min: 0, ativo: 20, ordem: 6, dica: 'Folhas secas em pote com papel-toalha duram até 5 dias. Tempere só na hora.' },
+  ovo: { acao: 'Cozinhar', onde: 'fogão', min: 12, ativo: 3, ordem: 5, dica: 'Ovo cozido com casca dura até 7 dias na geladeira.' },
+};
+const ONDE = { pressao: 'pressão', fogao: 'fogão', forno: 'forno', pia: 'pia' };
+
+const dur = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}` : `${m} min`);
+export { dur };
+
+function qtd(g) {
+  if (g >= 1000) return `${(Math.round(g / 100) / 10).toLocaleString('pt-BR')} kg`;
+  return `${Math.max(10, Math.round(g / 10) * 10)} g`;
+}
+
+/**
+ * dias: [{ date, meals: [{ id, nome, kind, items: [{ food, g }] }] }] (os dias que este preparo cobre)
+ * opts.geladeiraDias: quantos dias (a partir do preparo) ficam na geladeira; o resto vai para o freezer.
+ * Devolve { tarefas, receitas, frescos, vespera, marmitas, tempo, porDia }.
+ */
+export function planoPreparo(dias, opts = {}) {
+  const geladeiraDias = opts.geladeiraDias ?? 3;
+  const acc = {};
+  const receitas = {};
+  const frescos = new Map();
+  const porDia = [];
+  let marmitas = 0, geladeira = 0, freezer = 0;
+  dias.forEach((d, i) => {
+    const linhas = [];
+    for (const m of d.meals || []) {
+      const principal = m.kind === 'principal';
+      const its = (m.items || []).filter((it) => it.food && it.g > 0);
+      let entra = false;
+      for (const it of its) {
+        const f = it.food;
+        if (f.receita) {
+          const r = (receitas[f.id] ||= { food: f, porcoes: 0, refeicoes: 0 });
+          r.porcoes += it.g / (f.unidade?.g || 100);
+          r.refeicoes++;
+          entra = true;
+          continue;
+        }
+        const t = TAREFAS[f.id];
+        if (!t) continue;
+        if (!principal && f.id !== 'ovo') continue; // café e lanches: só ovo cozido entra no lote
+        if (t.fresco) { frescos.set(t.fresco, [...(frescos.get(t.fresco) || []), f.nome]); continue; }
+        const a = (acc[f.id] ||= { food: f, g: 0, porcoes: 0 });
+        a.g += it.g; a.porcoes++;
+        if (principal) entra = true;
+      }
+      if (principal && entra) {
+        marmitas++;
+        if (i < geladeiraDias) geladeira++; else freezer++;
+        linhas.push({ id: m.id, nome: m.nome, items: its, freezer: i >= geladeiraDias });
+      }
+    }
+    porDia.push({ date: d.date, refeicoes: linhas });
+  });
+
+  const tarefas = Object.values(acc).map((a) => {
+    const t = TAREFAS[a.food.id];
+    const raw = RAW[a.food.id];
+    const cru = raw ? a.g * raw.f : null;
+    const porcao = Math.round(a.g / a.porcoes / 5) * 5;
+    let quanto;
+    if (a.food.porUnidade) { const n = Math.ceil(a.g / a.food.unidade.g); quanto = `${n} ${n > 1 ? a.food.unidade.nome + 's' : a.food.unidade.nome}`; }
+    else if (cru) quanto = `${qtd(cru)} cru → rende cerca de ${qtd(a.g)} pronto`;
+    else quanto = `${qtd(a.g)}`;
+    return {
+      id: a.food.id, nome: a.food.nome.replace(/\s*\(.*?\)/, '').replace(/ (cozid[oa]|grelhad[oa]|assad[oa]|refogad[oa])$/i, '').replace(/^Ovo$/, 'Ovos'),
+      acao: t.acao, onde: t.onde, min: t.min, ativo: t.ativo, ordem: t.ordem, dica: t.dica || '',
+      quanto, porcoes: a.porcoes, porcao: a.food.porUnidade ? null : porcao,
+    };
+  }).sort((x, y) => x.ordem - y.ordem || y.min - x.min);
+
+  const listaReceitas = Object.values(receitas).map((r) => ({ food: r.food, porcoes: Math.ceil(r.porcoes * 2) / 2, refeicoes: r.refeicoes }))
+    .sort((a, b) => b.porcoes - a.porcoes);
+
+  // Tempo: o que fica no fogo/forno anda junto; o que pesa é o tempo de mão na massa.
+  const ativo = tarefas.reduce((s, t) => s + t.ativo, 0) + listaReceitas.length * 25;
+  const maisLongo = Math.max(0, ...tarefas.map((t) => t.min + 5), ...listaReceitas.map(() => 45));
+  const montar = marmitas ? Math.ceil(marmitas * 1.5 / 5) * 5 + 5 : 0;
+  const total = Math.ceil((Math.max(ativo, maisLongo) + montar) / 15) * 15;
+  const vespera = [...new Set(tarefas.map((t) => TAREFAS[t.id].vespera).filter(Boolean))];
+  return {
+    tarefas, receitas: listaReceitas, frescos: [...frescos.keys()], vespera,
+    marmitas: { total: marmitas, geladeira, freezer }, tempo: { total, ativo, montar }, porDia,
+  };
+}
+
+/** Datas que um preparo cobre: do dia do preparo até a véspera do próximo (máx. 7 dias). */
+export function diasDoPreparo(cfg, hoje) {
+  const dias = (cfg?.dias?.length ? cfg.dias : [0]).map(Number).sort((a, b) => a - b);
+  const dow = new Date(hoje + 'T12:00:00Z').getUTCDay();
+  // Próximo dia de preparo (hoje conta).
+  const ate = (alvo) => (alvo - dow + 7) % 7;
+  const prox = dias.reduce((best, d) => (ate(d) < ate(best) ? d : best), dias[0]);
+  const ini = add(hoje, ate(prox));
+  const depois = dias.length > 1 ? dias.map((d) => (d - prox + 7) % 7).filter((x) => x > 0).sort((a, b) => a - b)[0] : 7;
+  return { inicio: ini, dias: Array.from({ length: depois }, (_, i) => add(ini, i)), diaSemana: prox };
+}
+const add = (date, n) => { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+export { ONDE };
+
+// ---------- Semana simplificada para o preparo ----------
+// Com o preparo ligado, almoço e jantar da semana usam poucas bases (2 carnes, 2 carboidratos,
+// 1 feijão), que dá para cozinhar de uma vez. Muda de uma semana para a outra.
+const LOTE_PROT = ['frango', 'carneMoida', 'patinho', 'alcatra', 'coxaFrango', 'lombo', 'tofu', 'ovo'];
+const LOTE_CARB2 = ['batataDoce', 'batata', 'mandioca', 'abobora', 'mandioquinha', 'arrozInt'];
+const LOTE_LEG = ['feijaoCarioca', 'feijaoPreto', 'feijaoCarioca', 'lentilha'];
+
+/** Índice da semana de preparo de uma data (dn = dias desde 1970) para o dia da semana do preparo. */
+export function semanaDoPreparo(dn, diaPreparo = 0) {
+  const dow = (dn + 4) % 7; // 01/01/1970 foi quinta
+  return Math.floor((dn - ((dow - diaPreparo + 7) % 7)) / 7);
+}
+
+export function loteDaSemana(semana, excluded = [], foodById = {}) {
+  const ok = (id) => foodById[id] && !excluded.includes(id);
+  const roda = (l, k) => { const a = [...new Set(l.filter(ok))]; return a.length ? a[((semana * k) % a.length + a.length) % a.length] : null; };
+  // Uma ave e uma carne vermelha (ou o que estiver liberado).
+  const p1 = roda(['frango', 'frango', 'coxaFrango'], 1) || roda(LOTE_PROT, 1);
+  const p2 = roda(['carneMoida', 'patinho', 'alcatra', 'carneMoida', 'lombo'].filter((x) => x !== p1), 1) || roda(LOTE_PROT.filter((x) => x !== p1), 1);
+  const carb1 = ok('arroz') ? 'arroz' : roda(LOTE_CARB2, 1);
+  const carb2 = roda(LOTE_CARB2.filter((x) => x !== carb1), 1);
+  const leg = roda(LOTE_LEG, 1);
+  return { prot: [p1, p2].filter(Boolean), carb: [carb1, carb2].filter(Boolean), leg: leg ? [leg] : [] };
+}
