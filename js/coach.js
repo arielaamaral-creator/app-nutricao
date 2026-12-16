@@ -1,5 +1,6 @@
 // Nutricionista de bolso: lê os registros recentes e conversa com você.
 // Regras simples e transparentes, sem IA: cada mensagem diz o que observou.
+import { direcao } from './calc.js';
 
 const pick = (arr, seed) => arr[Math.abs(seed) % arr.length];
 
@@ -135,7 +136,8 @@ export function coachMessages(ctx) {
     const ref = [...w].reverse().find((p) => p.x <= shift(lastDate, -21));
     if (ref) { deltaW = w[w.length - 1].y - ref.y; desde = ref.x; }
   }
-  const quer = ctx.objetivo || 'manter';
+  // Combinações contam pela direção do peso: emagrecer + massa ainda é perder peso.
+  const quer = direcao(ctx.objetivo || 'manter');
 
   // Puxões de orelha.
   if (pct != null && pct < 60) say('adesaoBaixa', 'puxao', { pct });

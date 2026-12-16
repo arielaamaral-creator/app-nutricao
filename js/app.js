@@ -1,7 +1,7 @@
 import { iniciarAtualizacoes } from './atualizacao.js';
 import { pessoal, instalarPreparos, removerPreparos } from './preparos.js';
 import receitasSerie from './receitas-serie.js';
-import { evaluate, dailyTargets, pisoKcal, pesoReferencia, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
+import { evaluate, dailyTargets, pisoKcal, pesoReferencia, OBJETIVOS, OBJ_PESO, objetivoDe, escolhasDe, previsaoMeta, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
 import { planDay, portionLabel, estimateOut, sumMacros, macrosOf, MEALS, recipeSuggestions, dayNumber, mealKind } from './menu.js';
 import { planDayCustom, planAverage, optionTotal, itemMacros, chosenOption, generatePlan, recipeOption, refeicaoDoPlano } from './plan.js';
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
@@ -1228,6 +1228,26 @@ function openHowto(key) {
   if (host) mountBody3D(host, { sexo: state.profile.sexo || 'F', guide: key });
 }
 
+// Peso-meta: quanto falta e em quanto tempo no ritmo do plano de hoje.
+function metaResumo(p = state.profile) {
+  if (!(p.pesoMeta > 0)) return '';
+  const ev = currentEvaluation();
+  const peso = currentWeight() || ev?.peso;
+  if (!ev || !peso) return `<p class="hint meta-peso">🎯 Meta: ${fmt(p.pesoMeta, 1)} kg. Faça a avaliação para ver em quanto tempo chega.</p>`;
+  const r = previsaoMeta({ peso, meta: Number(p.pesoMeta), altura: ev.altura, kcalDia: targetsFor(ev, 'normal').kcal, gasto: ev.get });
+  if (!r) return '';
+  const kg = fmt(Math.abs(r.falta), 1);
+  let txt = r.chegou ? `🎯 Você chegou na meta de ${fmt(p.pesoMeta, 1)} kg! Que tal marcar "Manter o peso"?`
+    : `🎯 Meta: ${fmt(p.pesoMeta, 1)} kg. ${r.falta < 0 ? 'Faltam perder' : 'Faltam ganhar'} ${kg} kg.`;
+  if (r.semanas) txt += ` No ritmo do plano (cerca de ${fmt(Math.abs(r.kgSemana), 1)} kg por semana), umas ${r.semanas} semanas${r.semanas > 8 ? ` (≈ ${Math.round(r.semanas / 4.3)} meses)` : ''}. O ritmo real varia e o app ajusta pelo seu peso.`;
+  // Emagrecer + ganhar massa vai mais devagar: mostra a diferença para ela decidir.
+  if (r.semanas && p.objetivo === 'recompor') {
+    const r2 = previsaoMeta({ peso, meta: Number(p.pesoMeta), altura: ev.altura, kcalDia: dailyTargets(ev, 'perder').kcal, gasto: ev.get });
+    if (r2?.semanas) txt += ` Com o foco em ganhar massa o déficit é menor, para não perder músculo. Só com "Emagrecer", seriam umas ${r2.semanas} semanas.`;
+  }
+  return `<p class="hint meta-peso">${txt}</p>${r.avisos.map((x) => `<p class="hint aviso">⚠️ ${esc(x)}</p>`).join('')}`;
+}
+
 function renderResults(r, a) {
   const goal = GOALS[state.profile.objetivo] || GOALS.manter;
   const t = dailyTargets(r, state.profile.objetivo);
@@ -1245,6 +1265,7 @@ function renderResults(r, a) {
       ${r.rce ? tile('Cintura/altura', fmt(r.rce, 2), r.rce < 0.5 ? 'abaixo de 0,5' : 'acima de 0,5') : ''}
     </div>
     <p class="goal">Meta (${goal.nome.toLowerCase()}): <strong>${fmt(t.kcal)} kcal</strong> · proteína ${fmt(t.p)} g · carboidrato ${fmt(t.c)} g · gordura ${fmt(t.f)} g</p>
+    ${metaResumo()}
   </section>`;
 }
 
@@ -2675,9 +2696,11 @@ function renderProfile() {
           ${Object.entries(ACTIVITY).map(([k, v]) => `<option value="${k}" ${p.atividade === k ? 'selected' : ''}>${v.nome}</option>`).join('')}
         </select></label>
         <label class="switch-row"><span>Ajustar sozinho pelos treinos que eu registrar${(() => { const n = nivelAtual(); return n.subiu && p.atividadeAuto !== false ? `<small class="block">Agora: ${esc(ACTIVITY[n.nivel].nome.split(' (')[0])}, pelos seus treinos.</small>` : ''; })()}</span><input type="checkbox" class="switch" name="atividadeAuto" ${p.atividadeAuto !== false ? 'checked' : ''}></label>
-        <label>Objetivo <select name="objetivo">
-          ${Object.entries(GOALS).map(([k, v]) => `<option value="${k}" ${p.objetivo === k ? 'selected' : ''}>${v.nome}</option>`).join('')}
-        </select></label>
+        <fieldset class="chips-field obj-field"><legend>Objetivo <small>(pode marcar mais de um)</small></legend>
+          ${(() => { const sel = p.objetivos || escolhasDe(p.objetivo); return Object.entries(OBJETIVOS).map(([k, v]) => `<label class="chip"><input type="checkbox" name="objetivos" value="${k}" ${sel.includes(k) ? 'checked' : ''}> ${esc(v)}</label>`).join(''); })()}
+        </fieldset>
+        <label>Peso que quero alcançar (kg, opcional) <input name="pesoMeta" type="number" step="0.1" min="30" max="300" inputmode="decimal" placeholder="Ex.: 68" value="${esc(p.pesoMeta || '')}"></label>
+        ${metaResumo(p)}
 
         <button class="primary">Salvar</button>
       </form>
@@ -3921,6 +3944,10 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('change', (e) => {
+  // Objetivo: emagrecer, manter e ganhar peso são uma escolha só; "ganhar massa" soma com qualquer uma.
+  if (e.target.name === 'objetivos' && e.target.checked && OBJ_PESO.includes(e.target.value)) {
+    e.target.form.querySelectorAll('input[name="objetivos"]').forEach((i) => { if (i !== e.target && OBJ_PESO.includes(i.value)) i.checked = false; });
+  }
   const el = e.target;
   if (el.dataset.act === 'conv-aberto') { carregarPessoas('POST', '', { aberto: el.checked }); return; }
   if (el.dataset.act === 'compartilhar-saude') { state.prefs ||= {}; state.prefs.compartilharSaude = el.checked; toast(el.checked ? 'Ciclo, sintomas e caneta vão para o nutri.' : 'Ciclo, sintomas e caneta ficam só no celular.'); persist(); return; }
@@ -4224,7 +4251,7 @@ document.addEventListener('submit', (e) => {
     const fd = new FormData(form);
     const nasc = brParaISO(fd.get('nascimento'));
     if (!nasc) { const i = form.nascimento; i.setCustomValidity('Digite a data assim: 25/03/1990'); i.reportValidity(); return; }
-    state.profile = { ...(state.profile.foto ? { foto: state.profile.foto, fotoOriginal: state.profile.fotoOriginal, fotoAjuste: state.profile.fotoAjuste } : {}), nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: nasc, altura: num(fd.get('altura')), atividade: fd.get('atividade'), atividadeAuto: fd.get('atividadeAuto') === 'on', objetivo: fd.get('objetivo') };
+    state.profile = { ...(state.profile.foto ? { foto: state.profile.foto, fotoOriginal: state.profile.fotoOriginal, fotoAjuste: state.profile.fotoAjuste } : {}), nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: nasc, altura: num(fd.get('altura')), atividade: fd.get('atividade'), atividadeAuto: fd.get('atividadeAuto') === 'on', objetivos: fd.getAll('objetivos'), objetivo: objetivoDe(fd.getAll('objetivos')), pesoMeta: num(fd.get('pesoMeta')) || '' };
     persist();
     toast('Perfil salvo');
   } else if (kind === 'assessment') {

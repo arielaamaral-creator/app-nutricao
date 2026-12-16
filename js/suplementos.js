@@ -30,10 +30,11 @@ export function sugerirSuplementos(ctx) {
   const out = [];
   const add = (tipo, porque) => { if (!ja.has(tipo) && !out.some((x) => x.tipo === tipo)) out.push({ tipo, porque }); };
   const semLeite = al.has('lactose') || al.has('leite') || al.has('vegana');
-  if (ctx.treinosSemana >= 2 || ctx.objetivo === 'ganhar') add('creatina', 'Você treina com frequência: 3 g de creatina por dia é o suplemento com mais evidência para força e massa magra, e é seguro para a maioria das pessoas.');
+  const massa = ['ganhar', 'recompor', 'tonificar'].includes(ctx.objetivo);
+  if (ctx.treinosSemana >= 2 || massa) add('creatina', 'Você treina com frequência: 3 g de creatina por dia é o suplemento com mais evidência para força e massa magra, e é seguro para a maioria das pessoas.');
   if (ctx.caneta) add(semLeite ? 'albumina' : 'whey', 'Com a caneta a fome cai e fica difícil bater a proteína só com comida. Uma dose ajuda a proteger os músculos.');
-  if (ctx.objetivo === 'perder' && ctx.treinosSemana >= 2) add(semLeite ? 'albumina' : 'whey', 'Em déficit e treinando, a proteína alta preserva a massa magra. Uma dose no pós-treino facilita.');
-  if (ctx.objetivo === 'ganhar') add(semLeite ? 'albumina' : 'whey', 'Para ganhar massa, uma dose ajuda a fechar a proteína do dia.');
+  if (['perder', 'recompor'].includes(ctx.objetivo) && ctx.treinosSemana >= 2) add(semLeite ? 'albumina' : 'whey', 'Em déficit e treinando, a proteína alta preserva a massa magra. Uma dose no pós-treino facilita.');
+  if (massa && ctx.objetivo !== 'recompor') add(semLeite ? 'albumina' : 'whey', 'Para ganhar massa, uma dose ajuda a fechar a proteína do dia.');
   if (ctx.naoComePeixe || al.has('peixe') || al.has('vegana')) add('omega3', 'Você quase não come peixe: o ômega 3 ajuda o coração e a inflamação.');
   if (al.has('vegana') || al.has('vegetariana')) out.push({ tipo: null, porque: 'Na alimentação vegetariana ou vegana, a vitamina B12 costuma precisar de suplemento. Confirme com exame e um profissional.' });
   return out;

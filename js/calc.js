@@ -51,7 +51,65 @@ export const GOALS = {
   perder: { nome: 'Perder gordura', deficit: 500, deficitMax: 0.25, proteinaGkg: 1.6, proteinaMagra: 1.8, gorduraGkg: 0.8 },
   manter: { nome: 'Manter o peso', fatorKcal: 1.0, proteinaGkg: 1.4, proteinaMagra: 1.6, gorduraGkg: 0.9 },
   ganhar: { nome: 'Ganhar massa', fatorKcal: 1.1, proteinaGkg: 1.6, proteinaMagra: 1.8, gorduraGkg: 1.0 },
+  // Combinações (a pessoa pode marcar mais de um objetivo):
+  // Emagrecer + ganhar massa = recomposição: déficit pequeno (300 kcal, no máx. 15%) e proteína no alto da faixa
+  // (1,6–2,2 g/kg; ISSN 2017, Barakat 2020), para perder gordura sem sacrificar músculo. Pede treino de força.
+  recompor: { nome: 'Emagrecer e ganhar massa', deficit: 300, deficitMax: 0.15, proteinaGkg: 1.8, proteinaMagra: 2.0, gorduraGkg: 0.8 },
+  // Manter o peso + ganhar massa: calorias de manutenção, proteína alta.
+  tonificar: { nome: 'Manter o peso e ganhar massa', fatorKcal: 1.0, proteinaGkg: 1.8, proteinaMagra: 2.0, gorduraGkg: 0.9 },
+  // Engordar (sem foco em músculo): superávit maior, proteína de manutenção.
+  engordar: { nome: 'Ganhar peso', fatorKcal: 1.15, proteinaGkg: 1.4, proteinaMagra: 1.6, gorduraGkg: 1.0 },
 };
+
+// Escolhas que aparecem para a pessoa. Peso (emagrecer, manter, engordar) é uma escolha só; massa soma com qualquer uma.
+export const OBJETIVOS = {
+  emagrecer: 'Emagrecer',
+  manter: 'Manter o peso',
+  engordar: 'Ganhar peso',
+  massa: 'Ganhar massa muscular',
+};
+export const OBJ_PESO = ['emagrecer', 'manter', 'engordar'];
+
+/** Lista de escolhas → chave de GOALS usada nos cálculos. */
+export function objetivoDe(lista = []) {
+  const l = new Set(lista);
+  const massa = l.has('massa');
+  if (l.has('emagrecer')) return massa ? 'recompor' : 'perder';
+  if (l.has('engordar')) return massa ? 'ganhar' : 'engordar';
+  if (l.has('manter')) return massa ? 'tonificar' : 'manter';
+  return massa ? 'ganhar' : 'manter';
+}
+
+/** Chave de GOALS → lista de escolhas (para perfis antigos que só têm "objetivo"). */
+export function escolhasDe(objetivo) {
+  return { perder: ['emagrecer'], manter: ['manter'], ganhar: ['engordar', 'massa'], recompor: ['emagrecer', 'massa'], tonificar: ['manter', 'massa'], engordar: ['engordar'] }[objetivo] || ['manter'];
+}
+
+/** Para onde o peso deve ir: perder, manter ou ganhar (ritmo, recados do nutri). */
+export function direcao(objetivo) {
+  if (objetivo === 'perder' || objetivo === 'recompor') return 'perder';
+  if (objetivo === 'ganhar' || objetivo === 'engordar') return 'ganhar';
+  return 'manter';
+}
+
+/**
+ * Peso-meta: quanto falta e em quanto tempo, no ritmo do plano (7.700 kcal ≈ 1 kg de gordura).
+ * Avisa quando a meta não combina com o objetivo ou fica abaixo do IMC 18,5.
+ */
+export function previsaoMeta({ peso, meta, altura, kcalDia, gasto }) {
+  if (!(peso > 0) || !(meta > 0)) return null;
+  const falta = meta - peso;
+  const out = { falta, avisos: [] };
+  if (altura) {
+    const minimo = 18.5 * (altura / 100) ** 2;
+    if (meta < minimo) out.avisos.push(`Essa meta deixa o IMC abaixo de 18,5. Um peso saudável para a sua altura começa em ${minimo.toFixed(0)} kg.`);
+  }
+  if (Math.abs(falta) < 0.5) { out.chegou = true; return out; }
+  const kgSemana = gasto && kcalDia ? ((kcalDia - gasto) * 7) / 7700 : 0;
+  if (kgSemana && Math.sign(kgSemana) !== Math.sign(falta)) out.avisos.push(falta < 0 ? 'Sua meta é perder peso, mas o objetivo marcado não está em déficit. Marque "Emagrecer".' : 'Sua meta é ganhar peso, mas o objetivo marcado não está em superávit. Marque "Ganhar peso" ou "Ganhar massa muscular".');
+  else if (Math.abs(kgSemana) >= 0.05) { out.kgSemana = kgSemana; out.semanas = Math.ceil(Math.abs(falta / kgSemana)); }
+  return out;
+}
 
 /** Mínimo de calorias do dia: abaixo disso fica difícil cobrir vitaminas e minerais (1200 mulher, 1500 homem). */
 export function pisoKcal(sexo) {

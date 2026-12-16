@@ -15,7 +15,7 @@ export const DIAS_MANDADOS = 14;
 const SEMANAS_PESO = 8;
 
 const isoMenos = (hoje, dias) => { const d = new Date(hoje + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - dias); return d.toISOString().slice(0, 10); };
-const PERFIL = ['nome', 'sexo', 'nascimento', 'altura', 'atividade', 'objetivo', 'atividadeAuto'];
+const PERFIL = ['nome', 'sexo', 'nascimento', 'altura', 'atividade', 'objetivo', 'objetivos', 'atividadeAuto'];
 const TOPO = ['termos', 'excluded', 'customFoods', 'plan', 'prefs', 'nutriNotas', 'suplementos', 'receitas', 'atualizadoEm'];
 // Check-in: peso e notas de 1 a 10 (sem o texto livre).
 const CHECKIN = ['id', 'data', 'peso', 'escala', 'adesao', 'agua', 'exercicio', 'sono', 'estresse', 'energia', 'fome', 'semana'];
