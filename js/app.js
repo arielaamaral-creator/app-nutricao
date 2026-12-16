@@ -1999,7 +1999,7 @@ function renderPreparo() {
         }).join('')}
         ${check('montar', `<b>Montar e etiquetar as marmitas</b><small>${P.marmitas.total} potes · ${dur(P.tempo.montar)} · escreva o dia e a refeição na tampa</small>`)}
       </ul>
-      ${P.frescos.length ? `<h4>Fica para a hora</h4>${P.frescos.map((f) => `<p class="hint">• ${esc(f)}</p>`).join('')}` : ''}
+      ${P.frescos.length ? `<h4>Melhor na hora (ou congelado do jeito certo)</h4>${P.frescos.map((f) => `<p class="hint">• ${esc(f)}</p>`).join('')}` : ''}
     </section>
     ${P.receitas.length ? `<section class="card"><h3>Receitas da semana</h3>${P.receitas.map((r) => mealRecipeDetails(r.food).replace('<details class="bk-meal" open>', '<details class="bk-meal">')).join('')}</section>` : ''}
     <section class="card">

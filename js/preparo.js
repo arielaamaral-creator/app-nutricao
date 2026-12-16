@@ -25,11 +25,11 @@ const TAREFAS = {
   alcatra: { acao: 'Grelhar em bifes', onde: 'fogão', min: 20, ativo: 20, ordem: 4 },
   lombo: { acao: 'Temperar e assar', onde: 'forno', min: 50, ativo: 10, ordem: 4 },
   carneMoida: { acao: 'Refogar', onde: 'fogão', min: 20, ativo: 15, ordem: 4, dica: 'Faça uma base neutra (cebola, alho, tomate) e varie o tempero ao montar.' },
-  tilapia: { fresco: 'Peixe fica melhor feito na hora: deixe as porções temperadas e congeladas cruas, e asse em 15 minutos no dia.' },
-  merluza: { fresco: 'Peixe fica melhor feito na hora: deixe as porções temperadas e congeladas cruas, e asse em 15 minutos no dia.' },
-  salmao: { fresco: 'Salmão fica melhor feito na hora: porcione cru, congele e asse ou grelhe em 15 minutos no dia.' },
-  macarrao: { fresco: 'Macarrão fica melhor feito na hora (10 minutos). Se quiser deixar pronto, cozinhe 2 minutos a menos e misture um fio de azeite.' },
-  macarraoInt: { fresco: 'Macarrão fica melhor feito na hora (10 minutos). Se quiser deixar pronto, cozinhe 2 minutos a menos e misture um fio de azeite.' },
+  tilapia: { fresco: 'Peixe fica melhor feito na hora: congele os filés crus, já temperados e porcionados (até 3 meses). Passe para a geladeira na noite anterior e asse ou grelhe em 15 minutos. Peixe já assado dura só 2 dias na geladeira.' },
+  merluza: { fresco: 'Peixe fica melhor feito na hora: congele os filés crus, já temperados e porcionados (até 3 meses). Passe para a geladeira na noite anterior e asse ou grelhe em 15 minutos. Peixe já assado dura só 2 dias na geladeira.' },
+  salmao: { fresco: 'Salmão fica melhor feito na hora: porcione cru, congele (até 3 meses), passe para a geladeira na noite anterior e asse ou grelhe em 15 minutos.' },
+  macarrao: { fresco: 'Macarrão fica melhor feito na hora (10 minutos), mas congela bem: cozinhe 1 a 2 minutos a menos (bem al dente), esfrie logo em água fria, escorra, misture um fio de azeite e congele em saquinhos achatados, por porção (até 3 meses). Para servir, 1 minuto em água fervente ou direto no molho quente.' },
+  macarraoInt: { fresco: 'Macarrão fica melhor feito na hora (10 minutos), mas congela bem: cozinhe 1 a 2 minutos a menos (bem al dente), esfrie logo em água fria, escorra, misture um fio de azeite e congele em saquinhos achatados, por porção (até 3 meses). Para servir, 1 minuto em água fervente ou direto no molho quente.' },
   legumes: { acao: 'Cozinhar no vapor', onde: 'fogão', min: 12, ativo: 15, ordem: 5, dica: 'Deixe al dente: eles terminam de amolecer ao reaquecer.' },
   salada: { acao: 'Higienizar e guardar', onde: 'pia', min: 0, ativo: 20, ordem: 6, dica: 'Folhas secas em pote com papel-toalha duram até 5 dias. Tempere só na hora.' },
   ovo: { acao: 'Cozinhar', onde: 'fogão', min: 12, ativo: 3, ordem: 5, dica: 'Ovo cozido com casca dura até 7 dias na geladeira.' },
@@ -53,6 +53,7 @@ const ADIANTA = [
   [/cebola/, 'cebola picada (num pote fechado)'],
 ];
 const NA_HORA = [
+  [/crepe|panqueca/, 'os discos de massa (se quiser adiantar: faça, separe com papel-manteiga e congele até 2 meses; aqueça na frigideira)'],
   [/goma|tapioca|massa|ovo|ovos|farinha|aveia/, 'a massa (goma, ovos ou farinha)'],
   [/tomate|alface|rucula|folha|pepino|abacate/, 'tomate, folhas, pepino ou abacate (soltam água ou escurecem)'],
   [/pao|wrap|torrada|tortilha/, 'o pão ou o wrap (murcham)'],
@@ -64,7 +65,8 @@ export function modoReceita(food) {
   const ingr = semAcento(food.ingr || '') + ' ' + nm;
   if (!MONTAR.test(nm)) return { modo: 'pronto' };
   const adiantar = [...new Set(ADIANTA.filter(([re]) => re.test(ingr)).map(([, t]) => t))];
-  const naHora = [...new Set(NA_HORA.filter(([re]) => re.test(ingr)).map(([, t]) => t))];
+  let naHora = [...new Set(NA_HORA.filter(([re]) => re.test(ingr)).map(([, t]) => t))];
+  if (naHora.some((t) => t.startsWith('os discos'))) naHora = naHora.filter((t) => !t.startsWith('a massa'));
   return { modo: 'montar', adiantar: adiantar.slice(0, 4), naHora: naHora.slice(0, 3) };
 }
 
