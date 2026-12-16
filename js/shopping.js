@@ -2,7 +2,7 @@
 import { FOOD_BY_ID } from './foods.js';
 
 // Alimentos que aparecem prontos no cardápio mas se compram crus (fator cozido -> cru).
-const RAW = {
+export const RAW = {
   arroz: { nome: 'Arroz branco (cru)', f: 1 / 2.5 },
   arrozInt: { nome: 'Arroz integral (cru)', f: 1 / 2.4 },
   feijaoCarioca: { nome: 'Feijão carioca (cru)', f: 1 / 2.3 },

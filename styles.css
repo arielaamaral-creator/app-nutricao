@@ -814,3 +814,24 @@ button.fe-img { padding: 0; border: 0; background: none; width: 100%; display: b
 .rec-guia { font-size: .82rem; color: var(--muted); background: var(--brand-soft); border-radius: 10px; padding: .45rem .65rem; margin: .4rem 0; }
 .ms-item .it-mac { display: block; font-size: .75rem; color: var(--muted); }
 .tot-lbl { margin: .5rem 0 0; font-size: .78rem; color: var(--muted); }
+.pp-cfg { display: grid; gap: .5rem; margin: .6rem 0; }
+.pp-cfg label:not(.switch) { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.pp-resumo { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .7rem 0 .3rem; text-align: center; }
+.pp-resumo div { background: var(--brand-soft); border-radius: 12px; padding: .55rem .3rem; }
+.pp-resumo b { display: block; font-size: 1.05rem; }
+.pp-resumo small { color: var(--muted); font-size: .75rem; }
+.pp-list { list-style: none; padding: 0; margin: .4rem 0; }
+.pp-task { border-bottom: 1px solid var(--line); padding: .55rem 0; }
+.pp-task label { display: flex; gap: .6rem; align-items: flex-start; cursor: pointer; }
+.pp-task input { margin-top: .25rem; width: 1.1rem; height: 1.1rem; flex: 0 0 auto; }
+.pp-task small { display: block; color: var(--muted); font-size: .8rem; }
+.pp-task .pp-meta { font-size: .74rem; }
+.pp-task.done b { text-decoration: line-through; color: var(--muted); }
+.pp-dia { border-bottom: 1px solid var(--line); padding: .45rem 0; }
+.pp-dia summary { cursor: pointer; font-weight: 600; }
+.pp-ref { margin: .35rem 0; font-size: .85rem; line-height: 1.45; }
+.pp-ref small { color: var(--muted); }
+.pp-list .pp-task label { display: flex; flex-direction: row; gap: .6rem; align-items: flex-start; color: var(--text); text-align: left; font-weight: normal; margin: 0; }
+.pp-list .pp-task label > span { flex: 1; }
+.pp-list .pp-task b { color: var(--text); }
+.pp-list .pp-task.done b { color: var(--muted); }
