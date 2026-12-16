@@ -81,3 +81,26 @@ test('rótulo da porção fala como gente', () => {
 test('tokens ignoram acento e pontuação', () => {
   assert.deepEqual(tokens('Pão, de queijo (assado)'), ['pao', 'de', 'queijo', 'assado']);
 });
+
+import { alimentoDoRotulo, rotuloEstranho } from '../js/medidas.js';
+
+test('cadastro pelo rótulo: valores por porção viram por 100 g e a porção vira medida', () => {
+  const f = alimentoDoRotulo({ nome: 'Biscoito X', porcaoG: 30, porcaoNome: '6 biscoitos', base: 'porcao', kcal: 135, p: 2.1, c: 20, f: 5, fib: 0.9,
+    medidas: [{ nome: '1 unidade', g: 5 }, { nome: '', g: 0 }] });
+  assert.equal(f.kcal, 450);
+  assert.equal(f.p, 7);
+  assert.equal(f.fib, 3);
+  const ms = medidasDe(f);
+  assert.deepEqual(ms.map((m) => [m.nome, m.g]), [['gramas', 1], ['porção (6 biscoitos)', 30], ['unidade', 5]]);
+  assert.equal(medidaPadrao(f).g, 30, 'começa em 1 porção');
+  assert.ok(!rotuloEstranho(f));
+});
+
+test('cadastro pelo rótulo: por 100 g fica igual; bebida ganha ml; porção errada é avisada', () => {
+  const s = alimentoDoRotulo({ nome: 'Suco Z', porcaoG: 200, porcaoUnid: 'ml', porcaoNome: '1 copo', base: '100', kcal: 40, p: 0, c: 10, f: 0 });
+  assert.equal(s.kcal, 40);
+  assert.ok(ehLiquido(s));
+  assert.equal(medidaPadrao(s).nome, 'copo');
+  const errado = alimentoDoRotulo({ nome: 'Y', porcaoG: 3, base: 'porcao', kcal: 120, p: 1, c: 20, f: 3 });
+  assert.ok(rotuloEstranho(errado));
+});

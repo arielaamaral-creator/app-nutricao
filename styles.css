@@ -840,3 +840,16 @@ button.fe-img { padding: 0; border: 0; background: none; width: 100%; display: b
 .pk-macs .p b { color: #d0587e; } .pk-macs .c b { color: #d99a1e; } .pk-macs .g b { color: #6f8fd8; } .pk-macs .fb b { color: #4c9a6a; }
 .fd-more:empty { display: none; }
 .pk-list li:first-child .result { border-top: 0; }
+.ed-edit { all: unset; cursor: pointer; display: block; min-width: 0; }
+.ed-edit:focus-visible { outline: 2px solid var(--brand); border-radius: 6px; }
+/* Cadastro pelo rótulo */
+.rot-box { border: 1px solid var(--line); border-radius: 12px; padding: .6rem .75rem .2rem; margin: 0 0 .7rem; }
+.rot-box legend { font-size: .85rem; font-weight: 600; padding: 0 .3rem; }
+.rot-porcao { display: grid; grid-template-columns: 1fr .8fr 1.8fr; gap: .5rem; }
+.rot-med { grid-template-columns: 2fr 1fr; }
+.rot-base { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: .6rem; font-size: .85rem; color: var(--muted); }
+.rot-base .chip { flex-direction: row; align-items: center; gap: .3rem; margin: 0; padding: .3rem .6rem; border: 1px solid var(--line); border-radius: 99px; color: inherit; }
+.rot-base .chip:has(input:checked) { background: var(--brand); color: #fff; border-color: var(--brand); }
+.rot-base .chip input { margin: 0; }
+.rot-extra { margin-bottom: .7rem; }
+.rot-extra summary { cursor: pointer; color: var(--brand); font-size: .9rem; margin-bottom: .4rem; }

@@ -155,8 +155,11 @@ export function medidasDe(food) {
   // Receita: a porção da ficha.
   if (food.receita) { add('porção da receita', food.unidade?.g || 100); return out; }
   // A medida que o alimento já tinha (tabela do app, embalagem do produto) vem primeiro.
-  if (food.unidade?.g > 0 && !(food.unidade.nome === 'porção' && food.unidade.g === 100)) add(food.unidade.nome, food.unidade.g);
-  for (const [nome, g] of regra?.[1] || []) add(nome, g);
+  if (food.unidade?.g > 0 && (food.rotulo || !(food.unidade.nome === 'porção' && food.unidade.g === 100))) add(food.unidade.nome, food.unidade.g);
+  // Medidas que a pessoa cadastrou no alimento.
+  for (const m of food.medidas || []) add(m.nome, m.g);
+  // Alimento cadastrado pelo rótulo usa só as medidas dele; os outros ganham as medidas caseiras.
+  if (!food.rotulo) for (const [nome, g] of regra?.[1] || []) add(nome, g);
   if (food.porcaoEmbalagem > 0) add(`porção da embalagem (${Math.round(food.porcaoEmbalagem)} g)`, food.porcaoEmbalagem);
   return out;
 }
@@ -174,7 +177,7 @@ export function medidaPadrao(food) {
   return ms.find(ehCaseira) || ms.find((m) => m.id === 'ml') || ms[0];
 }
 
-const pluralW = (w) => (/[aeiouéêó]$/.test(w) ? w + 's' : /[rz]$/.test(w) ? w + 'es' : /m$/.test(w) ? w.slice(0, -1) + 'ns' : /l$/.test(w) ? w.slice(0, -1) + 'is' : w);
+const pluralW = (w) => (/ão$/.test(w) ? w.slice(0, -2) + 'ões' : /[aeiouéêó]$/.test(w) ? w + 's' : /[rz]$/.test(w) ? w + 'es' : /m$/.test(w) ? w.slice(0, -1) + 'ns' : /l$/.test(w) ? w.slice(0, -1) + 'is' : w);
 const ADJ = /^(média|médio|grande|pequena|pequeno|cheia|cheio|fina|fino|grossa|grosso|rasa|raso)$/;
 // "unidade média" → "unidades médias"; "colher de sopa cheia" → "colheres de sopa cheias".
 const plural1 = (s) => {
@@ -197,4 +200,39 @@ export function rotuloMedida(qtd, medida) {
   const base = medida.nome.replace(/\s*\(\d+ (ml|g)\)/, '');
   const nome = q > 1 && !/^\d/.test(base) ? plural1(base) : base;
   return `${qs} ${nome} (${g} ${unit})`;
+}
+
+/**
+ * Monta um alimento a partir do rótulo, como no MyFitnessPal: a porção (ex.: 30 g, "1 fatia"),
+ * se os valores são por porção ou por 100 g, e medidas extras. Guarda tudo por 100 g.
+ * dados: { nome, marca, grupo, porcaoG, porcaoUnid ('g'|'ml'), porcaoNome, base ('porcao'|'100'),
+ *          kcal, p, c, f, fib, medidas: [{ nome, g }] }
+ */
+export function alimentoDoRotulo(d) {
+  const porcaoG = Number(d.porcaoG) > 0 ? Number(d.porcaoG) : 100;
+  const fator = d.base === '100' ? 1 : 100 / porcaoG;
+  const v = (x) => Math.round((Number(x) || 0) * fator * 10) / 10;
+  let nomePorcao = String(d.porcaoNome || '').trim().replace(/^1\s+/, '') || 'porção';
+  // "2 biscoitos" vira "porção (2 biscoitos)", para dar "1,5 porção (2 biscoitos)" na hora de registrar.
+  if (/^\d/.test(nomePorcao)) nomePorcao = `porção (${nomePorcao})`;
+  const food = {
+    nome: String(d.nome || '').trim(),
+    grupo: d.grupo || 'outros',
+    kcal: Math.round((Number(d.kcal) || 0) * fator),
+    p: v(d.p), c: v(d.c), f: v(d.f),
+    unidade: { nome: nomePorcao, g: porcaoG },
+    rotulo: true,
+  };
+  if (d.fib !== '' && d.fib != null && !Number.isNaN(Number(d.fib))) food.fib = v(d.fib);
+  if (String(d.marca || '').trim()) food.marca = String(d.marca).trim();
+  if (d.porcaoUnid === 'ml') food.liquido = true;
+  const extras = (d.medidas || []).filter((m) => String(m.nome || '').trim() && Number(m.g) > 0)
+    .map((m) => ({ nome: String(m.nome).trim().replace(/^1\s+/, ''), g: Number(m.g) }));
+  if (extras.length) food.medidas = extras;
+  return food;
+}
+
+/** Valores por 100 g passam do possível? (ex.: porção errada) */
+export function rotuloEstranho(food) {
+  return food.kcal > 950 || food.p > 100 || food.c > 100 || food.f > 100;
 }
