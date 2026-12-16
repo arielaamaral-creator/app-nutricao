@@ -1540,12 +1540,37 @@ function weekMeals(dates) {
     const day = state.days[date] || { date, tipo: 'normal', meals: {}, overrides: {}, extras: [], planChoice: {} };
     if (own) {
       const p = planDayCustom(state.plan, { ...day, meals: {}, extras: [] }, state.prefs);
-      return { date, meals: p.meals.map((m) => ({ id: m.meal.id, nome: m.meal.nome, kind: mealKind(m.meal), items: m.items })) };
+      return { date, meals: p.meals.map((m) => ({ id: m.meal.id, nome: m.meal.nome, kind: mealKind(m.meal), items: m.items, meal: m.meal, target: chosenOption(m.meal, day) ? optionTotal(chosenOption(m.meal, day)) : m.total })) };
     }
     if (!ev) return { date, meals: [] };
     const p = planDay(withBonus(targetsFor(ev, day.tipo), day), { ...day, meals: {}, extras: [] }, state.excluded, prefsDoDia(day));
-    return { date, meals: p.meals.map((m) => ({ id: m.meal.id, nome: m.meal.nome, kind: m.meal.lanche ? 'lanche' : mealKind(m.meal), items: m.plan?.items || [] })) };
+    return { date, meals: p.meals.map((m) => ({ id: m.meal.id, nome: m.meal.nome, kind: m.meal.lanche ? 'lanche' : mealKind(m.meal), items: m.plan?.items || [], meal: m.meal, target: m.target ? { kcal: m.target.p * 4 + m.target.c * 4 + m.target.f * 9, ...m.target } : null })) };
   });
+}
+
+// Escolha do que preparar: quais refeições entram e, em cada uma, a opção do plano ou uma receita para a semana toda.
+function preparoEscolhas(refs, incluir, escolhas) {
+  const own = usingOwnPlan();
+  const linha = (m) => {
+    const on = incluir.includes(m.id);
+    const atual = escolhas[m.id] || '';
+    let opts = `<option value="">${own ? 'Como está no plano (cada dia uma opção)' : 'Como o app montou (varia por dia)'}</option>`;
+    if (own) {
+      const pm = state.plan.refeicoes.find((r) => r.id === m.id);
+      if (pm?.opcoes.length > 1) opts += `<optgroup label="Opção do plano a semana toda">${pm.opcoes.map((o, i) => `<option value="opt:${esc(o.id)}" ${atual === 'opt:' + o.id ? 'selected' : ''}>${esc(o.nome || 'Opção ' + (i + 1))}</option>`).join('')}</optgroup>`;
+    }
+    const sugs = m.target ? recipeSuggestions(m.meal, m.target, dayNumber(todayStr()), state.excluded, 6, [], {}) : [];
+    const cur = atual.startsWith('rec:') ? FOOD_BY_ID[atual.slice(4)] : null;
+    const lista = cur && !sugs.some((x) => x.food.id === cur.id) ? [{ food: cur, resumo: '' }, ...sugs] : sugs;
+    if (lista.length) opts += `<optgroup label="Receita para a semana toda">${lista.map((x) => `<option value="rec:${esc(x.food.id)}" ${atual === 'rec:' + x.food.id ? 'selected' : ''}>${esc(x.food.nome)}${x.resumo ? ' ' + esc(x.resumo) : ''}</option>`).join('')}</optgroup>`;
+    return `<div class="pp-esc ${on ? 'on' : ''}">
+      <label class="pp-esc-top"><input type="checkbox" data-act="pp-ref" data-meal="${esc(m.id)}" ${on ? 'checked' : ''}><b>${esc(m.nome)}</b></label>
+      ${on ? `<select data-act="pp-escolha" data-meal="${esc(m.id)}" aria-label="O que preparar no ${esc(m.nome)}">${opts}</select>` : ''}
+    </div>`;
+  };
+  return `<h3 class="pp-sub">O que você quer preparar?</h3>
+    <p class="hint">Marque as refeições que vão para o preparo. Em cada uma, deixe como está no plano, escolha uma opção ou uma receita para repetir nos dias do preparo. O plano do dia muda junto.</p>
+    <div class="pp-escolhas">${refs.map(linha).join('')}</div>`;
 }
 
 // Lembrete no Início: na véspera e no dia do preparo.
@@ -1574,7 +1599,11 @@ function preparoSet() { return state.preparo || (state.preparo = structuredClone
 function renderPreparo() {
   const cfg = preparoCfg();
   const per = diasDoPreparo(cfg, todayStr());
-  const P = planoPreparo(weekMeals(per.dias), { geladeiraDias: Math.min(3, per.dias.length) });
+  const semana = weekMeals(per.dias);
+  const refs = semana[0]?.meals || [];
+  const incluir = cfg.refeicoes || refs.filter((m) => m.kind === 'principal').map((m) => m.id);
+  const P = planoPreparo(semana, { geladeiraDias: Math.min(3, per.dias.length), incluir });
+  const escolhas = cfg.escolhas?.[per.inicio] || {};
   const chave = per.inicio;
   const feitos = cfg.feitos?.[chave] || [];
   const quando = per.inicio === todayStr() ? 'Hoje' : `${DIAS[per.diaSemana]}, ${dateBR(per.inicio)}`;
@@ -1591,6 +1620,7 @@ function renderPreparo() {
         <label>Horário <input type="time" value="${esc(cfg.hora || '09:00')}" data-act="pp-hora"></label>
         <label class="switch"><input type="checkbox" data-act="pp-dois" ${doisDias ? 'checked' : ''}> Dividir em 2 preparos (${DIAS[cfg.dias[0]]} e ${DIAS[(Number(cfg.dias[0]) + 3) % 7]}), sem precisar de freezer</label>
       </div>
+      ${refs.length ? preparoEscolhas(refs, incluir, escolhas) : ''}
       ${vazio ? '<p class="muted">Ainda não há cardápio para calcular. Faça uma avaliação ou monte Meu plano.</p>' : `
       <div class="pp-resumo">
         <div><b>${quando}</b><small>às ${esc(cfg.hora || '09:00')}</small></div>
@@ -3398,6 +3428,30 @@ document.addEventListener('change', (e) => {
   }
   if (act === 'pp-dois') { const cfg = preparoSet(); const d0 = Number(cfg.dias[0]) || 0; cfg.dias = el.checked ? [d0, (d0 + 3) % 7] : [d0]; return persist(); }
   if (act === 'pp-dia') { const cfg = preparoSet(); const d0 = Number(el.value) || 0; cfg.dias = cfg.dias.length > 1 ? [d0, (d0 + 3) % 7] : [d0]; return persist(); }
+  if (act === 'pp-ref') {
+    const cfg = preparoSet(); const per = diasDoPreparo(cfg, todayStr());
+    const refs = weekMeals([per.inicio])[0]?.meals || [];
+    const cur = cfg.refeicoes || refs.filter((m) => m.kind === 'principal').map((m) => m.id);
+    cfg.refeicoes = el.checked ? [...new Set([...cur, el.dataset.meal])] : cur.filter((x) => x !== el.dataset.meal);
+    return persist();
+  }
+  if (act === 'pp-escolha') {
+    const cfg = preparoSet(); const per = diasDoPreparo(cfg, todayStr());
+    const meal = el.dataset.meal; const v = el.value;
+    cfg.escolhas = { [per.inicio]: { ...(cfg.escolhas?.[per.inicio] || {}), [meal]: v } };
+    if (!v) delete cfg.escolhas[per.inicio][meal];
+    const own = usingOwnPlan();
+    for (const date of per.dias) {
+      const d = getDay(date);
+      if (d.meals[meal] && d.meals[meal].status !== 'pendente') continue; // não mexe no que já foi comido
+      if (d.receitas) delete d.receitas[meal];
+      delete d.planChoice[meal];
+      if (v.startsWith('opt:')) d.planChoice[meal] = v.slice(4);
+      if (v.startsWith('rec:')) d.receitas = { ...(d.receitas || {}), [meal]: own ? `${v.slice(4)}|100` : v.slice(4) };
+    }
+    toast(v ? 'Escolha aplicada nos dias do preparo' : 'Voltou a seguir o plano');
+    return persist();
+  }
   if (act === 'pp-hora') { preparoSet().hora = el.value || '09:00'; return persist(); }
   if (act === 'shop-toggle') {
     const id = el.dataset.id;

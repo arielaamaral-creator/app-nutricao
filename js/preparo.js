@@ -51,6 +51,8 @@ function qtd(g) {
  */
 export function planoPreparo(dias, opts = {}) {
   const geladeiraDias = opts.geladeiraDias ?? 3;
+  // Refeições que entram no preparo (padrão: almoço e jantar).
+  const incluir = opts.incluir ? new Set(opts.incluir) : null;
   const acc = {};
   const receitas = {};
   const frescos = new Map();
@@ -59,7 +61,9 @@ export function planoPreparo(dias, opts = {}) {
   dias.forEach((d, i) => {
     const linhas = [];
     for (const m of d.meals || []) {
+      if (incluir ? !incluir.has(m.id) : m.kind !== 'principal' && !(m.items || []).some((x) => x.food?.receita || x.food?.id === 'ovo')) continue;
       const principal = m.kind === 'principal';
+      const escolhida = !!incluir;
       const its = (m.items || []).filter((it) => it.food && it.g > 0);
       let entra = false;
       for (const it of its) {
@@ -73,12 +77,13 @@ export function planoPreparo(dias, opts = {}) {
         }
         const t = TAREFAS[f.id];
         if (!t) continue;
-        if (!principal && f.id !== 'ovo') continue; // café e lanches: só ovo cozido entra no lote
+        if (!principal && !escolhida && f.id !== 'ovo') continue; // sem escolha: de café e lanches só ovo cozido entra no lote
         if (t.fresco) { frescos.set(t.fresco, [...(frescos.get(t.fresco) || []), f.nome]); continue; }
         const a = (acc[f.id] ||= { food: f, g: 0, porcoes: 0 });
         a.g += it.g; a.porcoes++;
         if (principal) entra = true;
       }
+      if (!principal && entra && escolhida) linhas.push({ id: m.id, nome: m.nome, items: its, freezer: false, pote: false });
       if (principal && entra) {
         marmitas++;
         if (i < geladeiraDias) geladeira++; else freezer++;
