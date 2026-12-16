@@ -15,7 +15,7 @@ export function aceitarTermos() {
 
 export const TERMOS_HTML = `
 <h3>1. Para que serve</h3>
-<p>O Nutri de Bolso é um app pessoal e gratuito para organizar alimentação, água, treinos e evolução do corpo. Não tem fins comerciais, propaganda nem venda de dados.</p>
+<p>O Nutri de Bolso é um app de uso pessoal para organizar alimentação, água, treinos e evolução do corpo.</p>
 <h3>2. Não substitui médico nem nutricionista</h3>
 <p>Metas, cardápios, receitas e as conversas com o nutri na IA são estimativas educativas. Eles <b>não substituem consulta com médico ou nutricionista</b>. Se você está grávida ou amamentando, tem alguma doença, usa remédios (inclusive canetas para emagrecer), já teve transtorno alimentar ou tem menos de 18 anos, procure acompanhamento profissional antes de seguir o plano. Diante de mal-estar ou sintomas, procure atendimento.</p>
 <h3>3. Seus dados ficam no seu celular</h3>
