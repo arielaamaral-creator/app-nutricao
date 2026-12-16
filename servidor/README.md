@@ -51,9 +51,11 @@ No app do celular: **Perfil → Conectar ao Claude**, cole o endereço e a `SYNC
 
 O endereço do conector funciona como senha. Se vazar, rode `npx wrangler secret put MCP_SEGREDO` com outro valor e troque o endereço no Claude.
 
-## Convidar outras pessoas
+## Outras pessoas usando o seu servidor
 
-A dona do servidor vê em 👤 → Conexões → **Convidar pessoas** um link fixo (mande pelo WhatsApp). Quem abre o link cria a própria conta com um toque e recebe senha e endereço de conector próprios; os dados de cada pessoa ficam separados. "Trocar o link" faz o antigo parar de valer (quem já entrou continua), e dá para tirar uma pessoa da lista.
+Qualquer pessoa que instalar o app (APK, site ou iPhone) pode tocar em 👤 → Conexões → "Conectar meu nutri à IA". O app cria a conta dela neste servidor (`/api/entrar`), com senha e endereço de conector próprios, e manda só um resumo dos dados (js/privacidade.js). A dona vê quem usa em Conexões → "Pessoas usando o nutri", pode tirar alguém e fechar para pessoas novas.
+
+Limites para o plano grátis não estourar (em `LIMITES`, no worker.js): 3 contas novas por IP por dia, 100 por dia no total, 1000 no máximo e 3000 pedidos por conta por dia. Contas sem uso por 90 dias são apagadas pelo cron diário.
 
 Para ligar isso num servidor que já existia, crie as tabelas novas e publique de novo:
 

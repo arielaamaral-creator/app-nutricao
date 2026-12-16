@@ -155,3 +155,5 @@ label.check input { width: auto; margin-top: .2rem; }
 .nuvem-card .senha-campo input { flex: 1; }
 .nuvem-erro { background: #fde8e8; color: #8a1c1c; border-radius: 10px; padding: .55rem .75rem; margin: .4rem 0; }
 .codigo-rec { font: 600 1.15rem/1.4 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .06em; text-align: center; padding: .8rem; border: 2px dashed currentColor; border-radius: 12px; margin: .6rem 0; word-break: break-all; }
+.ja-tenho { margin-top: 1rem; }
+.ja-tenho summary { cursor: pointer; color: var(--brand); font-weight: 600; font-size: .9rem; }

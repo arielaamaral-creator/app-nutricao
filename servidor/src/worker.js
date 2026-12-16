@@ -1,8 +1,8 @@
 // Servidor do app Nutri na Cloudflare (conta da própria pessoa).
 // - /api/sync: o app do celular guarda e busca os dados (senha SYNC_SENHA).
 // - /mcp/<MCP_SEGREDO>: conector para o Claude (ou ChatGPT, Le Chat...) conversar e ajustar o cardápio.
-// - Convites: a dona tem um link de convite fixo (/api/convites); quem abre cria a conta
-//   (/api/entrar) e recebe senha e conector próprios. Cada conta só vê os próprios dados.
+// - Qualquer pessoa com o app cria a própria conexão (/api/entrar) e recebe senha e conector
+//   próprios, com limites por IP/dia e por conta/dia. A dona vê quem usa e abre/fecha (/api/convites). Cada conta só vê os próprios dados.
 import { mcp } from './mcp.js';
 import { nuvem, limparNuvem } from './nuvem.js';
 import { lerTudo, enfileirar, gravar } from './db.js';
@@ -38,12 +38,18 @@ function aleatorio(bytes) {
   const b = crypto.getRandomValues(new Uint8Array(bytes));
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-// Sem letras que confundem (0/O, 1/I/L).
-const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-function codigoConvite() {
-  const b = crypto.getRandomValues(new Uint8Array(8));
-  return [...b].map((x) => LETRAS[x % LETRAS.length]).join('');
+// Limites para o plano grátis da Cloudflare não estourar (contagem por dia, em UTC).
+export const LIMITES = { contasPorIp: 3, contasPorDia: 100, contasMax: 1000, pedidosPorConta: 3000 };
+const hojeUtc = () => new Date().toISOString().slice(0, 10);
+/** Soma 1 no contador do dia; devolve false se passou do máximo. */
+async function contar(env, chave, max) {
+  const dia = hojeUtc();
+  const row = await env.DB.prepare(`INSERT INTO limites (chave, dia, n) VALUES (?, ?, 1)
+    ON CONFLICT(chave) DO UPDATE SET n = CASE WHEN dia = excluded.dia THEN n + 1 ELSE 1 END, dia = excluded.dia
+    RETURNING n`).bind(chave, dia).first();
+  return (row?.n || 1) <= max;
 }
+const aberto = async (env) => ((await env.DB.prepare("SELECT valor FROM config WHERE chave = 'aberto'").first())?.valor ?? '1') !== '0';
 
 /** Quem está chamando: { conta: null } = dona; { conta: id } = convidada; null = senha errada. */
 async function quem(senha, env) {
@@ -65,7 +71,10 @@ async function apagarConta(env, conta) {
 async function sync(req, env) {
   const q = await quem(senhaDe(req), env);
   if (!q) return json({ erro: 'senha' }, 401);
-  if (q.conta) await env.DB.prepare('UPDATE contas SET visto_em = ? WHERE id = ?').bind(new Date().toISOString(), q.conta).run();
+  if (q.conta) {
+    if (!(await contar(env, `conta:${q.conta}`, LIMITES.pedidosPorConta))) return json({ erro: 'limite do dia' }, 429);
+    await env.DB.prepare('UPDATE contas SET visto_em = ? WHERE id = ?').bind(new Date().toISOString(), q.conta).run();
+  }
   if (req.method === 'GET') return json({ ...(await lerTudo(env, q.conta)), papel: q.conta ? 'convidada' : 'dona' });
   if (req.method === 'PUT') {
     let body;
@@ -79,31 +88,26 @@ async function sync(req, env) {
   return json({ erro: 'método' }, 405);
 }
 
-// Dona do servidor. GET: link de convite atual (cria na primeira vez) e quem entrou.
-// POST: troca o link (o antigo para de valer). DELETE ?conta=id tira uma pessoa; DELETE sem conta desliga o convite.
+// Dona do servidor: GET mostra se está aberto para pessoas novas e quem usa; POST {aberto} abre/fecha;
+// DELETE ?conta=id tira uma pessoa (apaga a conta e os dados dela).
 async function convites(req, env) {
   const q = await quem(senhaDe(req), env);
   if (!q) return json({ erro: 'senha' }, 401);
-  if (q.conta) return json({ erro: 'só a dona do servidor convida' }, 403);
-  const agora = new Date().toISOString();
+  if (q.conta) return json({ erro: 'só a dona do servidor' }, 403);
   const lista = async () => {
-    const atual = await env.DB.prepare('SELECT codigo, usos FROM convites WHERE ativo = 1 ORDER BY criado_em DESC').first();
     const contas = (await env.DB.prepare('SELECT id, nome, criada_em, visto_em FROM contas ORDER BY criada_em').all()).results;
-    return json({ codigo: atual?.codigo || null, usos: atual?.usos || 0, contas });
+    return json({ aberto: await aberto(env), contas, limites: LIMITES });
   };
-  const novo = async () => env.DB.batch([
-    env.DB.prepare('UPDATE convites SET ativo = 0 WHERE ativo = 1'),
-    env.DB.prepare('INSERT INTO convites (codigo, criado_em) VALUES (?, ?)').bind(codigoConvite(), agora),
-  ]);
-  if (req.method === 'GET') {
-    const temAlgum = await env.DB.prepare('SELECT 1 AS x FROM convites LIMIT 1').first();
-    if (!temAlgum) await novo();
+  if (req.method === 'GET') return lista();
+  if (req.method === 'POST') {
+    let body = {};
+    try { body = await req.json(); } catch { /* sem corpo */ }
+    await env.DB.prepare("INSERT INTO config (chave, valor) VALUES ('aberto', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor").bind(body.aberto === false ? '0' : '1').run();
     return lista();
   }
-  if (req.method === 'POST') { await novo(); return lista(); }
   if (req.method === 'DELETE') {
     const conta = new URL(req.url).searchParams.get('conta');
-    if (!conta) { await env.DB.prepare('UPDATE convites SET ativo = 0 WHERE ativo = 1').run(); return lista(); }
+    if (!conta) return json({ erro: 'faltou conta' }, 400);
     await apagarConta(env, conta);
     return lista();
   }
@@ -128,24 +132,25 @@ export async function limparParadas(env, agora = Date.now()) {
   return velhas.length;
 }
 
-// Pessoa convidada: usa o código do link para criar uma conta própria (senha do app + endereço do conector).
+// Qualquer pessoa com o app cria a própria conexão (senha do app + endereço do conector).
 async function entrar(req, env) {
   if (req.method !== 'POST') return json({ erro: 'método' }, 405);
   let body;
   try { body = await req.json(); } catch { return json({ erro: 'JSON inválido' }, 400); }
-  const codigo = String(body?.codigo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const nome = String(body?.nome || '').trim().slice(0, 40) || 'Convidada';
-  if (codigo.length !== 8) return json({ erro: 'código' }, 400);
-  const conv = await env.DB.prepare('SELECT codigo FROM convites WHERE codigo = ? AND ativo = 1').bind(codigo).first();
-  if (!conv) return json({ erro: 'Esse convite não vale mais. Peça o link novo para quem te convidou.' }, 404);
+  if (!body?.aceite) return json({ erro: 'Para conectar, é preciso concordar com o que vai para o servidor.' }, 400);
+  if (!(await aberto(env))) return json({ erro: 'O nutri na IA não está aceitando pessoas novas agora. Você pode usar o copiar e colar na aba Nutri.' }, 403);
+  const total = (await env.DB.prepare('SELECT COUNT(*) AS n FROM contas').first())?.n || 0;
+  if (total >= LIMITES.contasMax) return json({ erro: 'As vagas do nutri na IA acabaram por enquanto. Você pode usar o copiar e colar na aba Nutri.' }, 403);
+  const ip = req.headers.get('cf-connecting-ip') || 'sem-ip';
+  if (!(await contar(env, `ip:${await sha256(ip)}`, LIMITES.contasPorIp)) || !(await contar(env, 'contas-dia', LIMITES.contasPorDia))) {
+    return json({ erro: 'Muitas conexões criadas hoje. Tente de novo amanhã.' }, 429);
+  }
+  const nome = String(body?.nome || '').trim().slice(0, 40) || 'Sem nome';
   const id = crypto.randomUUID();
   const token = aleatorio(24);
   const segredo = aleatorio(18);
   const agora = new Date().toISOString();
-  await env.DB.batch([
-    env.DB.prepare('INSERT INTO contas (id, nome, token_hash, mcp, criada_em, visto_em) VALUES (?, ?, ?, ?, ?, ?)').bind(id, nome, await sha256(token), segredo, agora, agora),
-    env.DB.prepare('UPDATE convites SET usos = usos + 1 WHERE codigo = ?').bind(codigo),
-  ]);
+  await env.DB.prepare('INSERT INTO contas (id, nome, token_hash, mcp, criada_em, visto_em) VALUES (?, ?, ?, ?, ?, ?)').bind(id, nome, await sha256(token), segredo, agora, agora).run();
   const origem = new URL(req.url).origin;
   return json({ ok: true, url: origem, token, mcp: `${origem}/mcp/${segredo}` });
 }
@@ -156,6 +161,7 @@ async function saude(req, env) {
   if (req.method !== 'POST') return json({ erro: 'método' }, 405);
   const q = await quem(senhaDe(req), env);
   if (!q) return json({ erro: 'senha' }, 401);
+  if (q.conta && !(await contar(env, `conta:${q.conta}`, LIMITES.pedidosPorConta))) return json({ erro: 'limite do dia' }, 429);
   let body;
   try { body = await req.json(); } catch { return json({ erro: 'JSON inválido' }, 400); }
   const ops = healthOps(body);
@@ -179,6 +185,7 @@ export default {
       if (env.MCP_SEGREDO && igual(m[1], env.MCP_SEGREDO)) return mcp(req, env);
       const conta = await env.DB.prepare('SELECT id FROM contas WHERE mcp = ?').bind(m[1]).first().catch(() => null);
       if (!conta) return new Response('Não encontrado', { status: 404 });
+      if (!(await contar(env, `conta:${conta.id}`, LIMITES.pedidosPorConta))) return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Limite de uso do dia atingido. Volte amanhã.' } }, { status: 429 });
       return mcp(req, env, conta.id);
     }
     if (url.pathname === '/') return new Response('Servidor do Nutri funcionando. O app fica no GitHub Pages.', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
