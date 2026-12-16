@@ -1,4 +1,6 @@
 // Termos de uso e privacidade: aparecem na primeira abertura e a pessoa toca em "Concordo".
+// COMO MUDAR: edite o texto em TERMOS_HTML (lá embaixo) direto no GitHub e troque TERMOS_VERSAO
+// pela data do dia (aaaa-mm-dd). Com a versão nova, todo mundo vê os termos de novo e aceita.
 // O aceite fica no aparelho (nutri:termos) e no estado (state.termos), que vai junto na sincronização.
 export const TERMOS_VERSAO = '2026-12-16';
 const KEY = 'nutri:termos';
