@@ -2768,7 +2768,7 @@ function renderSyncSettings() {
   return `<section class="card">
     <h2>Conectar ao Claude ou outra IA</h2>
     <p class="hint">Conectado, você conversa com o nutri no Claude, no ChatGPT ou no Le Chat, e ele vê seu cardápio e ajusta tudo aqui sozinho.</p>
-    ${cfg ? `<p><strong>✓ Conectado</strong>.${st ? ` <small>${esc(st)}</small>` : ''}</p>
+    ${cfg ? `${st?.startsWith('Não') ? `<p class="error">${esc(st)}</p>` : ''}
       <form data-form="claude-proj" class="stack claude-proj">
         <label>Link do seu projeto "Nutri de bolso" no Claude <input name="link" type="url" value="${esc(state.prefs?.claudeProjeto || '')}" placeholder="https://claude.ai/..." autocomplete="off"></label>
         <p class="hint">Abra o projeto no claude.ai, copie o endereço da barra e cole aqui. Aí o botão "Abrir o Claude" vai direto para a conversa com o seu Nutri.</p>
