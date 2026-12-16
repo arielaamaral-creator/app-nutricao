@@ -5,6 +5,7 @@
 //   próprios, com limites por IP/dia e por conta/dia. A dona vê quem usa e abre/fecha (/api/convites). Cada conta só vê os próprios dados.
 import { mcp } from './mcp.js';
 import { nuvem, limparNuvem } from './nuvem.js';
+import { casa, limparCasas } from './casa.js';
 import { lerTudo, enfileirar, gravar } from './db.js';
 import { healthOps } from '../../js/health.js';
 import { estadoMinimo } from '../../js/privacidade.js';
@@ -170,7 +171,7 @@ async function saude(req, env) {
 }
 
 export default {
-  async scheduled(_ev, env) { await limparParadas(env); await limparNuvem(env); },
+  async scheduled(_ev, env) { await limparParadas(env); await limparNuvem(env); await limparCasas(env); },
   async fetch(req, env) {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS' && url.pathname.startsWith('/api/')) return new Response(null, { status: 204, headers: CORS });
@@ -179,6 +180,7 @@ export default {
     if (url.pathname === '/api/convites') return convites(req, env);
     if (url.pathname === '/api/entrar') return entrar(req, env);
     if (url.pathname === '/api/minha-conta') return minhaConta(req, env);
+    if (url.pathname === '/api/casa') return casa(req, env);
     if (url.pathname.startsWith('/api/conta/')) return (await nuvem(req, env)) || new Response('Não encontrado', { status: 404 });
     const m = url.pathname.match(/^\/mcp\/([^/]+)\/?$/);
     if (m) {
