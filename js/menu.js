@@ -328,7 +328,8 @@ const firstOk = (ids, excluded, dn = 0) => { const l = ids.filter((id) => okFood
 /** Carboidrato que combina com o prato (almôndega com macarrão, estrogonofe com arroz...). */
 function pairCarb(recipe, meal, excluded, dn) {
   const nm = norm(recipe.nome);
-  if (RX.massa.test(nm)) return firstOk(['macarrao', 'macarraoInt', 'arroz'], excluded, dn);
+  // "Espaguete de abobrinha" já é a massa do prato: acompanha arroz, não macarrão.
+  if (RX.massa.test(nm) && !/espaguete de|talharim de|massa de legume/.test(nm)) return firstOk(['macarrao', 'macarraoInt', 'arroz'], excluded, dn);
   if (RX.peixe.test(nm)) return firstOk(/moqueca|ensopad|curry/.test(nm) ? ['arroz'] : ['arroz', 'batata', 'mandioquinha'], excluded, dn);
   if (RX.cremoso.test(nm)) return firstOk(['arroz', 'arroz', 'mandioca', 'batata'], excluded, dn);
   const opts = meal?.slots?.find((s) => s.key === 'carb')?.opcoes || ['arroz', 'arrozInt', 'batata', 'batataDoce'];

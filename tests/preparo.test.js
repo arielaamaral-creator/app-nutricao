@@ -21,7 +21,7 @@ test('preparo da semana soma o que cozinhar, separa geladeira e freezer e deixa 
   assert.ok(!P.tarefas.find((t) => t.id === 'tilapia') && P.frescos.length === 1);
   assert.equal(P.tarefas[0].id.startsWith('feijao'), true, 'feijão primeiro (demora mais)');
   assert.deepEqual(P.marmitas, { total: 14, geladeira: 6, freezer: 8 });
-  assert.ok(P.vespera.length === 1 && P.tempo.total >= 60);
+  assert.ok(P.vespera.some((v) => /feijão de molho/.test(v)) && P.vespera.some((v) => /salmoura/.test(v)) && P.tempo.total >= 60, 'feijão de molho e salmoura do frango na véspera');
   const rec = { id: 'r_x', nome: 'Almôndegas', receita: true, livro: 'L', pagina: 3, unidade: { g: 100 } };
   const comReceita = planoPreparo([{ date: '2026-12-20', meals: [{ id: 'almoco', nome: 'Almoço', kind: 'principal', items: [{ food: rec, g: 150 }, it('macarrao', 100)] }] }]);
   assert.equal(comReceita.receitas[0].porcoes, 1.5);
@@ -46,4 +46,22 @@ test('preparo só com as refeições escolhidas', () => {
   const P = planoPreparo([d], { incluir: ['almoco'] });
   assert.deepEqual(P.tarefas.map((t) => t.id).sort(), ['arroz', 'frango']);
   assert.equal(P.marmitas.total, 1);
+});
+
+test('tapioca e crepe ficam encaminhados para montar na hora; almôndega vai pronta', async () => {
+  const { modoReceita } = await import('../js/preparo.js');
+  const tap = modoReceita({ nome: 'Tapioca com frango e tomate', ingr: 'goma de tapioca frango desfiado tomate picado cebola' });
+  assert.equal(tap.modo, 'montar');
+  assert.ok(tap.adiantar.some((x) => /frango/.test(x)) && tap.naHora.some((x) => /tomate/.test(x)));
+  assert.equal(modoReceita({ nome: 'Almôndegas ao sugo', ingr: 'carne moida ovo' }).modo, 'pronto');
+});
+
+
+test('todo preparo do lote tem passo a passo', async () => {
+  const { passosDe } = await import('../js/preparo.js');
+  const src = (await import('node:fs')).readFileSync(new URL('../js/preparo.js', import.meta.url), 'utf8');
+  const bloco = src.slice(src.indexOf('const TAREFAS = {'), src.indexOf('};', src.indexOf('const TAREFAS = {')));
+  const ids = [...bloco.matchAll(/^\s{2}(\w+): \{ acao:/gm)].map((m) => m[1]);
+  assert.ok(ids.length > 15);
+  for (const id of ids) assert.ok(passosDe(id).length >= 3, id);
 });
