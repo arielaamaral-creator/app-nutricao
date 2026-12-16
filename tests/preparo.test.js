@@ -21,7 +21,7 @@ test('preparo da semana soma o que cozinhar, separa geladeira e freezer e deixa 
   assert.ok(!P.tarefas.find((t) => t.id === 'tilapia') && P.frescos.length === 1);
   assert.equal(P.tarefas[0].id.startsWith('feijao'), true, 'feijão primeiro (demora mais)');
   assert.deepEqual(P.marmitas, { total: 14, geladeira: 6, freezer: 8 });
-  assert.ok(P.vespera.length === 1 && P.tempo.total >= 60);
+  assert.ok(P.vespera.some((v) => /feijão de molho/.test(v)) && P.vespera.some((v) => /salmoura/.test(v)) && P.tempo.total >= 60, 'feijão de molho e salmoura do frango na véspera');
   const rec = { id: 'r_x', nome: 'Almôndegas', receita: true, livro: 'L', pagina: 3, unidade: { g: 100 } };
   const comReceita = planoPreparo([{ date: '2026-12-20', meals: [{ id: 'almoco', nome: 'Almoço', kind: 'principal', items: [{ food: rec, g: 150 }, it('macarrao', 100)] }] }]);
   assert.equal(comReceita.receitas[0].porcoes, 1.5);

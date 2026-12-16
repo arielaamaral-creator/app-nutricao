@@ -1990,6 +1990,13 @@ function renderPreparo() {
     <section class="card">
       <h3>O que preparar, na ordem</h3>
       <p class="hint">Comece pelo que demora mais: enquanto a pressão e o forno trabalham, você adianta o resto.</p>
+      <details class="pp-ordem"><summary>Antes de começar</summary><ul class="tips">
+        <li>Ponha água para ferver primeiro: ela serve para branquear os legumes e para os grãos.</li>
+        <li>Primeiro o que suja (descascar, lavar, picar, limpar carne), depois o que é limpo (cozinhar, montar). A tábua é lavada uma vez só.</li>
+        <li>Legumes antes das carnes, ou em tábuas diferentes.</li>
+        <li>Só acenda o fogo com tudo cortado. Um pano úmido embaixo da tábua impede que ela escorregue.</li>
+        <li>Espere o vapor sumir antes de tampar os potes e deixe espaço no pote para o que vai ao freezer.</li>
+      </ul></details>
       <ul class="pp-list">
         ${P.tarefas.map((t) => check(t.id, `<b>${esc(t.acao)} ${esc(t.nome.toLowerCase())}</b><small>${esc(t.quanto)} · ${t.porcoes} ${t.porcoes === 1 ? 'porção' : 'porções'}${t.porcao ? ` de ~${t.porcao} g` : ''}</small><small class="pp-meta">${esc(t.onde)}${t.min ? ` · ${dur(t.min)}` : ''}${t.dica ? ` · ${esc(t.dica)}` : ''}</small>`)).join('')}
         ${P.receitas.map((r) => {
@@ -2001,6 +2008,7 @@ function renderPreparo() {
       </ul>
       ${P.frescos.length ? `<h4>Melhor na hora (ou congelado do jeito certo)</h4>${P.frescos.map((f) => `<p class="hint">• ${esc(f)}</p>`).join('')}` : ''}
     </section>
+    <section class="card cz cz-list"><h3>Para ir além</h3>${['metodo', 'temperos', 'graos', 'finalizar'].map((id) => guideLink(APRENDER.find((x) => x.id === id))).join('')}</section>
     ${P.receitas.length ? `<section class="card"><h3>Receitas da semana</h3>${P.receitas.map((r) => mealRecipeDetails(r.food).replace('<details class="bk-meal" open>', '<details class="bk-meal">')).join('')}</section>` : ''}
     <section class="card">
       <h3>Montagem das marmitas</h3>
