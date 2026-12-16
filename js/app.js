@@ -1,7 +1,7 @@
 import { iniciarAtualizacoes } from './atualizacao.js';
 import { pessoal, instalarPreparos, removerPreparos } from './preparos.js';
 import receitasSerie from './receitas-serie.js';
-import { evaluate, dailyTargets, pisoKcal, pesoReferencia, OBJETIVOS, OBJ_PESO, objetivoDe, escolhasDe, previsaoMeta, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
+import { ageFrom, evaluate, dailyTargets, pisoKcal, pesoReferencia, OBJETIVOS, OBJ_PESO, objetivoDe, escolhasDe, previsaoMeta, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
 import { planDay, portionLabel, estimateOut, sumMacros, macrosOf, MEALS, recipeSuggestions, dayNumber, mealKind } from './menu.js';
 import { planDayCustom, planAverage, optionTotal, itemMacros, chosenOption, generatePlan, recipeOption, refeicaoDoPlano } from './plan.js';
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
@@ -36,6 +36,7 @@ import { NIVEIS, COMPRAS, DOBRAS_O_QUE, CIRC_O_QUE, DICAS_MEDIR } from './avalgu
 import { REMEDIOS, SINTOMAS_CANETA, adaptacaoCaneta, metasCaneta, diasDaDose, sintomasDoRemedio } from './caneta.js';
 import { SUPLEMENTOS, suplementosPorRefeicao, sugerirSuplementos } from './suplementos.js';
 import { VONTADES, vontadeMacros, dicasDanos, vontadesSemana, tomVontade, TROCAS } from './vontades.js';
+import { PROTOCOLOS, protocolo, FASES as FASES_JEJUM, estadoJejum, relogio as relogioJejum, duracao as duracaoJejum, encerrar as encerrarJejum, resumoJejum, cuidadosJejum, icsDoJejum, agendarAviso as agendarAvisoJejum, avisarSeBateu as avisarJejum } from './jejum.js';
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 import { equivalentes, buscarEquivalente, tabelaConsulta } from './substituicao.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
@@ -205,6 +206,7 @@ function renderInicio() {
     ${ui.waterOpen || !isToday ? renderWater(day) : ''}
     ${aviso}
     ${isToday ? preparoAviso() : ''}
+    ${isToday ? jejumMini() : ''}
     <section class="card in-rings">
       ${ringBox(nutri, 'nd-k', `${nutri}%`, 'Nutrição', '#hoje')}
       ${ringBox(Math.min(100, (wk.exercicio / 4) * 100), 'nd-p', `${wk.exercicio}`, wk.exercicio === 1 ? 'Treino na semana' : 'Treinos na semana', '#treino')}
@@ -239,6 +241,147 @@ function avaliacaoMesCard() {
     <p class="hint">Não tem como medir agora? Tudo bem: o plano continua se ajustando pelo peso e pelas respostas dos check-ins, com proteína alta para proteger a massa magra.</p>
     <div class="row"><a class="button primary" href="#avaliacao">Fazer avaliação</a><button data-act="aval-depois">Este mês não</button></div>
   </section>`;
+}
+
+// ---------- Jejum intermitente (contador) ----------
+function jejumState() { return (state.jejum ||= { protocolo: '16:8', metaH: 16, inicio: null, historico: [] }); }
+const horaBR = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+function quandoBR(ms) {
+  const d = todayStr(new Date(ms));
+  const t = todayStr();
+  return `${d === t ? 'hoje' : d === shiftDate(t, -1) ? 'ontem' : d === shiftDate(t, 1) ? 'amanhã' : dateBR(d)} às ${horaBR(ms)}`;
+}
+function jejumTextos(e) {
+  return {
+    decorrido: relogioJejum(e.decorrido),
+    restante: e.batida ? `Meta batida! +${duracaoJejum(e.decorrido - e.metaH * 3600e3)}` : `Faltam ${relogioJejum(e.restante)}`,
+    pct: `${Math.floor(e.pct)}%`,
+  };
+}
+function jejumMini() {
+  const e = estadoJejum(state.jejum);
+  if (!e) return '';
+  const t = jejumTextos(e);
+  return `<a class="card jj-mini ${e.batida ? 'ok' : ''}" href="#jejum"><span class="jj-mini-ring">${ringSvg(e.pct, 'nd-c', 48, 6)}<b>⏱️</b></span><span class="grow"><strong>Jejum ${e.metaH} h · <span data-jj="decorrido">${t.decorrido}</span></strong><small class="block" data-jj="restante">${t.restante}</small></span><span class="chev">›</span></a>`;
+}
+function jejumHoraForm(acao, rotulo) {
+  return `<form class="inline jj-hora" data-form="jejum-hora" data-acao="${acao}">
+    <p class="hint">${rotulo}</p>
+    <div class="row">
+      <label class="chip"><input type="radio" name="dia" value="hoje" checked> Hoje</label>
+      <label class="chip"><input type="radio" name="dia" value="ontem"> Ontem</label>
+      <input name="hora" type="text" inputmode="numeric" data-mask="hora" maxlength="5" placeholder="hh:mm" required aria-label="Hora da última refeição" class="jj-hh">
+      <button class="primary small">OK</button>
+    </div>
+  </form>`;
+}
+function renderJejum() {
+  const J = jejumState();
+  const e = estadoJejum(J);
+  const nativo = !!globalThis.Capacitor?.Plugins?.LocalNotifications;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const r = resumoJejum(J.historico);
+  const p = state.profile;
+  const cuid = cuidadosJejum({ caneta: !!state.caneta?.usa, objetivo: (p.objetivos || []).join(' ') + ' ' + (p.objetivo || ''), idade: p.nascimento ? ageFrom(p.nascimento) : null });
+  const prot = protocolo(J.protocolo);
+  let topo;
+  if (e) {
+    const t = jejumTextos(e);
+    topo = `<section class="card jj-card ${e.batida ? 'ok' : ''}">
+      <div class="jj-ring">${ringSvg(e.pct, 'nd-c', 220, 14)}<div class="jj-centro"><small>Em jejum há</small><b data-jj="decorrido">${t.decorrido}</b><small data-jj="restante">${t.restante}</small></div></div>
+      <div class="jj-horas"><span><small>Começou</small><b>${quandoBR(e.inicio)}</b></span><span><small>Meta de ${e.metaH} h</small><b>${quandoBR(e.fim)}</b></span></div>
+      <p class="jj-fase"><span>${e.fase.emoji}</span><span><strong>${e.fase.nome}</strong><small class="block">${e.fase.texto}</small></span></p>
+      <div class="row actions"><button class="primary" data-act="jejum-fim">${e.batida ? '🍽️ Encerrar e comer' : 'Encerrar jejum'}</button><button data-act="jejum-ajustar">${ui.jjAjustar ? 'Fechar' : 'Ajustar início'}</button></div>
+      ${ui.jjAjustar ? jejumHoraForm('ajustar', 'Que horas foi sua última refeição?') : ''}
+      ${e.batida ? '' : `<button class="link" data-act="jejum-ics">📅 Pôr alarme no calendário do celular</button>`}
+    </section>`;
+  } else {
+    topo = `<section class="card jj-card">
+      <h2>Jejum intermitente ⏱️</h2>
+      <p class="hint">Escolha quantas horas quer ficar sem comer. O contador segue sozinho, mesmo com o app fechado, e avisa quando terminar.</p>
+      <fieldset class="chips-field jj-prots"><legend>Protocolo (horas de jejum : horas para comer)</legend>${PROTOCOLOS.map((x) => `<label class="chip"><input type="radio" name="jj-prot" data-act="jejum-prot" value="${x.id}" ${J.protocolo === x.id ? 'checked' : ''}> ${x.nome}</label>`).join('')}</fieldset>
+      ${prot ? `<p class="hint">${esc(prot.desc)}</p>` : ''}
+      <div class="row actions"><button class="primary" data-act="jejum-iniciar">▶️ Começar agora</button><button data-act="jejum-antes">${ui.jjAntes ? 'Fechar' : 'Comecei antes'}</button></div>
+      ${ui.jjAntes ? jejumHoraForm('iniciar', 'Que horas foi sua última refeição?') : ''}
+    </section>`;
+  }
+  const aviso = nativo
+    ? '<p class="hint">🔔 No app, o aviso chega na hora mesmo com o app fechado. Se não chegar, confira se as notificações do Nutri de Bolso estão ligadas nos ajustes do celular.</p>'
+    : `<p class="hint">🔔 ${ios ? 'No iPhone' : 'No navegador'}, o aviso só aparece se o app estiver aberto (ou quando você voltar para ele). Para tocar um alarme com o app fechado, use <b>📅 Pôr alarme no calendário</b>: o celular guarda um lembrete com alarme na hora do fim.${ios ? '' : ' No Android, o app instalado (APK) avisa sozinho.'}</p>`;
+  const hist = [...J.historico].sort((a, b) => b.fim.localeCompare(a.fim)).slice(0, 10);
+  return `${topo}
+    <section class="card">${aviso}</section>
+    ${hist.length ? `<section class="card">
+      <h3>Seus jejuns</h3>
+      <div class="jj-resumo"><span><b>${r.semana}</b><small>nos últimos 7 dias</small></span><span><b>${r.semana ? duracaoJejum(r.media * 3600e3) : '–'}</b><small>média</small></span><span><b>${r.seq}</b><small>${r.seq === 1 ? 'meta seguida' : 'metas seguidas'}</small></span></div>
+      <ul class="items done">${hist.map((x) => `<li><span class="grow">${x.batida ? '✅' : '⏸️'} ${duracaoJejum(x.horas * 3600e3)} <small class="block">${quandoBR(new Date(x.inicio).getTime())} → ${quandoBR(new Date(x.fim).getTime())} · meta ${x.metaH} h</small></span><button class="link danger" data-act="jejum-del" data-id="${esc(x.inicio)}" aria-label="Apagar">✕</button></li>`).join('')}</ul>
+    </section>` : ''}
+    <section class="card">
+      <h3>O que acontece no corpo</h3>
+      <ul class="jj-fases">${FASES_JEJUM.map((f) => `<li class="${e && e.fase === f ? 'on' : ''}"><span>${f.emoji}</span><span><strong>${f.de} h · ${f.nome}</strong><small class="block">${f.texto}</small></span></li>`).join('')}</ul>
+      <p class="hint">São tempos aproximados: mudam de pessoa para pessoa e com o que você comeu antes.</p>
+    </section>
+    <section class="card callout">
+      <h3>Jejum é opcional 💛</h3>
+      ${cuid.map((c) => `<p class="hint"><b>⚠️ ${esc(c)}</b></p>`).join('')}
+      <ul class="ciclo-dicas">
+        <li>Ele não é obrigatório para emagrecer: o que conta é o total do dia. Use se combinar com sua rotina.</li>
+        <li>Durante o jejum vale água, chá e café sem açúcar.</li>
+        <li>Na janela de comer, faça as refeições do plano, com a proteína do dia. Não precisa compensar nem comer tudo de uma vez.</li>
+        <li>Sentiu tontura, fraqueza ou fome que não deixa pensar? Encerre e coma. Isso não é falhar.</li>
+        <li>Não é indicado na gravidez ou amamentação, com diabetes que usa remédio ou insulina, nem para quem tem ou teve transtorno alimentar. Na dúvida, fale com seu médico ou nutricionista.</li>
+      </ul>
+    </section>`;
+}
+function jejumIniciar(inicioMs) {
+  const J = jejumState();
+  const prot = protocolo(J.protocolo) || protocolo('16:8');
+  J.metaH = prot.horas;
+  J.inicio = new Date(inicioMs).toISOString();
+  ui.jjAntes = false; ui.jjAjustar = false;
+  localStorage.removeItem('nutri:jejum-avisado');
+  persist();
+  const e = estadoJejum(J);
+  agendarAvisoJejum(e).then((r) => { if (r === 'navegador') askPermission().catch(() => {}); });
+  toast(e.batida ? 'Jejum registrado: a meta já foi batida!' : `Jejum começou. Termina ${quandoBR(e.fim)}.`, 2600);
+}
+function jejumEncerrar() {
+  const J = jejumState();
+  const reg = encerrarJejum(J);
+  if (!reg) return;
+  J.historico = [...(J.historico || []), reg].slice(-120);
+  J.inicio = null;
+  agendarAvisoJejum(null);
+  persist();
+  toast(reg.batida ? `Parabéns! ${duracaoJejum(reg.horas * 3600e3)} de jejum 🎉` : `Jejum de ${duracaoJejum(reg.horas * 3600e3)} registrado. Tudo bem parar antes 💛`, 2800);
+}
+async function jejumIcs() {
+  const e = estadoJejum(state.jejum);
+  if (!e) return;
+  const blob = new Blob([icsDoJejum(e)], { type: 'text/calendar' });
+  const nome = 'fim-do-jejum.ics';
+  try {
+    const f = new File([blob], nome, { type: 'text/calendar' });
+    if (!globalThis.Capacitor && navigator.canShare?.({ files: [f] }) && /iPhone|iPad|iPod/.test(navigator.userAgent)) { await navigator.share({ files: [f], title: 'Fim do jejum' }); return; }
+    const r = await saveFile(blob, nome);
+    if (r === 'baixado') toast('Abra o arquivo baixado e toque em Adicionar ao calendário.', 3500);
+  } catch (err) { if (!/abort|cancel/i.test(err?.message || '')) toast('Não deu para criar o alarme no calendário.'); }
+}
+function jejumTick() {
+  if (isDemo()) return;
+  const e = estadoJejum(state.jejum);
+  if (!e) return;
+  const t = jejumTextos(e);
+  document.querySelectorAll('[data-jj]').forEach((el) => { const v = t[el.dataset.jj]; if (v != null && el.textContent !== v) el.textContent = v; });
+  if (e.batida && !ui.jjBateuVisto) {
+    ui.jjBateuVisto = true;
+    avisarJejum(state.jejum).then((novo) => { if (novo) toast(`⏱️ Jejum de ${e.metaH} h concluído!`, 4000); });
+    if (['jejum', 'inicio'].includes(route())) render();
+  } else if (!e.batida) ui.jjBateuVisto = false;
+  if (route() === 'jejum' && Math.floor(Date.now() / 1000) % 30 === 0) {
+    const ring = document.querySelector('.jj-ring');
+    if (ring) ring.firstElementChild.outerHTML = ringSvg(e.pct, 'nd-c', 220, 14);
+  }
 }
 
 // ---------- Bateu vontade (redução de danos) ----------
@@ -3395,7 +3538,7 @@ async function sendChatMessage(text) {
 function scrollChat() { if (route() === 'conversar') window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
 
 // ---------- Render e eventos ----------
-const ROUTES = { casa: renderCasa, inicio: renderInicio, vontade: renderVontade, hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, preparo: renderPreparo, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
+const ROUTES = { casa: renderCasa, inicio: renderInicio, vontade: renderVontade, jejum: renderJejum, hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, preparo: renderPreparo, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
 const NAV_OF = { casa: 'hoje', hoje: 'hoje', vontade: 'hoje', guia: 'hoje', compras: 'hoje', preparo: 'hoje', plano: 'hoje', receitas: 'hoje', alimentos: 'hoje', importar: 'hoje', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
 const SUBNAV = {
   hoje: [['hoje', 'Do dia'], ['plano', 'Meu plano'], ['receitas', 'Receitas'], ['alimentos', 'Alimentos'], ['compras', 'Compras'], ['preparo', 'Preparo'], ['casa', 'Casa'], ['guia', 'Guias']],
@@ -3973,6 +4116,12 @@ document.addEventListener('click', (e) => {
       state = load(); refreshFoods(); viewDate = todayStr();
       render(); toast('Seus dados de volta');
       return;
+    case 'jejum-iniciar': return jejumIniciar(Date.now());
+    case 'jejum-antes': ui.jjAntes = !ui.jjAntes; return render();
+    case 'jejum-ajustar': ui.jjAjustar = !ui.jjAjustar; return render();
+    case 'jejum-fim': return jejumEncerrar();
+    case 'jejum-ics': return jejumIcs();
+    case 'jejum-del': { const J = jejumState(); J.historico = J.historico.filter((x) => x.inicio !== el.dataset.id); return persist(); }
     case 'water': day.agua = Math.max(0, (day.agua || 0) + Number(el.dataset.v)); return persist();
     case 'well': day[el.dataset.k] = day[el.dataset.k] === +el.dataset.v ? undefined : +el.dataset.v; return persist();
     case 'extra-open': ui.extraOpen = ui.extraOpen === el.dataset.v ? null : el.dataset.v; render(); $('form[data-form^=extra] input')?.focus(); return;
@@ -4160,6 +4309,7 @@ document.addEventListener('change', (e) => {
     e.target.form.querySelectorAll('input[name="objetivos"]').forEach((i) => { if (i !== e.target && OBJ_PESO.includes(i.value)) i.checked = false; });
   }
   const el = e.target;
+  if (el.dataset.act === 'jejum-prot') { jejumState().protocolo = el.value; return persist(); }
   if (el.dataset.act === 'conv-aberto') { carregarPessoas('POST', '', { aberto: el.checked }); return; }
   if (el.dataset.act === 'compartilhar-saude') { state.prefs ||= {}; state.prefs.compartilharSaude = el.checked; toast(el.checked ? 'Ciclo, sintomas e caneta vão para o nutri.' : 'Ciclo, sintomas e caneta ficam só no celular.'); persist(); return; }
   if (el.dataset.act === 'importar-treino') { const f = el.files?.[0]; el.value = ''; importarTreino(f); return; }
@@ -4345,6 +4495,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.dataset.mask === 'data') { el.value = mascaraData(el.value); el.setCustomValidity(''); }
+  if (el.dataset.mask === 'hora') { const d = el.value.replace(/\D/g, '').slice(0, 4); el.value = d.length > 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d; }
   if (el.dataset.act === 'food-search') { ui.foodQ = el.value; filterFoods(); }
   if (el.dataset.act === 'troca-q') { ui.trocaQ = el.value; const a = trocaAlvo(el.dataset.key); const box = $('#troca-res'); if (a && box) box.innerHTML = trocaBusca(a.meal, a.it, a.own ? a.r : null, el.dataset.key, el.value); return; }
   if (el.dataset.act === 'ed-q' && ui.ed) pkQuery('ed', el.value);
@@ -4396,6 +4547,16 @@ document.addEventListener('submit', (e) => {
     const c = lerLinkDaCasa(new FormData(form).get('link'));
     if (!c) return toast('Esse não parece um link de casa do Nutri de Bolso.');
     ui.casaConvite = c; return render();
+  }
+  if (kind === 'jejum-hora') {
+    const fd = new FormData(form);
+    const m = String(fd.get('hora') || '').match(/^(\d{1,2}):?(\d{2})$/);
+    if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return toast('Digite a hora assim: 20:30');
+    const d = new Date(); if (fd.get('dia') === 'ontem') d.setDate(d.getDate() - 1);
+    d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+    if (d.getTime() > Date.now()) return toast('Esse horário ainda não chegou. Era ontem?');
+    if (form.dataset.acao === 'ajustar') { state.jejum.inicio = d.toISOString(); localStorage.removeItem('nutri:jejum-avisado'); ui.jjAjustar = false; persist(); agendarAvisoJejum(estadoJejum(state.jejum)); return toast('Início ajustado'); }
+    return jejumIniciar(d.getTime());
   }
   if (kind === 'chat-key') {
     const k = new FormData(form).get('key').trim();
@@ -4680,6 +4841,10 @@ const lembreteTick = () => { if (!isDemo()) tickLembrete(state.lembretes?.checki
 setTimeout(() => { if (!isDemo() && state.lembretes?.checkin) syncReminders(state.lembretes.checkin, state.checkins); lembreteTick(); }, 2000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lembreteTick(); });
 setInterval(lembreteTick, 5 * 60e3);
+
+// Jejum: atualiza o contador a cada segundo e avisa quando a meta é batida.
+setInterval(jejumTick, 1000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') jejumTick(); });
 
 // App Android: puxa o relógio ao abrir/voltar e abre a tela certa ao tocar no lembrete.
 if (hcAvailable()) {
