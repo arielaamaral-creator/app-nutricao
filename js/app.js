@@ -1,3 +1,4 @@
+import { iniciarAtualizacoes } from './atualizacao.js';
 import { pessoal, instalarPreparos, removerPreparos } from './preparos.js';
 import receitasSerie from './receitas-serie.js';
 import { evaluate, dailyTargets, pisoKcal, pesoReferencia, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
@@ -4400,13 +4401,8 @@ render();
 
 document.querySelector('meta[name=theme-color]')?.setAttribute('content', (THEMES.find((t) => t.id === currentTheme()) || THEMES[0]).cor);
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
-  // Quando chega uma versão nova do app, recarrega uma vez para usá-la.
-  const hadController = !!navigator.serviceWorker.controller;
-  let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
-}
+// Versão nova do app: aviso com o botão "Atualizar agora" (js/atualizacao.js).
+iniciarAtualizacoes();
 
 
 // Lembrete do check-in: confere ao abrir, ao voltar para o app e a cada 5 minutos.

@@ -157,3 +157,12 @@ label.check input { width: auto; margin-top: .2rem; }
 .codigo-rec { font: 600 1.15rem/1.4 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .06em; text-align: center; padding: .8rem; border: 2px dashed currentColor; border-radius: 12px; margin: .6rem 0; word-break: break-all; }
 .ja-tenho { margin-top: 1rem; }
 .ja-tenho summary { cursor: pointer; color: var(--brand); font-weight: 600; font-size: .9rem; }
+
+/* Aviso de versão nova do app */
+#aviso-atualizacao { position: fixed; z-index: 1100; left: .75rem; right: .75rem; top: calc(.6rem + env(safe-area-inset-top)); max-width: 560px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .8rem .9rem; background: var(--card); color: var(--text); border: 1px solid var(--brand); border-radius: var(--radius, 14px); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); animation: aa-entra .25s ease-out; }
+#aviso-atualizacao .aa-txt { flex: 1 1 14rem; display: grid; gap: .15rem; }
+#aviso-atualizacao .aa-txt small { color: var(--muted); font-size: .82rem; }
+#aviso-atualizacao .aa-bts { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
+#aviso-atualizacao .aa-sim { margin: 0; white-space: nowrap; }
+#aviso-atualizacao .aa-nao { margin: 0; }
+@keyframes aa-entra { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
