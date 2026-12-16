@@ -5,7 +5,7 @@ import { planDay, portionLabel, estimateOut, sumMacros, macrosOf, MEALS, recipeS
 import { planDayCustom, planAverage, optionTotal, itemMacros, chosenOption, generatePlan, recipeOption, refeicaoDoPlano } from './plan.js';
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
 import { shoppingList } from './shopping.js';
-import { planoPreparo, diasDoPreparo, dur, loteDaSemana, semanaDoPreparo, OPCOES_3X3, LEGUMES_3X3, PRE_PREPARO, pratos3x3, METODO_NOME } from './preparo.js';
+import { planoPreparo, diasDoPreparo, dur, loteDaSemana, semanaDoPreparo } from './preparo.js';
 import { isoWeek, weekStreak, achievements, monthReport, weekSummary, adherenceScore, ajusteRitmo, notasSemana, nota10 } from './progress.js';
 import { FOODS, FOOD_BY_ID, GROUP_NAMES } from './foods.js';
 import { load, save, exportJson, importJson, reset, todayStr, isDemo, enterDemo, exitDemo } from './store.js';
@@ -1946,35 +1946,6 @@ function preparoAtalho() {
 }
 
 function preparoCfg() { return state.preparo || PREPARO_PADRAO; }
-// Bases da semana simplificada: as que ela escolheu no 3 × 3 ou as do rodízio automático.
-function loteDoPreparo(semana) {
-  const auto = loteDaSemana(semana, state.excluded, FOOD_BY_ID);
-  const m = state.preparo?.matriz?.[semana];
-  const ok = (l) => (l || []).filter((id) => FOOD_BY_ID[id] && !state.excluded.includes(id));
-  if (!m?.usar || !ok(m.prot).length || !ok(m.carb).length) return auto;
-  return { prot: ok(m.prot), carb: ok(m.carb), leg: auto.leg };
-}
-const nomeCurto = (id) => (FOOD_BY_ID[id]?.nome || id).replace(/\s*\(.*?\)/, '').replace(/ (cozid[oa]s?|grelhad[oa]s?|assad[oa]s?|refogad[oa]s?)$/i, '');
-function preparo3x3(semana) {
-  const m = preparoCfg().matriz?.[semana] || {};
-  const sel = { prot: m.prot || [], carb: m.carb || [], veg: m.veg || [] };
-  const chips = (k, lista, nome) => `<div class="p3-row"><b>${nome} <small>${sel[k].length}/3</small></b><div class="chips">${lista.map((id) => `<button class="chip ${sel[k].includes(id) ? 'on' : ''}" data-act="pp-3x3" data-k="${k}" data-v="${esc(id)}" ${!sel[k].includes(id) && sel[k].length >= 3 ? 'disabled' : ''}>${esc(k === 'veg' ? id : nomeCurto(id))}</button>`).join('')}</div></div>`;
-  const livres = (l) => l.filter((id) => FOOD_BY_ID[id] && !state.excluded.includes(id));
-  const pratos = pratos3x3(sel, nomeCurto);
-  const ingr = [...sel.prot, ...sel.carb, ...sel.veg].filter((id) => PRE_PREPARO[id]);
-  return `<section class="card p3">
-    <strong>🧩 Ingredientes da semana (3 × 3)</strong>
-    <p class="hint">Escolha até 3 proteínas, 3 carboidratos e 3 legumes. O app sugere os pratos, o que deixar pronto de cada um e como terminar cada prato. Folhas, salada e feijão ficam sempre à mão, fora da conta.</p>
-    ${chips('prot', livres(OPCOES_3X3.prot), 'Proteínas')}${chips('carb', livres(OPCOES_3X3.carb), 'Carboidratos')}${chips('veg', LEGUMES_3X3, 'Legumes')}
-    ${pratos.length ? `<h4>Pratos da semana</h4><ol class="p3-pratos">${pratos.map((x) => `<li><b>${esc(x.nome)}</b> <span class="p3-tag">${METODO_NOME[x.metodo]} · ${x.tempo}</span><small>${esc(x.passo)}</small></li>`).join('')}</ol>
-    <p class="hint">Mesmo ingrediente, dois pratos: quando uma proteína aparece duas vezes, o segundo prato usa outro jeito de fazer. O tempo é o do dia de comer, com o preparo da semana feito.</p>
-    <h4>O que deixar pronto</h4><ul class="p3-prep">${ingr.map((id) => `<li><b>${esc(LEGUMES_3X3.includes(id) ? id : nomeCurto(id))}</b><small>${esc(PRE_PREPARO[id][0])}</small><small class="pp-meta">${esc(PRE_PREPARO[id][1])}</small></li>`).join('')}</ul>
-    ${m.usar ? `<p class="hint">✓ O cardápio de almoço e jantar desta semana usa essas proteínas e carboidratos.</p><button class="link" data-act="pp-3x3-usar" data-v="0">Deixar o app escolher</button>`
-      : `<button class="primary" data-act="pp-3x3-usar" data-v="1">Usar no cardápio desta semana</button><p class="hint">Almoço e jantar passam a sair desses ingredientes, com as mesmas calorias e proteína do seu plano.</p>`}`
-    : '<p class="muted">Escolha pelo menos uma proteína e um carboidrato para ver os pratos.</p>'}
-    <a class="cz-quick" href="#guia/metodo">Como montar a semana com poucos ingredientes ›</a>
-  </section>`;
-}
 function preparoSet() { return state.preparo || (state.preparo = structuredClone(PREPARO_PADRAO)); }
 
 function renderPreparo() {
@@ -2011,10 +1982,9 @@ function renderPreparo() {
       <p class="hint">${P.marmitas.geladeira} ${P.marmitas.geladeira === 1 ? 'fica' : 'ficam'} na geladeira (até 3 dias)${P.marmitas.freezer ? ` e ${P.marmitas.freezer} ${P.marmitas.freezer === 1 ? 'vai' : 'vão'} para o freezer. Na noite anterior, passe a marmita do dia seguinte do freezer para a geladeira` : ''}.</p>
       <div class="row"><a class="button" href="#compras">🛒 Lista de compras</a><a class="button" href="#guia/marmitas">Como montar e guardar</a></div>`}
     </section>
-    ${preparo3x3(semanaDoPreparo(dayNumber(per.inicio), Number(cfg.dias[0]) || 0))}
     ${vazio ? '' : `
     ${cfg.simplificar ? (() => { const l = prefsDoDia({ date: per.inicio }).lote || {}; const nm = (ids) => (ids || []).map((id) => esc(FOOD_BY_ID[id]?.nome.replace(/\s*\(.*?\)/, '').replace(/ (cozid[oa]|grelhad[oa]|refogad[oa])$/i, '').toLowerCase() || id)).join(' e ');
-      return `<section class="card pp-lote"><strong>✨ Semana simplificada</strong><p class="hint">Almoço e jantar usam poucas bases, cozidas de uma vez: ${nm(l.prot)}; ${nm(l.carb)}; ${nm(l.leg)}. ${cfg.matriz?.[semanaDoPreparo(dayNumber(per.inicio), Number(cfg.dias[0]) || 0)]?.usar ? 'São as que você escolheu no 3 × 3.' : 'Na semana seguinte elas mudam.'} Quer peixe ou outra coisa num dia? É só trocar na refeição.</p><button class="link" data-act="pp-simples" data-v="0">Voltar ao cardápio variado</button></section>`; })()
+      return `<section class="card pp-lote"><strong>✨ Semana simplificada</strong><p class="hint">Almoço e jantar usam poucas bases, cozidas de uma vez: ${nm(l.prot)}; ${nm(l.carb)}; ${nm(l.leg)}. Na semana seguinte elas mudam. Quer peixe ou outra coisa num dia? É só trocar na refeição.</p><button class="link" data-act="pp-simples" data-v="0">Voltar ao cardápio variado</button></section>`; })()
       : P.tarefas.length > 8 ? `<section class="card callout"><strong>${P.tarefas.length} preparos diferentes é muita coisa</strong><p class="hint">O cardápio varia todo dia. Para caber numa manhã, o app pode deixar almoço e jantar da semana com 2 carnes, 2 acompanhamentos e 1 feijão, com as mesmas calorias e proteína.</p><button class="primary" data-act="pp-simples" data-v="1">Simplificar a semana</button></section>` : ''}
     ${P.vespera.length ? `<section class="card callout"><strong>Na véspera</strong>${P.vespera.map((v) => `<p class="hint">${esc(v)}</p>`).join('')}</section>` : ''}
     <section class="card">
@@ -3334,7 +3304,7 @@ function prefsDoDia(day) {
   let pr = ad?.conforto ? { ...state.prefs, sabor: 'doce', conforto: true } : state.prefs;
   if (state.caneta?.usa) pr = { ...pr, caneta: true };
   if ((state.suplementos || []).length) pr = { ...pr, suplementos: suplementosPorRefeicao(state.suplementos) };
-  if (state.preparo?.simplificar) pr = { ...pr, lote: loteDoPreparo(semanaDoPreparo(dayNumber(day.date), Number(state.preparo.dias[0]) || 0)) };
+  if (state.preparo?.simplificar) pr = { ...pr, lote: loteDaSemana(semanaDoPreparo(dayNumber(day.date), Number(state.preparo.dias[0]) || 0), state.excluded, FOOD_BY_ID) };
   return pr;
 }
 function cicloDe(date) { const i = cicloInfo(date); return i ? adaptacaoCiclo(i, state.days[date]?.sintomas || []) : null; }
@@ -3532,20 +3502,7 @@ document.addEventListener('click', (e) => {
       return;
     }
     case 'rd-del': ui.recipeDraft.ingredientes.splice(Number(el.dataset.i), 1); return render();
-    case 'pp-simples': {
-      const c = preparoSet(); c.simplificar = el.dataset.v === '1';
-      if (!c.simplificar) for (const m of Object.values(c.matriz || {})) m.usar = false;
-      return persist();
-    }
-    case 'pp-3x3': case 'pp-3x3-usar': {
-      const c = preparoSet();
-      const sem = semanaDoPreparo(dayNumber(diasDoPreparo(c, todayStr()).inicio), Number(c.dias[0]) || 0);
-      const m = ((c.matriz ||= {})[sem] ||= { prot: [], carb: [], veg: [] });
-      if (act === 'pp-3x3-usar') { m.usar = el.dataset.v === '1'; if (m.usar) c.simplificar = true; toast(m.usar ? 'Cardápio da semana com os seus ingredientes' : 'O app volta a escolher'); return persist(); }
-      const l = (m[el.dataset.k] ||= []); const i = l.indexOf(el.dataset.v);
-      if (i >= 0) l.splice(i, 1); else if (l.length < 3) l.push(el.dataset.v);
-      return persist();
-    }
+    case 'pp-simples': preparoSet().simplificar = el.dataset.v === '1'; return persist();
     case 'demo-on':
       enterDemo(buildDemo(todayStr()));
       state = load(); refreshFoods(); viewDate = todayStr();
