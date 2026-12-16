@@ -118,3 +118,31 @@
 .pp-como summary { cursor: pointer; color: var(--brand); font-weight: 600; font-size: .85rem; }
 .pp-como ol { margin: .4rem 0 .2rem; padding-left: 1.2rem; }
 .pp-como li { font-size: .86rem; margin-bottom: .35rem; line-height: 1.4; }
+
+/* Conexões: escolher marca de relógio / IA */
+.pick { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0; }
+.pick button { min-height: 36px; padding: .35rem .7rem; border-radius: 999px; font-size: .85rem; border: 1px solid var(--line); background: var(--card); color: var(--text); box-shadow: none; }
+.pick button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+.conector-url { display: flex; gap: .4rem; align-items: center; margin: .5rem 0; }
+.conector-url code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .45rem .6rem; border-radius: 8px; background: var(--brand-soft); font-size: .8rem; }
+.convite-card { border: 2px solid var(--brand); }
+.convidados { list-style: none; padding: 0; margin: .5rem 0; }
+.convidados li { display: flex; justify-content: space-between; align-items: center; padding: .35rem 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.relogio-passos { margin: .4rem 0 .8rem; padding-left: 1.2rem; }
+.relogio-passos li { margin-bottom: .45rem; line-height: 1.4; font-size: .9rem; }
+
+/* Termos de uso (primeira abertura) */
+#termos { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-end; justify-content: center; }
+#termos .termos-box { background: var(--card); color: var(--text); width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; border-radius: 20px 20px 0 0; padding: 1.2rem 1.2rem calc(1.2rem + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(0, 0, 0, .2); }
+#termos .termos-logo { width: 56px; height: 56px; border-radius: 50%; display: block; margin: 0 auto .5rem; }
+#termos h2 { text-align: center; margin: .2rem 0; }
+#termos > .termos-box > .hint { text-align: center; }
+#termos .termos-texto h3 { font-size: .98rem; margin: 1rem 0 .3rem; color: var(--brand); }
+#termos .termos-texto p { font-size: .9rem; line-height: 1.45; margin: 0 0 .4rem; }
+#termos form { margin-top: 1rem; position: sticky; bottom: calc(-1.2rem - env(safe-area-inset-bottom)); background: var(--card); padding: .6rem 0 .2rem; }
+#termos button.primary { width: 100%; }
+body.termos-aberto { overflow: hidden; }
+label.check { display: flex; flex-direction: row; gap: .55rem; align-items: flex-start; font-size: .9rem; color: var(--text); }
+label.check input { width: auto; margin-top: .2rem; }
+.convite-dados p { font-size: .88rem; margin: .35rem 0; }
+@media (min-width: 640px) { #termos { align-items: center; } #termos .termos-box { border-radius: 20px; } }

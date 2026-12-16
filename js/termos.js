@@ -1,0 +1,28 @@
+// Termos de uso e privacidade: aparecem na primeira abertura e a pessoa toca em "Concordo".
+// O aceite fica no aparelho (nutri:termos) e no estado (state.termos), que vai junto na sincronização.
+export const TERMOS_VERSAO = '2026-12-16';
+const KEY = 'nutri:termos';
+
+export function termosAceitos() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; }
+}
+export const termosOk = () => termosAceitos()?.versao === TERMOS_VERSAO;
+export function aceitarTermos() {
+  const r = { versao: TERMOS_VERSAO, aceitoEm: new Date().toISOString() };
+  localStorage.setItem(KEY, JSON.stringify(r));
+  return r;
+}
+
+export const TERMOS_HTML = `
+<h3>1. Para que serve</h3>
+<p>O Nutri de Bolso é um app pessoal e gratuito para organizar alimentação, água, treinos e evolução do corpo. Não tem fins comerciais, propaganda nem venda de dados.</p>
+<h3>2. Não substitui médico nem nutricionista</h3>
+<p>Metas, cardápios, receitas e as conversas com o nutri na IA são estimativas educativas. Eles <b>não substituem consulta com médico ou nutricionista</b>. Se você está grávida ou amamentando, tem alguma doença, usa remédios (inclusive canetas para emagrecer), já teve transtorno alimentar ou tem menos de 18 anos, procure acompanhamento profissional antes de seguir o plano. Diante de mal-estar ou sintomas, procure atendimento.</p>
+<h3>3. Seus dados ficam no seu celular</h3>
+<p>Tudo o que você registra fica guardado <b>só neste aparelho</b>. Não há cadastro nem conta. Se você apagar o app ou os dados do navegador, eles somem; para guardar uma cópia, use o backup em 👤 → Backup e app.</p>
+<h3>4. Se você conectar a uma IA</h3>
+<p>Só se você quiser, o app pode ser conectado a um servidor para o nutri conversar com você no Claude, ChatGPT ou Le Chat. Entrando por um convite, vai para o servidor de quem te convidou <b>só um resumo</b>: perfil básico, peso e % de gordura, notas do check-in e o que comeu e treinou nos últimos 14 dias. Fotos, medidas, ciclo menstrual e remédios ficam no celular. Quem convidou consegue, tecnicamente, ver esse resumo. A conversa acontece na IA que você escolher, sob as regras de privacidade dela.</p>
+<h3>5. Seus direitos (LGPD)</h3>
+<p>O app segue os princípios da Lei Geral de Proteção de Dados (Lei 13.709/2018): usar os dados só para essa finalidade, guardar o mínimo necessário, ser transparente e deixar você no controle. Você pode ver, corrigir, exportar ou apagar seus dados a qualquer momento no app. Os dados no servidor de quem te convidou podem ser apagados por você em 👤 → Conexões e somem sozinhos depois de 90 dias sem uso.</p>
+<h3>6. Mudanças</h3>
+<p>Se estes termos mudarem, o app mostra de novo para você ler e concordar.</p>`;

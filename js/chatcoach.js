@@ -312,7 +312,7 @@ ${ctx}
 export function parseBridge(text, state) {
   const out = { propostas: [], notas: [], erros: [] };
   const m = String(text).match(/\{[\s\S]*\}/);
-  if (!m) { out.erros.push('Não achei o código. Copie o bloco inteiro que o Claude gerou.'); return out; }
+  if (!m) { out.erros.push('Não achei o código. Copie o bloco inteiro que a IA gerou.'); return out; }
   let data;
   try { data = JSON.parse(m[0]); } catch { out.erros.push('O código está incompleto. Copie o bloco inteiro de novo.'); return out; }
   const list = Array.isArray(data) ? data : data.mudancas || [];

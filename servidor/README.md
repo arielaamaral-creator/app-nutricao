@@ -51,6 +51,21 @@ No app do celular: **Perfil → Conectar ao Claude**, cole o endereço e a `SYNC
 
 O endereço do conector funciona como senha. Se vazar, rode `npx wrangler secret put MCP_SEGREDO` com outro valor e troque o endereço no Claude.
 
+## Convidar outras pessoas
+
+A dona do servidor vê em 👤 → Conexões → **Convidar pessoas** um link fixo (mande pelo WhatsApp). Quem abre o link cria a própria conta com um toque e recebe senha e endereço de conector próprios; os dados de cada pessoa ficam separados. "Trocar o link" faz o antigo parar de valer (quem já entrou continua), e dá para tirar uma pessoa da lista.
+
+Para ligar isso num servidor que já existia, crie as tabelas novas e publique de novo:
+
+```
+npx wrangler d1 execute nutri --remote --file=schema.sql
+npx wrangler deploy
+```
+
+## Outras IAs
+
+O conector é MCP, então o mesmo endereço funciona no Claude, no ChatGPT (Modo desenvolvedor, planos pagos, pelo site) e no Le Chat da Mistral (grátis), sempre com "sem autenticação". O passo a passo de cada uma está no app, em Conexões → Seu nutri na IA.
+
 ## O que o nutri consegue fazer pelo conector
 
 Ver a situação (perfil, metas, cardápio de hoje, últimos 7 dias, anotações), ver o cardápio de qualquer dia, tirar ou voltar alimentos, desligar refeições, fixar um alimento numa refeição, ajustar objetivo e proteína, registrar água e peso e anotar o que vale lembrar. Tudo pode ser desfeito em Perfil no app.
