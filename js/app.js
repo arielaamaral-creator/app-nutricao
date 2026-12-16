@@ -2528,15 +2528,33 @@ function applyTheme(id) {
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.cor);
 }
 
+const MODOS = [
+  { id: '', nome: '📱 Automático' },
+  { id: 'claro', nome: '☀️ Claro' },
+  { id: 'escuro', nome: '🌙 Escuro' },
+];
+const currentModo = () => localStorage.getItem('nutri:modo') || '';
+
+function applyModo(id) {
+  const m = MODOS.some((x) => x.id === id) ? id : '';
+  if (m) localStorage.setItem('nutri:modo', m); else localStorage.removeItem('nutri:modo');
+  window.nutriModo?.(m);
+}
+
 function renderThemes() {
   const cur = currentTheme();
+  const modo = currentModo();
   return `<section class="card">
     <h2>Aparência</h2>
     <div class="theme-picker" role="radiogroup" aria-label="Tema do app">
       ${THEMES.map((t) => `<button class="theme-opt ${t.id === cur ? 'on' : ''}" role="radio" aria-checked="${t.id === cur}" data-act="theme" data-id="${t.id}">
         <span class="swatch" style="background:linear-gradient(135deg, ${t.fundo} 50%, ${t.cor} 50%)"></span>${t.nome}</button>`).join('')}
     </div>
-    <p class="hint">O modo claro ou escuro segue o do seu celular.</p>
+    <h3 style="margin-top:1rem">Claro ou escuro</h3>
+    <div class="seg modo-picker" role="radiogroup" aria-label="Modo claro ou escuro">
+      ${MODOS.map((m) => `<button class="${m.id === modo ? 'on' : ''}" role="radio" aria-checked="${m.id === modo}" data-act="modo" data-id="${m.id}">${m.nome}</button>`).join('')}
+    </div>
+    <p class="hint">${modo ? 'Fica assim mesmo que o celular mude.' : 'Acompanha o celular: claro de dia, escuro quando o celular estiver no modo escuro.'}</p>
   </section>`;
 }
 
@@ -3192,6 +3210,7 @@ document.addEventListener('click', (e) => {
     case 'map-mode': ui.mapMode = el.dataset.v; return render();
     case 'map-pdf': bodyMapPdf(); return;
     case 'theme': applyTheme(el.dataset.id); return render();
+    case 'modo': applyModo(el.dataset.id); return render();
     case 'sync-now': runSync(false).then(render); return;
     case 'sync-qr': loadQR().then((qrcode) => { const q = qrcode(0, 'L'); q.addData(linkConexao(syncConfig())); q.make(); ui.syncQr = q.createSvgTag({ cellSize: 6, margin: 4, scalable: true }); render(); }).catch((e) => toast(e.message)); return;
     case 'sync-qr-fechar': ui.syncQr = null; return render();
