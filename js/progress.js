@@ -1,3 +1,4 @@
+import { direcao } from './calc.js';
 // Constância, conquistas e relatório do mês.
 
 // Semana ISO (segunda a domingo) no formato AAAA-Wnn.
@@ -110,7 +111,8 @@ export const adherenceScore = (pct) => (pct == null ? 3 : Math.min(5, Math.max(1
  * Perder rápido demais (> 1% do peso por semana) puxa massa magra junto: sobe um pouco as calorias.
  * Peso parado há 3 semanas ou mais: desce um pouco. Ganhar massa sem ganho: sobe um pouco.
  */
-export function ajusteRitmo({ weights, objetivo, today }) {
+export function ajusteRitmo({ weights, objetivo: obj, today }) {
+  const objetivo = direcao(obj || 'perder');
   const ini = new Date(today + 'T12:00:00'); ini.setDate(ini.getDate() - 28);
   const desde = ini.toISOString().slice(0, 10);
   const pts = weights.filter((p) => p.x >= desde && p.x <= today);

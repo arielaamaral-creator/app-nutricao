@@ -1,3 +1,4 @@
+import { escolhasDe } from './calc.js';
 import { bookRecipes } from './recipes.js';
 import { questionarioTexto } from './questionario.js';
 import { adaptacaoCaneta, SINTOMAS_CANETA } from './caneta.js';
@@ -77,7 +78,7 @@ export const TOOLS = [
     input_schema: {
       type: 'object',
       properties: {
-        objetivo: { type: 'string', enum: ['igual', 'perder', 'manter', 'ganhar'] },
+        objetivo: { type: 'string', enum: ['igual', 'perder', 'manter', 'ganhar', 'recompor', 'tonificar', 'engordar'] },
         proteina_g_kg: { type: 'number' },
       },
       required: ['objetivo', 'proteina_g_kg'], additionalProperties: false,
@@ -143,10 +144,10 @@ export function toProposal(name, input, state) {
     return { tipo: name, chave: `${meal.id}.${slot.key}`, alimento: f.id, texto: `${meal.nome}: sempre ${f.nome} no lugar de ${SLOT_NAMES[slot.key]}` };
   }
   if (name === 'ajustar_metas') {
-    const objetivo = ['perder', 'manter', 'ganhar'].includes(input.objetivo) ? input.objetivo : null;
+    const objetivo = ['perder', 'manter', 'ganhar', 'recompor', 'tonificar', 'engordar'].includes(input.objetivo) ? input.objetivo : null;
     const g = Number(input.proteina_g_kg) > 0 ? Math.min(2.4, Math.max(1.2, Number(input.proteina_g_kg))) : null;
     if (!objetivo && !g) return { erro: 'Nada a mudar nas metas.' };
-    const nomes = { perder: 'perder gordura', manter: 'manter o peso', ganhar: 'ganhar massa' };
+    const nomes = { perder: 'perder gordura', manter: 'manter o peso', ganhar: 'ganhar peso e massa', recompor: 'emagrecer e ganhar massa', tonificar: 'manter o peso e ganhar massa', engordar: 'ganhar peso' };
     const t = [objetivo && `Objetivo: ${nomes[objetivo]}`, g && `Proteína: ${g.toLocaleString('pt-BR')} g por kg`].filter(Boolean).join(' · ');
     return { tipo: name, objetivo, proteinaGkg: g, texto: t };
   }
@@ -207,7 +208,7 @@ export function applyProposal(state, p) {
     }
   }
   if (p.tipo === 'ajustar_metas') {
-    if (p.objetivo) state.profile.objetivo = p.objetivo;
+    if (p.objetivo) { state.profile.objetivo = p.objetivo; state.profile.objetivos = escolhasDe(p.objetivo); }
     if (p.proteinaGkg) state.prefs.proteinaGkg = p.proteinaGkg;
   }
   return state;

@@ -142,3 +142,32 @@ test('piso de 1200 kcal para mulher pequena e sedentária', () => {
   const r = evaluate(prof, { data: '2026-12-16', peso: 52, protocolo: 'nenhum', circ: {} });
   assert.ok(dailyTargets(r, 'perder', 'descanso').kcal >= 1200 - 1);
 });
+
+import { objetivoDe, escolhasDe, previsaoMeta, direcao } from '../js/calc.js';
+test('objetivos combinados viram um cálculo coerente', () => {
+  assert.equal(objetivoDe(['emagrecer']), 'perder');
+  assert.equal(objetivoDe(['emagrecer', 'massa']), 'recompor');
+  assert.equal(objetivoDe(['engordar', 'massa']), 'ganhar');
+  assert.equal(objetivoDe(['engordar']), 'engordar');
+  assert.equal(objetivoDe(['manter', 'massa']), 'tonificar');
+  assert.equal(objetivoDe([]), 'manter');
+  for (const k of ['perder', 'manter', 'ganhar', 'recompor', 'tonificar', 'engordar']) assert.equal(objetivoDe(escolhasDe(k)), k);
+  assert.equal(direcao('recompor'), 'perder');
+  assert.equal(direcao('engordar'), 'ganhar');
+  const prof = { sexo: 'F', nascimento: '1994-08-10', altura: 162, atividade: 'moderado' };
+  const r = evaluate(prof, { data: '2026-12-16', peso: 70, protocolo: 'nenhum', circ: {} });
+  const perder = dailyTargets(r, 'perder'), recompor = dailyTargets(r, 'recompor'), manter = dailyTargets(r, 'manter');
+  assert.ok(perder.kcal < recompor.kcal && recompor.kcal < manter.kcal, `${perder.kcal} ${recompor.kcal} ${manter.kcal}`);
+  assert.ok(recompor.p > perder.p);
+  assert.ok(dailyTargets(r, 'tonificar').p > manter.p);
+  assert.ok(dailyTargets(r, 'engordar').kcal > dailyTargets(r, 'ganhar').kcal);
+});
+
+test('peso-meta: prazo no ritmo do plano e avisos', () => {
+  const r = previsaoMeta({ peso: 85, meta: 75, altura: 162, kcalDia: 1600, gasto: 2100 });
+  assert.equal(r.falta, -10);
+  assert.ok(r.kgSemana < 0 && r.semanas >= 20 && r.semanas <= 24, String(r.semanas));
+  assert.ok(previsaoMeta({ peso: 60, meta: 45, altura: 162, kcalDia: 1600, gasto: 2100 }).avisos.some((a) => /18,5/.test(a)));
+  assert.ok(previsaoMeta({ peso: 85, meta: 75, altura: 162, kcalDia: 2300, gasto: 2100 }).avisos.length === 1);
+  assert.ok(previsaoMeta({ peso: 75.2, meta: 75, altura: 162, kcalDia: 1600, gasto: 2100 }).chegou);
+});
