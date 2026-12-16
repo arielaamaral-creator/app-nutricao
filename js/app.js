@@ -2008,7 +2008,7 @@ function renderPreparo() {
       </ul>
       ${P.frescos.length ? `<h4>Melhor na hora (ou congelado do jeito certo)</h4>${P.frescos.map((f) => `<p class="hint">• ${esc(f)}</p>`).join('')}` : ''}
     </section>
-    <section class="card cz cz-list"><h3>Para ir além</h3>${['metodo', 'temperos', 'graos', 'molhos', 'finalizar', 'rendimento'].map((id) => guideLink(APRENDER.find((x) => x.id === id))).join('')}</section>
+    <section class="card cz cz-list"><h3>Para ir além</h3>${['metodo', 'temperos', 'graos', 'molhos', 'carneLegumes', 'finalizar', 'rendimento'].map((id) => guideLink(APRENDER.find((x) => x.id === id))).join('')}</section>
     ${P.receitas.length ? `<section class="card"><h3>Receitas da semana</h3>${P.receitas.map((r) => mealRecipeDetails(r.food).replace('<details class="bk-meal" open>', '<details class="bk-meal">')).join('')}</section>` : ''}
     <section class="card">
       <h3>Montagem das marmitas</h3>
