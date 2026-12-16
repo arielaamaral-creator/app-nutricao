@@ -1,7 +1,7 @@
 import { pessoal, instalarPreparos, removerPreparos } from './preparos.js';
 import receitasSerie from './receitas-serie.js';
 import { evaluate, dailyTargets, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
-import { planDay, substitutes, portionLabel, estimateOut, sumMacros, macrosOf, MEALS, recipeSuggestions, dayNumber, mealKind } from './menu.js';
+import { planDay, portionLabel, estimateOut, sumMacros, macrosOf, MEALS, recipeSuggestions, dayNumber, mealKind } from './menu.js';
 import { planDayCustom, planAverage, optionTotal, chosenOption, generatePlan, recipeOption, refeicaoDoPlano } from './plan.js';
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
 import { shoppingList } from './shopping.js';
@@ -31,6 +31,7 @@ import { REMEDIOS, SINTOMAS_CANETA, adaptacaoCaneta, metasCaneta, diasDaDose, si
 import { SUPLEMENTOS, suplementosPorRefeicao, sugerirSuplementos } from './suplementos.js';
 import { VONTADES, vontadeMacros, dicasDanos, vontadesSemana, tomVontade, TROCAS } from './vontades.js';
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
+import { equivalentes, buscarEquivalente } from './substituicao.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
 import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
 import { ACTIVITY_TYPES, INTENSITY, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK, nivelEfetivo, desafioComeco } from './activity.js';
@@ -610,16 +611,62 @@ function mealCard(v) {
 function renderMeal(r) { return mealCard(mealView(r)); }
 function renderPlanMeal(r) { return mealCard(mealView(r)); }
 
-function renderItem(meal, it) {
-  const key = `${meal.id}.${it.slot}`;
-  const subs = it.suplemento || it.adicao ? [] : substitutes(it, state.excluded, meal);
-  const open = ui.openSubs === key;
-  return `<li>
-    <div class="ms-item"><span><b>${it.suplemento ? '💊 ' : it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))} · ${fmt(it.kcal)} kcal${it.adicao ? ' · combinado com o nutri' : ''}</small>${it.food.receita ? `<small class="it-mac">P ${fmt(it.p)} g · C ${fmt(it.c)} g · G ${fmt(it.f)} g</small>` : ''}</span>
-    ${it.adicao ? `<button class="link" data-act="adicao-del" data-meal="${meal.id}" data-food="${it.food.id}">Tirar</button>` : ''}
-    ${subs.length ? `<button class="link" data-act="subs" data-key="${key}">${open ? 'Fechar' : 'Trocar'}</button>` : ''}</div>
-    ${open ? `<div class="subs">${subs.map((s) => `<button data-act="pick" data-key="${key}" data-food="${s.food.id}">${esc(s.food.nome)} <small>${esc(portionLabel(s.food, s.g))}</small></button>`).join('')}</div>` : ''}
+// Item da refeição: tocar abre a tabela de substituição (sem o alimento em casa, troca por outro que vale o mesmo).
+function renderItem(meal, it, r) {
+  const own = !!r?.option;
+  const from = own ? (it.trocadoDe || it.food.id) : it.slot;
+  const key = `${meal.id}|${from}`;
+  const fixo = it.suplemento || it.adicao || it.food.receita;
+  const open = ui.troca === key;
+  const day = getDay(viewDate);
+  const orig = own ? (it.trocadoDe ? FOOD_BY_ID[it.trocadoDe] : null) : FOOD_BY_ID[day.trocadoDe?.[`${meal.id}.${it.slot}`]] || null;
+  const swapped = own ? !!it.trocadoDe : !!day.overrides?.[`${meal.id}.${it.slot}`];
+  const info = `<span><b>${it.suplemento ? '💊 ' : it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))} · ${fmt(it.kcal)} kcal${it.adicao ? ' · combinado com o nutri' : ''}</small>${it.food.receita ? `<small class="it-mac">P ${fmt(it.p)} g · C ${fmt(it.c)} g · G ${fmt(it.f)} g</small>` : ''}${swapped ? `<small class="troca-de">⇆ ${orig ? `no lugar de ${esc(orig.nome)}` : 'trocado hoje'}</small>` : ''}</span>`;
+  if (fixo) return `<li><div class="ms-item">${info}${it.adicao ? `<button class="link" data-act="adicao-del" data-meal="${meal.id}" data-food="${it.food.id}">Tirar</button>` : ''}</div></li>`;
+  return `<li class="${open ? 'troca-on' : ''}">
+    <button class="ms-item ms-tap" data-act="troca-open" data-key="${esc(key)}" aria-expanded="${open}">${info}<span class="troca-pill">${open ? 'Fechar' : '⇆ Trocar'}</span></button>
+    ${open ? trocaPanel(meal, it, r, key, swapped) : ''}
   </li>`;
+}
+
+
+function trocaBtn(s, it, key) {
+  const d = Math.round(s.kcal - it.kcal);
+  const dif = Math.abs(d) < 15 ? 'mesmas calorias' : `${d > 0 ? '+' : '−'}${Math.abs(d)} kcal`;
+  return `<button class="troca-op" data-act="troca-pick" data-key="${esc(key)}" data-food="${s.food.id}" data-g="${Math.round(s.g * 10) / 10}"><span><b>${esc(s.food.nome)}</b><small>${esc(portionLabel(s.food, s.g))}</small></span><small class="troca-kcal">${fmt(s.kcal)} kcal<br><i>${dif}</i></small></button>`;
+}
+
+const KEY_NOME = { c: 'o mesmo carboidrato', p: 'a mesma proteína', f: 'a mesma gordura', kcal: 'as mesmas calorias', g: 'a mesma quantidade' };
+function trocaPanel(meal, it, r, key, swapped) {
+  const kind = mealKind(meal);
+  const { grupo, itens } = equivalentes(it.food, it.g, { kind, excluded: state.excluded });
+  const lista = itens.slice(0, 12);
+  const q = ui.trocaQ || '';
+  return `<div class="troca">
+    <p class="troca-tit">Não tem <b>${esc(it.food.nome.toLowerCase())}</b> em casa? Use um destes no lugar. A quantidade já vem calculada para dar ${KEY_NOME[grupo?.key] || 'as mesmas calorias'} que a porção do plano.</p>
+    ${grupo ? `<p class="troca-grupo">${esc(grupo.nome)}</p>` : ''}
+    <div class="troca-lista">${lista.length ? lista.map((s) => trocaBtn(s, it, key)).join('') : '<p class="muted">Nenhum substituto parecido na tabela. Procure abaixo.</p>'}</div>
+    <div class="search-pill troca-busca"><span aria-hidden="true">🔍</span><input type="search" data-act="troca-q" data-key="${esc(key)}" value="${esc(q)}" placeholder="Procurar outro alimento (ex.: cuscuz)" autocomplete="off" aria-label="Procurar outro alimento"></div>
+    <div id="troca-res">${trocaBusca(meal, it, r, key, q)}</div>
+    ${swapped ? `<button class="link troca-volta" data-act="troca-undo" data-key="${esc(key)}">↺ Voltar ao que estava no plano</button>` : ''}
+  </div>`;
+}
+
+function trocaBusca(meal, it, r, key, q) {
+  if ((q || '').trim().length < 2) return '';
+  const res = buscarEquivalente(it.food, it.g, q, { kind: mealKind(meal), excluded: state.excluded });
+  return res.length ? res.map((s) => trocaBtn(s, it, key)).join('') : '<p class="muted">Nada encontrado com esse nome. Cadastre em Plano → Alimentos.</p>';
+}
+
+// Acha o item aberto na tabela de troca a partir da chave "refeição|alimento ou lugar".
+function trocaAlvo(key) {
+  const [mealId, from] = key.split('|');
+  const r = mealRowById(mealId);
+  if (!r) return null;
+  const v = mealView(r);
+  const own = !!r.option;
+  const it = v.items.find((x) => own ? (x.trocadoDe || x.food.id) === from : x.slot === from);
+  return it ? { r, meal: v.meal, it, own, from, mealId } : null;
 }
 
 // Linha do dia para uma refeição (recalcula como o Hoje).
@@ -656,7 +703,7 @@ function mealSheet(id) {
     if (meal.opcoes.length > 1 || viaRecipe) opts = `<div class="options">${meal.opcoes.map((o, i) => `<button class="${o.id === r.option?.id ? 'on' : ''}" data-act="plan-choose" data-meal="${meal.id}" data-opt="${o.id}">${esc(o.nome || 'Opção ' + (i + 1))}<small>${fmt(optionTotal(o).kcal)} kcal</small></button>`).join('')}${viaRecipe ? `<button class="on">📚 ${esc(r.option.nome)}<small>${fmt(r.total.kcal)} kcal</small></button>` : ''}</div>`;
   }
   const list = v.items.length
-    ? `<ul class="ms-items">${v.items.map((it) => v.own ? `<li><div class="ms-item"><span><b>${it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))} · ${fmt(it.kcal)} kcal</small>${it.food.receita ? `<small class="it-mac">P ${fmt(it.p)} g · C ${fmt(it.c)} g · G ${fmt(it.f)} g</small>` : ''}</span></div></li>` : renderItem(meal, it)).join('')}</ul>`
+    ? `<p class="troca-dica">Faltou algum alimento em casa? Toque nele para ver o que usar no lugar.</p><ul class="ms-items">${v.items.map((it) => renderItem(meal, it, v.own ? r : null)).join('')}</ul>`
     : `<p class="muted">Opção sem alimentos. Edite em <a href="#plano">Meu plano</a>.</p>`;
   const fichas = v.items.filter((it) => it.food?.receita).map((it) => mealRecipeDetails(it.food)).join('');
   const rec = v.items.find((it) => it.food?.receita);
@@ -2983,7 +3030,7 @@ document.addEventListener('click', (e) => {
     case 'food-tab': ui.foodTab = el.dataset.v; ui.foodNew = false; return render();
     case 'food-group': ui.foodGroup = el.dataset.v; return render();
     case 'food-new': ui.foodNew = !ui.foodNew; return render();
-    case 'meal-open': ui.sheet = { type: 'meal', id: el.dataset.meal }; ui.openSubs = null; return syncSheet();
+    case 'meal-open': ui.sheet = { type: 'meal', id: el.dataset.meal }; ui.openSubs = null; ui.troca = null; ui.trocaQ = ''; return syncSheet();
     case 'ed-open': return openEditor(el.dataset.meal, el.dataset.mode);
     case 'ed-del': ui.ed.items.splice(Number(el.dataset.i), 1); return syncSheet();
     case 'ed-form': ui.ed.form = el.dataset.v; syncSheet(); $('#sheet .ed-form input')?.focus(); return;
@@ -3243,8 +3290,30 @@ document.addEventListener('click', (e) => {
     case 'day-prev': viewDate = shiftDate(viewDate, -1); ui.openSubs = ui.outFor = ui.extraOpen = null; return render();
     case 'day-next': viewDate = shiftDate(viewDate, 1); ui.openSubs = ui.outFor = ui.extraOpen = null; return render();
     case 'daytype': day.tipo = el.dataset.v; return persist();
-    case 'subs': ui.openSubs = ui.openSubs === el.dataset.key ? null : el.dataset.key; return render();
-    case 'pick': day.overrides[el.dataset.key] = el.dataset.food; ui.openSubs = null; return persist();
+    case 'troca-open': ui.troca = ui.troca === el.dataset.key ? null : el.dataset.key; ui.trocaQ = ''; return syncSheet();
+    case 'troca-pick': case 'troca-undo': {
+      const a = trocaAlvo(el.dataset.key);
+      if (!a) return;
+      const desfaz = el.dataset.act === 'troca-undo';
+      if (a.own) {
+        const opt = a.r.option.id;
+        const t = ((day.trocas ||= {})[a.mealId] ||= {})[opt] ||= {};
+        if (desfaz) delete t[a.from]; else t[a.from] = { foodId: el.dataset.food, g: Number(el.dataset.g) };
+      } else {
+        const k = `${a.mealId}.${a.from}`;
+        day.overrides ||= {}; day.trocadoDe ||= {}; day.overridesG ||= {};
+        const limpa = () => { delete day.overrides[k]; delete day.trocadoDe[k]; delete day.overridesG[k]; };
+        if (desfaz) limpa(); else {
+          if (!day.overrides[k]) day.trocadoDe[k] = a.it.food.id;
+          day.overrides[k] = el.dataset.food;
+          day.overridesG[k] = Number(el.dataset.g);
+          if (day.trocadoDe[k] === el.dataset.food) limpa();
+        }
+      }
+      ui.troca = null; ui.trocaQ = '';
+      if (!desfaz) toast(`Trocado por ${FOOD_BY_ID[el.dataset.food]?.nome || 'outro alimento'} só hoje.`);
+      return persist();
+    }
     case 'meal-done': {
       const plan = planDay(currentTargets(), day, state.excluded, prefsDoDia(day)).meals.find((m) => m.meal.id === el.dataset.meal);
       day.meals[el.dataset.meal] = { status: 'feita', eaten: plan.plan.total, plan: plan.plan };
@@ -3431,6 +3500,7 @@ function formToAssessment(form, partial = false) {
 document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.dataset.act === 'food-search') { ui.foodQ = el.value; filterFoods(); }
+  if (el.dataset.act === 'troca-q') { ui.trocaQ = el.value; const a = trocaAlvo(el.dataset.key); const box = $('#troca-res'); if (a && box) box.innerHTML = trocaBusca(a.meal, a.it, a.own ? a.r : null, el.dataset.key, el.value); return; }
   if (el.dataset.act === 'ed-q' && ui.ed) { ui.ed.q = el.value; ui.ed.online = null; $('#ed-results').innerHTML = editorResults(); }
   if (el.dataset.act === 'ed-g' && ui.ed) { const it = ui.ed.items[Number(el.dataset.i)]; if (it) it.g = num(el.value) || it.g; }
   if (el.dataset.act === 'cz-q') {

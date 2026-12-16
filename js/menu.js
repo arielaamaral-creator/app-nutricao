@@ -593,6 +593,13 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
       : buildMeal(meal, tgt, foodsBySlot);
     const addIt = recipe ? extras.filter((x) => x.suplemento || x.adicao) : extras;
     if (addIt.length) { built.items.push(...addIt); built.total = sumMacros([built.total, ...addIt]); }
+    // Troca pela tabela de substituição: vale a quantidade equivalente escolhida (day.overridesG).
+    let fixouG = false;
+    for (const it of built.items) {
+      const k = `${meal.id}.${it.slot}`, g = day.overridesG?.[k];
+      if (g > 0 && day.overrides?.[k] === it.food.id) { Object.assign(it, { g, ...macrosOf(it.food, g) }); fixouG = true; }
+    }
+    if (fixouG) built.total = sumMacros(built.items);
     if (doce && !recipe) built.conforto = true;
     if (main) carry = { p: 0, c: 0, f: 0 };
     else carry = { p: carry.p + base.p - built.total.p, c: carry.c + base.c - built.total.c, f: carry.f + base.f - built.total.f };

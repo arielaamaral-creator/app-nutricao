@@ -1,4 +1,6 @@
 // Textos de consulta doméstica. O catálogo é local e os links são opcionais.
+import { tabelaConsulta } from './substituicao.js';
+import { portionLabel } from './menu.js';
 const estoque = ['Prazos por alimento · FoodSafety.gov', 'https://www.foodsafety.gov/food-safety-charts/cold-food-storage-charts'];
 const resfriar = ['Resfriamento e higiene · FoodSafety.gov','https://www.foodsafety.gov/keep-food-safe/4-steps-to-food-safety'];
 const aquecer = ['Reaquecimento · FoodSafety.gov','https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures'];
@@ -98,6 +100,13 @@ export const APRENDER = [
       'Descongele na geladeira, descarte a marinada que tocou na carne crua e use utensílios limpos para servir. Cozinhe o frango até atingir 74 °C na parte mais espessa, longe do osso.'),
     dicas('Para variar o sabor','Divida o frango em duas porções. Tempere uma com limão e alecrim e a outra com páprica e alho.')
   ],[frango,estoque,temp],['descongelar','potes']),
+  guia('substituicao',pratica,'Tabela de substituição','Sem um alimento em casa? Veja o que vale o mesmo.',[
+    dicas('Como usar',
+      'Cada grupo mostra uma porção de referência e quanto de outro alimento entrega o mesmo nutriente principal: carboidrato nos pães e no arroz, proteína nas carnes, ovos e queijos, gordura nas castanhas e no azeite, calorias nas frutas e no feijão.',
+      'No Plano, toque no alimento dentro da refeição: o app já mostra os substitutos com a quantidade calculada para a sua porção e troca só naquele dia.',
+      'Troque dentro do mesmo grupo para a refeição continuar fazendo sentido: pão por cuscuz ou tapioca, arroz por batata ou macarrão, frango por peixe ou ovo.'),
+    ...tabelaConsulta(portionLabel).map((g) => tabela(`${g.nome} · ${g.tipo}`, ['Referência', g.ref], ...g.linhas)),
+  ],[],['marmitas']),
   guia('marmitas',pratica,'Marmitas para a semana','Escolha entre refeições completas e bases combináveis.',[
     dicas('Faça um roteiro antes de cozinhar',
       'Leia as receitas da semana de uma vez. Anote o que precisa de molho ou marinada, o que vai ao forno e o que pode esperar para a montagem.',
