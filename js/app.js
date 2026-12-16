@@ -1392,9 +1392,10 @@ function renderProgress() {
   const chart = (title, pts, unit, d) => `<section class="card"><h3>${title}</h3>${pts.length >= 2 ? lineChart(pts, unit, d) : `<p class="muted">${pts.length ? `Último: ${fmt(pts[0].y, d)} ${unit}. ` : ''}O gráfico aparece a partir de 2 registros.</p>`}</section>`;
   const wk = currentWeek();
   const notas = notasSemana({ days: state.days, wk });
-  const scale = (name, label, dica) => {
+  const scale = (name, label, dica, um, dez) => {
     const auto = notas[name];
     return `<label class="nota">${label}<select name="${name}">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) => `<option ${n === (auto ?? 5) ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <span class="nota-escala"><b>1</b> ${um} · <b>10</b> ${dez}</span>
       <small>${auto != null ? `Calculada: ${auto}. ${dica}` : 'Sem registros na semana: escolha você.'}</small></label>`;
   };
 
@@ -1409,15 +1410,15 @@ function renderProgress() {
           <label>Peso (kg) <input name="peso" type="number" step="0.1" min="20" max="300" inputmode="decimal" required></label>
         </div>
         ${cicloDe(todayStr())?.pesoOscila ? '<p class="hint">🌙 Nesta fase do ciclo o corpo retém líquido: o peso pode subir 1 a 2 kg e voltar depois. Não é gordura.</p>' : ''}
-        <p class="hint">Notas de 1 a 10, já calculadas pelo que você registrou no app nesta semana. Se achar que não combina, mude.</p>
+        <p class="hint">Notas de 1 a 10, já calculadas pelo que você registrou no app nesta semana. <b>Em todas, 1 é a semana mais difícil e 10 a melhor.</b> Embaixo de cada uma está o que significa. Se achar que não combina, mude.</p>
         <div class="grid2 notas">
-          ${scale('adesao', 'Segui o plano', 'Pelas refeições marcadas.')}
-          ${scale('agua', 'Água', 'Pelos dias na meta.')}
-          ${scale('exercicio', 'Exercício', 'Pelos treinos e passos.')}
-          ${scale('sono', 'Sono', 'Pelo sono registrado.')}
-          ${scale('estresse', 'Calma (pouco estresse)', 'Pelo estresse registrado.')}
-          ${scale('energia', 'Energia', 'Pelo sono, estresse e treinos.')}
-          ${scale('fome', 'Controle da fome', 'Pelos deslizes e vontades.')}
+          ${scale('adesao', 'Segui o plano', 'Pelas refeições marcadas.', 'quase nada do plano', 'segui tudo')}
+          ${scale('agua', 'Água', 'Pelos dias na meta.', 'bebi bem pouco', 'bati a meta todo dia')}
+          ${scale('exercicio', 'Exercício', 'Pelos treinos e passos.', 'nenhum treino', 'treinei 4 dias ou mais')}
+          ${scale('sono', 'Sono', 'Pelo sono registrado.', 'dormi muito mal', 'dormi bem, 7 h ou mais')}
+          ${scale('estresse', 'Calma (pouco estresse)', 'Pelo estresse registrado.', 'muito estresse', 'semana tranquila')}
+          ${scale('energia', 'Energia', 'Pelo sono, estresse e treinos.', 'sem energia', 'cheia de disposição')}
+          ${scale('fome', 'Controle da fome', 'Pelos deslizes e vontades.', 'fome o tempo todo, muitos beliscos', 'fome tranquila, sem exageros')}
         </div>
         <label>Observações <textarea name="obs" rows="2" placeholder="Como foi a semana?"></textarea></label>
         <button class="primary">Salvar check-in</button>
