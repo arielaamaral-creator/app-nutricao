@@ -43,11 +43,31 @@ export const ACTIVITY = {
   muitoIntenso: { nome: 'Muito intensa (treino pesado + trabalho físico)', fator: 1.9 },
 };
 
+// Proteína e gordura em g por kg do PESO DE REFERÊNCIA (ver pesoReferencia), com um mínimo por kg de massa magra.
+// Perder: déficit de 500 kcal, no máximo 25% do gasto (diretriz AHA/ACC/TOS 2013: 500 a 750 kcal).
+// Proteína 1,2–1,6 g/kg na perda de peso, ou ~1,5 g/kg de massa magra (orientação conjunta ACLM/ASN/OMA/TOS 2025
+// para quem usa GLP-1); usar o peso total superestima a necessidade de quem tem sobrepeso.
 export const GOALS = {
-  perder: { nome: 'Perder gordura', fatorKcal: 0.8, proteinaGkg: 2.0, gorduraGkg: 0.8 },
-  manter: { nome: 'Manter o peso', fatorKcal: 1.0, proteinaGkg: 1.6, gorduraGkg: 0.9 },
-  ganhar: { nome: 'Ganhar massa', fatorKcal: 1.1, proteinaGkg: 1.8, gorduraGkg: 1.0 },
+  perder: { nome: 'Perder gordura', deficit: 500, deficitMax: 0.25, proteinaGkg: 1.6, proteinaMagra: 1.8, gorduraGkg: 0.8 },
+  manter: { nome: 'Manter o peso', fatorKcal: 1.0, proteinaGkg: 1.4, proteinaMagra: 1.6, gorduraGkg: 0.9 },
+  ganhar: { nome: 'Ganhar massa', fatorKcal: 1.1, proteinaGkg: 1.6, proteinaMagra: 1.8, gorduraGkg: 1.0 },
 };
+
+/** Mínimo de calorias do dia: abaixo disso fica difícil cobrir vitaminas e minerais (1200 mulher, 1500 homem). */
+export function pisoKcal(sexo) {
+  return sexo === 'M' ? 1500 : 1200;
+}
+
+/**
+ * Peso usado para calcular proteína e gordura. Com IMC acima de 25 usa o peso ajustado
+ * (peso do IMC 25 + 25% do que passa dele), como se faz na clínica: a gordura extra não pede mais proteína.
+ */
+export function pesoReferencia(peso, altura) {
+  if (!peso || !altura) return peso;
+  const h = altura / 100;
+  const ideal = 25 * h * h;
+  return peso > ideal ? ideal + 0.25 * (peso - ideal) : peso;
+}
 
 export function ageFrom(birthDate, onDate = new Date()) {
   if (!birthDate) return null;
@@ -163,8 +183,13 @@ export function evaluate(profile, assessment) {
   // Metabolismo basal e gasto total.
   out.tmbMifflin = mifflin(sex, weight, height, age);
   if (out.massaMagra) out.tmbKatch = katchMcArdle(out.massaMagra);
-  out.tmb = out.tmbKatch ?? out.tmbMifflin;
-  out.metodoTmb = out.tmbKatch ? 'Katch-McArdle (usa a massa magra)' : 'Mifflin-St Jeor';
+  // Com IMC 30 ou mais, a % de gordura estimada por dobras ou fita costuma vir baixa e o Katch-McArdle
+  // superestima o basal. O Mifflin-St Jeor é a equação mais precisa nesse grupo (Frankenfield 2005; Academy of Nutrition and Dietetics).
+  const usaKatch = out.tmbKatch && out.imc < 30;
+  out.tmb = usaKatch ? out.tmbKatch : out.tmbMifflin;
+  out.metodoTmb = usaKatch ? 'Katch-McArdle (usa a massa magra)' : (out.tmbKatch ? 'Mifflin-St Jeor (mais confiável com IMC acima de 30)' : 'Mifflin-St Jeor');
+  out.sexo = sex;
+  out.pesoRef = pesoReferencia(weight, height);
   const act = ACTIVITY[profile.atividade] || ACTIVITY.leve;
   out.fatorAtividade = act.fator;
   out.get = out.tmb * act.fator;
@@ -177,16 +202,19 @@ export function evaluate(profile, assessment) {
  */
 export function dailyTargets(evaluation, goalKey, dayType = 'normal') {
   const goal = GOALS[goalKey] || GOALS.manter;
-  const weight = evaluation.peso;
-  let kcal = evaluation.get * goal.fatorKcal;
-  // Nunca abaixo do metabolismo basal.
-  kcal = Math.max(kcal, evaluation.tmb);
+  const ref = evaluation.pesoRef || pesoReferencia(evaluation.peso, evaluation.altura);
+  let kcal = goal.deficit ? evaluation.get - Math.min(goal.deficit, evaluation.get * goal.deficitMax) : evaluation.get * goal.fatorKcal;
   if (dayType === 'treino') kcal += 150;
   if (dayType === 'descanso') kcal -= 150;
+  kcal = Math.max(kcal, pisoKcal(evaluation.sexo));
 
-  const p = goal.proteinaGkg * weight;
-  const f = goal.gorduraGkg * weight;
+  // Proteína para preservar a massa magra: pelo peso de referência ou pela massa magra (o que for maior), até 2 g/kg.
+  let p = goal.proteinaGkg * ref;
+  if (evaluation.massaMagra) p = Math.max(p, goal.proteinaMagra * evaluation.massaMagra);
+  p = Math.min(p, 2 * ref);
+  // Gordura: pelo peso de referência, mas pelo menos 20% das calorias.
+  const f = Math.max(goal.gorduraGkg * ref, kcal * 0.2 / 9);
   const c = Math.max(50, (kcal - p * 4 - f * 9) / 4);
   kcal = p * 4 + f * 9 + c * 4;
-  return { kcal, p, c, f };
+  return { kcal, p, c, f, pesoRef: ref };
 }

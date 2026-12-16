@@ -114,3 +114,25 @@ test('receita de almoço vira refeição completa: almôndega com macarrão e sa
   for (const c of [alm, las]) assert.ok(Math.abs(c.total.kcal - kcal) / kcal < 0.25, String(c.total.kcal));
   setCustomFoods([], []);
 });
+
+test('nada repetido no prato: sem duas saladas, sem iogurte do lado de receita de iogurte', () => {
+  // Ela tirou "legumes": o segundo vegetal do almoço vira outro legume cozido, nunca uma segunda salada.
+  const excl = ['legumes', 'berinjela'];
+  for (let i = 0; i < 14; i++) {
+    const d = planDay(t, { date: `2026-12-${String(1 + i).padStart(2, '0')}`, meals: {}, extras: [] }, excl, { receitasPorDia: 0 });
+    for (const r of d.meals) {
+      const ids = r.plan.items.map((x) => x.food.id);
+      assert.equal(new Set(ids).size, ids.length, ids.join('+'));
+      for (const id of ['brocolis', 'abobrinha', 'vagem', 'legumes']) assert.ok(!ids.includes(id), id);
+    }
+  }
+  setCustomFoods([], [
+    bookRecipeFood({ id: 'l_iog', nome: 'Iogurte com frutas vermelhas e granola', livro: 'L', pagina: 1, categoria: 'cafe', macros: { kcal: 220, p: 10, c: 30, f: 6 } }),
+    bookRecipeFood({ id: 'l_sal', nome: 'Salada de frango com grão-de-bico', livro: 'L', pagina: 2, categoria: 'salada', macros: { kcal: 300, p: 30, c: 20, f: 10 } }),
+  ]);
+  const cafe = buildRecipeCombo(meal('cafe'), FOOD_BY_ID.r_l_iog, { p: 30, c: 50, f: 10 }, {});
+  assert.ok(!cafe.items.some((i) => /^iogurte/.test(i.food.id)), cafe.items.map((i) => i.food.id).join());
+  const alm = buildRecipeCombo(meal('almoco'), FOOD_BY_ID.r_l_sal, { p: 40, c: 60, f: 15 }, {});
+  assert.ok(!alm.items.some((i) => i.food.id === 'salada'), alm.items.map((i) => i.food.id).join());
+  setCustomFoods([], []);
+});

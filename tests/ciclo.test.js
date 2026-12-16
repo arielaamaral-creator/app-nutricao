@@ -61,18 +61,19 @@ test('caneta: dia da dose, proteína mínima, menos gordura e piso de calorias',
   assert.equal(diasDaDose(c, '2026-12-14'), 0); // 14/12/2026 é segunda
   const ad = adaptacaoCaneta(c, '2026-12-15', ['nausea']);
   assert.ok(ad.posDose && ad.fatorGordura < 1);
-  const t = metasCaneta({ kcal: 1100, p: 80, c: 100, f: 40 }, ad, 80, 1300, 'F');
+  const t = metasCaneta({ kcal: 1100, p: 80, c: 100, f: 40 }, ad, 80, 'F');
   assert.equal(t.p, 128);
   assert.equal(t.f, 30);
-  assert.equal(t.kcal, 1300);
+  assert.equal(t.kcal, 1200);
   assert.equal(adaptacaoCaneta({ usa: false }, '2026-12-15'), null);
 });
 
-test('caneta: lanches ligados e principais menores', () => {
+test('caneta: respeita as refeições escolhidas e deixa as principais menores', () => {
   const t = { kcal: 1600, p: 120, c: 160, f: 50 };
   const day = { date: '2026-12-15', meals: {}, extras: [] };
   const pl = planDay(t, day, [], { receitasPorDia: 0, caneta: true, off: ['lancheManha'] });
-  assert.ok(pl.meals.some((m) => m.meal.id === 'lancheManha'));
+  assert.ok(!pl.meals.some((m) => m.meal.id === 'lancheManha'));
+  assert.equal(pl.meals.length, 4);
   assert.equal(pl.meals.find((m) => m.meal.id === 'almoco').meal.share, 0.25);
 });
 
