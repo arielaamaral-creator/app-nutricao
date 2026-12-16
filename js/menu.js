@@ -559,7 +559,11 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
       const key = `${meal.id}.${slot.key}`;
       const over = day.overrides?.[key] || fixos[key];
       if (combo && !over) foodsBySlot[slot.key] = combo[slot.key] ? FOOD_BY_ID[combo[slot.key]] : null;
-      else foodsBySlot[slot.key] = pickFood(slot, dn, mi, si, excluded, over);
+      else {
+        // Semana do preparo: almoço e jantar ficam nas bases que serão cozidas de uma vez.
+        const lote = prefs.lote && !meal.lanche && mealKind(meal) === 'principal' ? (prefs.lote[slot.key] || []).filter((id) => FOOD_BY_ID[id] && !excluded.includes(id)) : [];
+        foodsBySlot[slot.key] = pickFood(lote.length ? { ...slot, opcoes: lote } : slot, dn, mi, si, excluded, over);
+      }
       // Fase do ciclo pedindo conforto: jantar com carboidrato mais "abraço" (massa, purê, polenta).
       if (prefs.conforto && meal.id === 'jantar' && !meal.lanche && slot.key === 'carb' && !over) {
         const c = CONFORTO_CARB.filter((id) => FOOD_BY_ID[id] && !excluded.includes(id));
