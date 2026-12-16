@@ -13,7 +13,8 @@ export function setSyncConfig(cfg) {
 }
 
 // O servidor não precisa do segredo do Strava nem da conversa do chat pago.
-const LOCAL_ONLY = ['strava', 'chat'];
+// Exames de sangue são dado de saúde sensível (LGPD): ficam SÓ no aparelho, para todo mundo.
+export const LOCAL_ONLY = ['strava', 'chat', 'exames'];
 function outgoing(state, cfg) {
   // Pessoa convidada: só o mínimo vai para o servidor de quem convidou (js/privacidade.js).
   if (cfg?.papel === 'convidada') return estadoMinimo(state);
