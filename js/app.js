@@ -1394,9 +1394,9 @@ function renderProgress() {
   const notas = notasSemana({ days: state.days, wk });
   const scale = (name, label, dica, um, dez) => {
     const auto = notas[name];
-    return `<label class="nota">${label}<select name="${name}">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) => `<option ${n === (auto ?? 5) ? 'selected' : ''}>${n}</option>`).join('')}</select>
-      <span class="nota-escala"><b>1</b> ${um} · <b>10</b> ${dez}</span>
-      <small>${auto != null ? `Calculada: ${auto}. ${dica}` : 'Sem registros na semana: escolha você.'}</small></label>`;
+    return `<div class="nota"><div class="nota-top"><label for="ck-${name}">${label}</label><button type="button" class="nota-q" data-act="nota-q" aria-label="O que significa a nota de ${label}" aria-expanded="false">?</button></div>
+      <select id="ck-${name}" name="${name}">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) => `<option ${n === (auto ?? 5) ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <p class="nota-info" hidden><b>1</b> ${um}<br><b>10</b> ${dez}<br><small>${auto != null ? `Calculada: ${auto}. ${dica}` : 'Sem registros na semana: escolha você.'}</small></p></div>`;
   };
 
   return `
@@ -1410,13 +1410,13 @@ function renderProgress() {
           <label>Peso (kg) <input name="peso" type="number" step="0.1" min="20" max="300" inputmode="decimal" required></label>
         </div>
         ${cicloDe(todayStr())?.pesoOscila ? '<p class="hint">🌙 Nesta fase do ciclo o corpo retém líquido: o peso pode subir 1 a 2 kg e voltar depois. Não é gordura.</p>' : ''}
-        <p class="hint">Notas de 1 a 10, já calculadas pelo que você registrou no app nesta semana. <b>Em todas, 1 é a semana mais difícil e 10 a melhor.</b> Embaixo de cada uma está o que significa. Se achar que não combina, mude.</p>
+        <p class="hint">Notas de 1 a 10, já calculadas pelo que você registrou no app nesta semana. <b>Em todas, 1 é a semana mais difícil e 10 a melhor.</b> Se achar que não combina, mude. Toque no <b>?</b> para ver o que cada nota quer dizer.</p>
         <div class="grid2 notas">
           ${scale('adesao', 'Segui o plano', 'Pelas refeições marcadas.', 'quase nada do plano', 'segui tudo')}
           ${scale('agua', 'Água', 'Pelos dias na meta.', 'bebi bem pouco', 'bati a meta todo dia')}
           ${scale('exercicio', 'Exercício', 'Pelos treinos e passos.', 'nenhum treino', 'treinei 4 dias ou mais')}
           ${scale('sono', 'Sono', 'Pelo sono registrado.', 'dormi muito mal', 'dormi bem, 7 h ou mais')}
-          ${scale('estresse', 'Calma (pouco estresse)', 'Pelo estresse registrado.', 'muito estresse', 'semana tranquila')}
+          ${scale('estresse', 'Calma', 'Pelo estresse registrado.', 'muito estresse', 'semana tranquila')}
           ${scale('energia', 'Energia', 'Pelo sono, estresse e treinos.', 'sem energia', 'cheia de disposição')}
           ${scale('fome', 'Controle da fome', 'Pelos deslizes e vontades.', 'fome o tempo todo, muitos beliscos', 'fome tranquila, sem exageros')}
         </div>
@@ -3434,6 +3434,7 @@ document.addEventListener('click', (e) => {
       copyText(bridgePrompt(appContext())).then((ok) => toast(ok ? 'Copiado! Agora cole no Claude.' : 'Não consegui copiar.'));
       return;
     case 'chat-key-del': localStorage.removeItem(KEY_STORE); return render();
+    case 'nota-q': { const info = el.closest('.nota').querySelector('.nota-info'); info.hidden = !info.hidden; el.setAttribute('aria-expanded', String(!info.hidden)); return; }
     case 'nota-del': state.nutriNotas.splice(Number(el.dataset.i), 1); return persist();
     case 'prefs-reset':
       if (confirm('Desfazer refeições desligadas, alimentos fixos e ajuste de proteína?')) { state.prefs = {}; persist(); }

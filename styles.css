@@ -711,9 +711,14 @@ button.in-water { cursor: pointer; font: inherit; font-size: .9rem; font-weight:
 .ng-list summary { cursor: pointer; font-weight: 600; padding: .5rem 0; color: var(--brand); }
 
 /* Check-in 1 a 10 e ciclo menstrual */
-.notas label.nota small { display: block; color: var(--muted); font-size: .76rem; font-weight: normal; margin-top: .2rem; line-height: 1.25; }
-.notas label.nota .nota-escala { display: block; font-size: .76rem; font-weight: normal; margin-top: .25rem; line-height: 1.25; color: var(--text, inherit); opacity: .85; }
-.notas label.nota .nota-escala b { font-weight: 700; }
+.notas .nota { margin-bottom: .6rem; }
+.notas .nota-top { display: flex; align-items: center; justify-content: flex-start; gap: .3rem; margin-bottom: .25rem; }
+.notas .nota-top label { margin: 0; }
+.notas .nota select { width: 100%; }
+.nota-q { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; border-radius: 50%; border: 1px solid var(--muted); background: transparent; color: var(--muted); font-size: .8rem; font-weight: 700; line-height: 1; cursor: pointer; }
+.nota-q[aria-expanded="true"] { background: var(--muted); color: var(--card, #fff); }
+.nota-info { font-size: .78rem; line-height: 1.35; margin: .35rem 0 0; }
+.nota-info small { color: var(--muted); }
 .ciclo .row { margin: .4rem 0; }
 .ciclo-outra { font-size: .85rem; color: var(--muted); }
 .ciclo-outra input { width: auto; }
