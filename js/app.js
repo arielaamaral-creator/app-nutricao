@@ -41,6 +41,7 @@ import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 import { equivalentes, buscarEquivalente, tabelaConsulta } from './substituicao.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
 import { syncConfig, setSyncConfig, syncNow, pushState, apagarMinhaConta } from './sync.js';
+import { naoComeDaCasa, pratosDoDia, registrarReceitasDaCasa, casaDoDia, diasFaltando, datasDaCasa, minhasPorcoes, porcoesDosOutros, itensDosOutros, linkDaCasa, lerLinkDaCasa, criarCasa, entrarNaCasa, lerCasa, atualizarEu, gravarDias, trocarPrato, sairDaCasa } from './casa.js';
 import { initConta, renderConta, abrirLinkRedefinir } from './conta-ui.js';
 import { SERVIDOR_PADRAO } from './conta.js';
 import { ACTIVITY_TYPES, INTENSITY, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK, nivelEfetivo, desafioComeco } from './activity.js';
@@ -68,11 +69,13 @@ function brParaISO(v) {
 }
 const dateBR = (s) => s ? new Date(s + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '';
 
-function persist() { save(state); render(); }
+function persist() { save(state); render(); agendarCasa(); }
 
 // Registra alimentos próprios e receitas na tabela (receitas dependem dos alimentos).
 function refreshFoods() {
   loadFoods(state);
+  // Receitas dos pratos da casa que só existem no aparelho de outra pessoa.
+  try { registrarReceitasDaCasa(JSON.parse(localStorage.getItem('nutri:casa-dados'))); } catch { /* sem casa */ }
 }
 
 function sortedAssessments() { return [...state.assessments].sort((a, b) => a.data.localeCompare(b.data)); }
@@ -864,7 +867,7 @@ function macroLine(m) {
 function mealCard(v) {
   const { meal, status } = v;
   const sub = {
-    pendente: `${esc(meal.hora || '')} · ${v.count} ${v.count === 1 ? 'alimento' : 'alimentos'}`,
+    pendente: `${esc(meal.hora || '')} · ${v.count} ${v.count === 1 ? 'alimento' : 'alimentos'}${v.r.casa ? ' · 🏠 da casa' : casaPessoal(meal.id) ? ' · só você' : ''}`,
     feita: `${esc(meal.hora || '')} · Feita`,
     pulada: `${esc(meal.hora || '')} · Pulada`,
     fora: `${esc(meal.hora || '')} · ${v.diario ? `Registrada · ${v.count} ${v.count === 1 ? 'item' : 'itens'}` : 'Comeu outra coisa'}`,
@@ -989,8 +992,9 @@ function mealSheet(id) {
     const planOpt = chosenOption(meal, { ...getDay(viewDate), receitas: {} });
     sugs = recipeSugs(meal, optionTotal(planOpt), 'plan', r.option?.id === 'receita' ? r.option.itens[0].foodId : null);
   } else {
-    if (ui.recipeFor !== meal.id) sugs = recipeSugs(meal, { kcal: r.target.p * 4 + r.target.c * 4 + r.target.f * 9, p: r.target.p, c: r.target.c, f: r.target.f }, 'auto', r.plan.receita ? r.plan.items[0].food.id : null);
-    sugs += `<div class="row more">${r.plan.receita ? `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : 'Trocar receita'}</button><button class="link" data-act="recipe-clear" data-meal="${meal.id}">Sem receita</button>` : `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : '📚 Usar uma receita'}</button>`}</div>
+    if (ui.recipeFor !== meal.id && !r.casa) sugs = recipeSugs(meal, { kcal: r.target.p * 4 + r.target.c * 4 + r.target.f * 9, p: r.target.p, c: r.target.c, f: r.target.f }, 'auto', r.plan.receita ? r.plan.items[0].food.id : null);
+    if (casaAtiva() && (r.casa || casaPessoal(meal.id))) sugs += casaNaRefeicao(meal, r);
+    else sugs += `<div class="row more">${r.plan.receita ? `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : 'Trocar receita'}</button><button class="link" data-act="recipe-clear" data-meal="${meal.id}">Sem receita</button>` : `<button class="link" data-act="recipe-for" data-meal="${meal.id}">${ui.recipeFor === meal.id ? 'Fechar receitas' : '📚 Usar uma receita'}</button>`}</div>
       ${ui.recipeFor === meal.id ? recipePicker(meal.id) : ''}`;
   }
   return `${head}${opts}${list}${rec ? '<p class="tot-lbl">Total da refeição (receita + acompanhamentos)</p>' : ''}${macroLine(v.planned)}${guia}${fichas}
@@ -2075,7 +2079,8 @@ function renderShopping() {
   const ndias = per ? per.dias.length : 7;
   const key = start;
   if (state.compras?.chave !== key) state.compras = { chave: key, marcados: [] };
-  const list = shoppingList(weekItems(start, ndias));
+  const somaCasa = casaSoma();
+  const list = shoppingList([...weekItems(start, ndias), ...(somaCasa ? itensDosOutros(casaDados, Array.from({ length: ndias }, (_, i) => shiftDate(start, i))) : [])]);
   const groups = Object.keys(GROUP_NAMES).filter((g) => list.some((x) => x.grupo === g));
   const done = state.compras.marcados.length;
   return `
@@ -2084,6 +2089,7 @@ function renderShopping() {
       <h2>Lista de compras</h2>
       <p class="hint">${per ? `Para o preparo de ${DIAS[per.diaSemana].toLowerCase()} (${dateBR(start)} a ${dateBR(shiftDate(start, ndias - 1))})` : `Próximos 7 dias (${dateBR(start)} a ${dateBR(shiftDate(start, 6))})`}, somando o cardápio. Arroz, feijão, massas e carnes aparecem em peso cru. ${list.length ? `${done} de ${list.length} itens marcados.` : ''}</p>
       ${list.length ? '' : '<p class="muted">Ainda não há cardápio para calcular. Faça uma avaliação ou monte Meu plano.</p>'}
+      ${casaInfoLinha()}
     </section>
     ${kitchenShopping()}
     ${groups.map((g) => `<section class="card"><h3>${GROUP_NAMES[g]}</h3><ul class="foods shop">
@@ -2105,7 +2111,7 @@ function weekMeals(dates) {
     }
     if (!ev) return { date, meals: [] };
     const p = planDay(withBonus(targetsFor(ev, day.tipo), day), { ...day, meals: {}, extras: [] }, state.excluded, prefsDoDia(day));
-    return { date, meals: p.meals.map((m) => ({ id: m.meal.id, nome: m.meal.nome, kind: m.meal.lanche ? 'lanche' : mealKind(m.meal), items: m.plan?.items || [], meal: m.meal, target: m.target ? { kcal: m.target.p * 4 + m.target.c * 4 + m.target.f * 9, ...m.target } : null })) };
+    return { date, meals: p.meals.map((m) => ({ id: m.meal.id, nome: m.meal.nome, kind: m.meal.lanche ? 'lanche' : mealKind(m.meal), items: m.plan?.items || [], meal: m.meal, casa: !!m.casa, target: m.target ? { kcal: m.target.p * 4 + m.target.c * 4 + m.target.f * 9, ...m.target } : null })) };
   });
 }
 
@@ -2163,7 +2169,8 @@ function renderPreparo() {
   const semana = weekMeals(per.dias);
   const refs = semana[0]?.meals || [];
   const incluir = cfg.refeicoes || refs.filter((m) => m.kind === 'principal').map((m) => m.id);
-  const P = planoPreparo(semana, { geladeiraDias: Math.min(3, per.dias.length), incluir });
+  const outros = casaSoma() ? porcoesDosOutros(casaDados, per.dias) : null;
+  const P = planoPreparo(outros ? semana.map((d, i) => ({ ...d, meals: [...d.meals, ...(outros[i]?.meals || [])] })) : semana, { geladeiraDias: Math.min(3, per.dias.length), incluir });
   const escolhas = cfg.escolhas?.[per.inicio] || {};
   const chave = per.inicio;
   const feitos = cfg.feitos?.[chave] || [];
@@ -2181,6 +2188,7 @@ function renderPreparo() {
         <label>Horário <input type="time" value="${esc(cfg.hora || '09:00')}" data-act="pp-hora"></label>
         <label class="switch"><input type="checkbox" data-act="pp-dois" ${doisDias ? 'checked' : ''}> Dividir em 2 preparos (${DIAS[cfg.dias[0]]} e ${DIAS[(Number(cfg.dias[0]) + 3) % 7]}), sem precisar de freezer</label>
       </div>
+      ${casaInfoLinha()}
       ${refs.length ? preparoEscolhas(refs, incluir, escolhas) : ''}
       ${vazio ? '<p class="muted">Ainda não há cardápio para calcular. Faça uma avaliação ou monte Meu plano.</p>' : `
       <div class="pp-resumo">
@@ -2194,7 +2202,7 @@ function renderPreparo() {
     ${vazio ? '' : `
     ${cfg.simplificar ? (() => { const l = prefsDoDia({ date: per.inicio }).lote || {}; const nm = (ids) => (ids || []).map((id) => esc(FOOD_BY_ID[id]?.nome.replace(/\s*\(.*?\)/, '').replace(/ (cozid[oa]|grelhad[oa]|refogad[oa])$/i, '').toLowerCase() || id)).join(' e ');
       return `<section class="card pp-lote"><strong>✨ Semana simplificada</strong><p class="hint">Almoço e jantar usam poucas bases, cozidas de uma vez: ${nm(l.prot)}; ${nm(l.carb)}; ${nm(l.leg)}. Na semana seguinte elas mudam. Quer peixe ou outra coisa num dia? É só trocar na refeição.</p><button class="link" data-act="pp-simples" data-v="0">Voltar ao cardápio variado</button></section>`; })()
-      : P.tarefas.length > 8 ? `<section class="card callout"><strong>${P.tarefas.length} preparos diferentes é muita coisa</strong><p class="hint">O cardápio varia todo dia. Para caber numa manhã, o app pode deixar almoço e jantar da semana com 2 carnes, 2 acompanhamentos e 1 feijão, com as mesmas calorias e proteína.</p><button class="primary" data-act="pp-simples" data-v="1">Simplificar a semana</button></section>` : ''}
+      : P.tarefas.length > 8 && !casaAtiva() ? `<section class="card callout"><strong>${P.tarefas.length} preparos diferentes é muita coisa</strong><p class="hint">O cardápio varia todo dia. Para caber numa manhã, o app pode deixar almoço e jantar da semana com 2 carnes, 2 acompanhamentos e 1 feijão, com as mesmas calorias e proteína.</p><button class="primary" data-act="pp-simples" data-v="1">Simplificar a semana</button></section>` : ''}
     ${P.vespera.length ? `<section class="card callout"><strong>Na véspera</strong>${P.vespera.map((v) => `<p class="hint">${esc(v)}</p>`).join('')}</section>` : ''}
     <section class="card">
       <h3>O que preparar, na ordem</h3>
@@ -2207,7 +2215,7 @@ function renderPreparo() {
         <li>Espere o vapor sumir antes de tampar os potes e deixe espaço no pote para o que vai ao freezer.</li>
       </ul></details>
       <ul class="pp-list">
-        ${P.tarefas.map((t) => check(t.id, `<b>${esc(t.acao)} ${esc(t.nome.toLowerCase())}</b><small>${esc(t.quanto)} · ${t.porcoes} ${t.porcoes === 1 ? 'porção' : 'porções'}${t.porcao ? ` de ~${t.porcao} g` : ''}</small><small class="pp-meta">${esc(t.onde)}${t.min ? ` · ${dur(t.min)}` : ''}${t.dica ? ` · ${esc(t.dica)}` : ''}</small>`, t.passos.length ? `<details class="pp-como"><summary>Como fazer</summary><ol>${t.passos.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>` : '')).join('')}
+        ${P.tarefas.map((t) => check(t.id, `<b>${esc(t.acao)} ${esc(t.nome.toLowerCase())}</b><small>${esc(t.quanto)} · ${t.porcoes} ${t.porcoes === 1 ? 'porção' : 'porções'}${t.porcao && !t.divisao ? ` de ~${t.porcao} g` : ''}</small>${t.divisao ? `<small class="pp-casa">🏠 ${t.divisao.map((x) => `${esc(x.nome)}: ${esc(x.quanto)}`).join(' · ')}</small>` : ''}<small class="pp-meta">${esc(t.onde)}${t.min ? ` · ${dur(t.min)}` : ''}${t.dica ? ` · ${esc(t.dica)}` : ''}</small>`, t.passos.length ? `<details class="pp-como"><summary>Como fazer</summary><ol>${t.passos.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>` : '')).join('')}
         ${P.receitas.map((r) => {
           const qt = `${String(r.porcoes).replace('.', ',')} ${r.porcoes > 1 ? 'porções' : 'porção'} para ${r.refeicoes} ${r.refeicoes === 1 ? 'refeição' : 'refeições'}${r.food.livro && r.food.pagina ? ` · ficha p. ${r.food.pagina}` : ''}`;
           if (r.modo !== 'montar') return check('rec_' + r.food.id, `<b>Fazer ${esc(r.food.nome)}</b><small>${qt}</small><small class="pp-meta">Aguenta bem pronto: divida nos potes (geladeira até 3 dias, o resto no freezer).</small>`);
@@ -2226,6 +2234,179 @@ function renderPreparo() {
         ${d.refeicoes.map((r) => `<div class="pp-ref"><b>${esc(r.nome)}${r.montar ? ' · montar na hora' : ''}</b><ul>${r.items.map((it) => `<li><span>${esc(it.food.nome.replace(/\s*\(.*?\)/, ''))}</span> <span class="pp-g">${esc(portionLabel(it.food, it.g))}</span></li>`).join('')}</ul></div>`).join('')}
       </details>`).join('')}
     </section>`}`;
+}
+
+// ---------- Minha casa (cardápio dividido com quem mora junto) ----------
+// Endereço e senha da casa ficam só neste aparelho (não vão no backup nem para o nutri).
+const CASA_CFG = 'nutri:casa', CASA_DADOS = 'nutri:casa-dados';
+function casaCfg() { try { return JSON.parse(localStorage.getItem(CASA_CFG)) || null; } catch { return null; } }
+function setCasaCfg(c) { if (c) localStorage.setItem(CASA_CFG, JSON.stringify(c)); else { localStorage.removeItem(CASA_CFG); localStorage.removeItem(CASA_DADOS); casaDados = null; } }
+let casaDados = (() => { try { return JSON.parse(localStorage.getItem(CASA_DADOS)) || null; } catch { return null; } })();
+if (casaDados) registrarReceitasDaCasa(casaDados);
+function guardarCasa(d) { casaDados = d; registrarReceitasDaCasa(d); localStorage.setItem(CASA_DADOS, JSON.stringify(d)); }
+function naCasa() { return !!casaCfg() && !isDemo(); }
+function casaAtiva() { return naCasa() && !!casaDados && !usingOwnPlan(); }
+function outrosDaCasa() { return (casaDados?.membros || []).filter((m) => m.id !== casaDados.eu); }
+// Compras e preparo somam as porções da casa toda (quem cozinha vê o total).
+function casaSoma() { return casaAtiva() && casaCfg()?.somar !== false && outrosDaCasa().length > 0; }
+// Ela escolheu outro prato só para ela numa refeição que a casa divide.
+function casaPessoal(mealId, date = viewDate) { return casaAtiva() && !!casaDoDia(casaDados, date)?.[mealId] && state.days[date]?.receitas?.[mealId] !== undefined; }
+const primeiroNome = () => (state.profile.nome || '').trim().split(/\s+/)[0] || '';
+const nomesJuntos = (l) => (l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0] || '');
+
+function nomePrato(p) {
+  if (!p) return '';
+  if (p.receita) return FOOD_BY_ID[p.receita]?.nome || p.rx?.nome || 'Receita';
+  const nm = (id) => FOOD_BY_ID[id]?.nome.replace(/\s*\(.*?\)/, '').replace(/ (cozid[oa]s?|grelhad[oa]|assad[oa]|refogad[oa]|natural|desnatad[oa])$/i, '').toLowerCase();
+  const l = ['prot', 'carb', 'leg', 'fruta'].map((k) => p.slots?.[k] && nm(p.slots[k])).filter(Boolean);
+  const t = nomesJuntos(l);
+  return t ? t[0].toUpperCase() + t.slice(1) : '';
+}
+
+function casaInfoLinha() {
+  if (!casaAtiva()) return '';
+  const o = outrosDaCasa();
+  if (!o.length) return `<p class="casa-linha">🏠 Você está na casa "${esc(casaDados.casa.nome)}". Quando mais alguém entrar, as quantidades da casa toda aparecem aqui. <a href="#casa">Convidar</a></p>`;
+  return `<p class="casa-linha">🏠 ${casaSoma() ? `Somando as porções de ${esc(nomesJuntos(o.map((m) => m.nome)))} nas refeições da casa.` : 'Só as suas porções.'} <button class="link" data-act="casa-somar">${casaSoma() ? 'Ver só as minhas' : 'Somar a casa toda'}</button></p>`;
+}
+
+// Dentro da refeição: prato da casa ou "só você", com as escolhas.
+function casaNaRefeicao(meal, r) {
+  const date = viewDate;
+  const pc = casaDoDia(casaDados, date)?.[meal.id];
+  const o = outrosDaCasa();
+  const quem = o.length ? nomesJuntos(o.map((m) => m.nome)) : 'a casa';
+  const pick = ui.recipeFor === meal.id ? recipePicker(meal.id) : '';
+  if (r.casa) {
+    return `<div class="casa-ref">
+      <p><b>🏠 Prato da casa</b>${pc?.trocado ? ` · escolhido por ${esc(pc.trocado)}` : ''}</p>
+      <p class="hint">Você e ${esc(quem)} comem o mesmo prato, cada um na porção da própria meta. As quantidades acima são as suas.</p>
+      <div class="row more">
+        <button class="link" data-act="recipe-for" data-meal="${meal.id}" data-casa="">${ui.recipeFor === meal.id && !ui.recipeCasa ? 'Fechar receitas' : '🍽️ Comer outra coisa só eu'}</button>
+        <button class="link" data-act="recipe-for" data-meal="${meal.id}" data-casa="1">${ui.recipeFor === meal.id && ui.recipeCasa ? 'Fechar receitas' : '🏠 Mudar o prato da casa'}</button>
+        ${pc?.receita ? `<button class="link" data-act="casa-sem" data-meal="${meal.id}">Casa sem receita</button>` : ''}
+      </div>
+      ${ui.recipeFor === meal.id ? `<p class="hint">${ui.recipeCasa ? `Escolha a receita para todo mundo. Muda para ${esc(quem)} também.` : 'Escolha o que você vai comer. O prato da casa continua igual para os outros.'}</p>${pick}` : ''}
+    </div>`;
+  }
+  const escolhida = state.days[date]?.receitas?.[meal.id];
+  return `<div class="casa-ref pessoal">
+    <p><b>🍽️ Só você</b> · a casa vai de ${esc(nomePrato(pc) || 'outro prato')}</p>
+    <div class="row more">
+      <button class="link" data-act="casa-voltar" data-meal="${meal.id}">🏠 Voltar ao prato da casa</button>
+      <button class="link" data-act="recipe-for" data-meal="${meal.id}" data-casa="">${ui.recipeFor === meal.id ? 'Fechar receitas' : escolhida ? 'Trocar receita' : '📚 Usar uma receita'}</button>
+    </div>
+    ${pick}
+  </div>`;
+}
+
+let casaRodando = null, casaEnviado = '', casaT = null;
+function agendarCasa() { if (!naCasa()) return; clearTimeout(casaT); casaT = setTimeout(() => casaSync(), 4000); }
+/** Puxa a casa, monta os dias que faltam e manda as porções dela. */
+function casaSync(avisar = false) {
+  const cfg = casaCfg();
+  if (!cfg || isDemo()) return Promise.resolve();
+  if (casaRodando) return casaRodando;
+  casaRodando = (async () => {
+    try {
+      let d = await lerCasa(cfg);
+      guardarCasa(d);
+      const naoCome = [...(state.excluded || [])].sort();
+      const eu = d.membros.find((m) => m.id === d.eu);
+      // O que ela não come vai antes: o servidor remonta os próximos dias para o prato servir a todos.
+      if (JSON.stringify([...(eu?.naoCome || [])].sort()) !== JSON.stringify(naoCome)) { d = await atualizarEu(cfg, { naoCome }); guardarCasa(d); }
+      if (!usingOwnPlan()) {
+        const falta = diasFaltando(d, todayStr(), naoComeDaCasa(d, state.excluded), { receitasPorDia: state.prefs?.receitasPorDia ?? 1, loteDe: (date) => loteDoDia(date, naoComeDaCasa(d, state.excluded)) });
+        if (Object.keys(falta).length) { d = await gravarDias(cfg, falta); guardarCasa(d); }
+      }
+      const porcoes = usingOwnPlan() ? {} : minhasPorcoes(weekMeals(datasDaCasa(todayStr())));
+      const envio = JSON.stringify(porcoes);
+      if (envio !== casaEnviado || JSON.stringify(eu?.porcoes || {}) !== envio) { d = await atualizarEu(cfg, { porcoes }); guardarCasa(d); casaEnviado = envio; }
+      if (avisar) toast('Casa atualizada');
+      if (!ui.sheet) render();
+    } catch (e) {
+      if (e.status === 401) { setCasaCfg(null); toast('Você não está mais na casa.'); render(); }
+      else if (avisar) toast(e.message || 'Sem internet agora. Tento de novo depois.');
+    } finally { casaRodando = null; }
+  })();
+  return casaRodando;
+}
+
+async function casaTrocar(date, mealId, recipeId) {
+  const cfg = casaCfg();
+  if (!cfg) return;
+  const prato = recipeId === null ? null : pratosDoDia(date, naoComeDaCasa(casaDados, state.excluded), { escolhidos: { [mealId]: recipeId } })[mealId];
+  try {
+    guardarCasa(await trocarPrato(cfg, date, mealId, prato));
+    // Ela volta a seguir a casa nessa refeição.
+    const dd = state.days[date];
+    if (dd?.receitas && mealId in dd.receitas) { const { [mealId]: _x, ...resto } = dd.receitas; dd.receitas = resto; }
+    toast(recipeId === null ? 'A casa volta ao prato do app' : 'Prato da casa trocado para todo mundo');
+    persist();
+  } catch (e) { toast(e.message); }
+}
+
+function renderCasa() {
+  const cfg = casaCfg();
+  const conv = ui.casaConvite;
+  const nomeEu = esc(primeiroNome());
+  const explica = `<ul class="tips">
+      <li>Almoço, jantar, café e lanches saem com os <b>mesmos pratos</b> para todo mundo da casa.</li>
+      <li>Cada pessoa come a <b>porção do próprio objetivo</b>: quem quer emagrecer come menos arroz e mandioca, quem quer ganhar peso come mais.</li>
+      <li>Deu vontade de outra coisa? Na refeição, toque em <b>Comer outra coisa só eu</b>. O prato dos outros não muda.</li>
+      <li>Quem cozinha vê nas <b>Compras</b> e no <b>Preparo</b> a quantidade da casa toda e quanto vai para cada um.</li>
+    </ul>`;
+  const privac = `<details class="casa-priv"><summary>O que a casa vê de mim?</summary><p class="hint">Só o seu nome, os alimentos que você não come (para o prato servir a todos) e as suas porções nas refeições da casa nas próximas 2 semanas. Peso, medidas, metas, ciclo, fotos e registros ficam só no seu aparelho. A casa some do servidor se ninguém abrir o app por 90 dias.</p></details>`;
+  if (isDemo()) return `<section class="card"><h2>🏠 Minha casa</h2><p class="muted">Saia do modo demonstração para criar ou entrar numa casa.</p></section>`;
+  if (!cfg) {
+    return `<section class="card casa-head">
+      <div class="cz-label">Cozinhar uma vez para todos</div>
+      <h2>🏠 Minha casa</h2>
+      <p class="hint">Mora com alguém que também usa o Nutri de Bolso? Juntem os planos: a casa come a mesma comida e cada um segue o próprio plano.</p>
+      ${explica}
+    </section>
+    ${conv ? `<section class="card callout"><h3>Convite para a casa "${esc(conv.nome)}"</h3>
+      <form data-form="casa-entrar" class="stack"><label>Seu nome na casa <input name="eu" value="${nomeEu}" maxlength="30" required></label>
+      <button class="primary">Entrar na casa</button></form>${privac}</section>` : ''}
+    <section class="card"><h3>Criar a casa</h3>
+      <form data-form="casa-criar" class="stack">
+        <label>Nome da casa <input name="nome" placeholder="Ex.: Casa da Ariela e do Pedro" maxlength="30"></label>
+        <label>Seu nome na casa <input name="eu" value="${nomeEu}" maxlength="30" required></label>
+        <button class="primary">Criar e pegar o link</button>
+      </form>
+      ${privac}
+    </section>
+    <section class="card"><h3>Recebi um link</h3>
+      <p class="hint">Abra o link no celular, ou cole aqui.</p>
+      <form data-form="casa-link" class="row"><input name="link" placeholder="Cole o link da casa" class="grow"><button>Abrir</button></form>
+    </section>`;
+  }
+  const d = casaDados;
+  const link = linkDaCasa(cfg, location.origin + location.pathname);
+  const dias = datasDaCasa(todayStr()).slice(0, 7);
+  const refs = MEALS.filter((m) => dias.some((dt) => d?.cardapio?.[dt]?.[m.id]));
+  return `<section class="card casa-head">
+      <div class="cz-label">Cozinhar uma vez para todos</div>
+      <h2>🏠 ${esc(d?.casa?.nome || cfg.nome || 'Minha casa')}</h2>
+      ${usingOwnPlan() ? '<p class="callout hint">Você está usando <b>Meu plano</b> (o plano do nutricionista). O cardápio da casa vale para o cardápio automático: desligue Meu plano para comer os pratos da casa.</p>' : ''}
+      <ul class="casa-pessoas">${(d?.membros || []).map((m) => `<li><span class="casa-av">${esc((m.nome || '?')[0].toUpperCase())}</span><b>${esc(m.nome)}${m.id === d.eu ? ' (você)' : ''}</b></li>`).join('')}</ul>
+      ${(d?.membros || []).length < 2 ? '<p class="hint">Mande o link para quem mora com você. A pessoa instala o app, abre o link e entra.</p>' : ''}
+      <div class="row"><button class="primary" data-act="casa-compartilhar">📤 Mandar o link da casa</button><button data-act="casa-copiar">Copiar link</button></div>
+      <input class="casa-link" readonly value="${esc(link)}" aria-label="Link da casa">
+      <div class="row"><a class="button" href="#compras">🛒 Compras da casa</a><a class="button" href="#preparo">🍱 Preparo da casa</a></div>
+    </section>
+    <section class="card"><h3>Cardápio da casa</h3>
+      <p class="hint">Os pratos que todo mundo come. As quantidades de cada um estão no plano de cada pessoa.</p>
+      ${d ? dias.map((dt) => `<details class="casa-dia" ${dt === todayStr() ? 'open' : ''}><summary>${DIAS[new Date(dt + 'T12:00:00').getDay()]}, ${dateBR(dt).slice(0, 5)}</summary><ul class="plain">${refs.map((m) => {
+        const p = d.cardapio?.[dt]?.[m.id];
+        const so = state.days[dt]?.receitas?.[m.id] !== undefined;
+        return p ? `<li><b>${esc(m.nome)}:</b> ${esc(nomePrato(p))}${p.trocado ? ` <small>(${esc(p.trocado)})</small>` : ''}${so ? ' <small>· você come outra coisa</small>' : ''}</li>` : '';
+      }).join('')}</ul></details>`).join('') : '<p class="muted">Carregando…</p>'}
+      <div class="row"><button data-act="casa-atualizar">↻ Atualizar</button></div>
+    </section>
+    <section class="card"><h3>Como funciona</h3>${explica}${privac}
+      <button class="link danger" data-act="casa-sair">Sair da casa</button>
+    </section>`;
 }
 
 // ---------- Meu plano ----------
@@ -3357,10 +3538,10 @@ async function sendChatMessage(text) {
 function scrollChat() { if (route() === 'conversar') window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
 
 // ---------- Render e eventos ----------
-const ROUTES = { inicio: renderInicio, vontade: renderVontade, jejum: renderJejum, hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, preparo: renderPreparo, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
-const NAV_OF = { hoje: 'hoje', vontade: 'hoje', guia: 'hoje', compras: 'hoje', preparo: 'hoje', plano: 'hoje', receitas: 'hoje', alimentos: 'hoje', importar: 'hoje', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
+const ROUTES = { casa: renderCasa, inicio: renderInicio, vontade: renderVontade, jejum: renderJejum, hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, preparo: renderPreparo, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
+const NAV_OF = { casa: 'hoje', hoje: 'hoje', vontade: 'hoje', guia: 'hoje', compras: 'hoje', preparo: 'hoje', plano: 'hoje', receitas: 'hoje', alimentos: 'hoje', importar: 'hoje', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
 const SUBNAV = {
-  hoje: [['hoje', 'Do dia'], ['plano', 'Meu plano'], ['receitas', 'Receitas'], ['alimentos', 'Alimentos'], ['compras', 'Compras'], ['preparo', 'Preparo'], ['guia', 'Guias']],
+  hoje: [['hoje', 'Do dia'], ['plano', 'Meu plano'], ['receitas', 'Receitas'], ['alimentos', 'Alimentos'], ['compras', 'Compras'], ['preparo', 'Preparo'], ['casa', 'Casa'], ['guia', 'Guias']],
   corpo: [['corpo', 'Resumo'], ['avaliacao', 'Nova avaliação'], ['evolucao', 'Check-in']],
 };
 function subnav(r) {
@@ -3378,7 +3559,7 @@ function render() {
   if (sub) html = sub + html.replace(/<a class="back" href="#(hoje|plano)">‹ Voltar<\/a>/, '');
   $('#view').innerHTML = html;
   const tabs = $('.subnav');
-  if (tabs && (r==='guia' || r==='compras' || r==='preparo')) tabs.scrollLeft=tabs.scrollWidth;
+  if (tabs && (r==='guia' || r==='compras' || r==='preparo' || r==='casa')) tabs.scrollLeft=tabs.scrollWidth;
   const sp = $('#splash');
   if (sp && !sp.dataset.out) { sp.dataset.out = '1'; setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); }, 700); }
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (NAV_OF[r] || r)));
@@ -3677,8 +3858,13 @@ function prefsDoDia(day) {
   let pr = ad?.conforto ? { ...state.prefs, sabor: 'doce', conforto: true } : state.prefs;
   if (state.caneta?.usa) pr = { ...pr, caneta: true };
   if ((state.suplementos || []).length) pr = { ...pr, suplementos: suplementosPorRefeicao(state.suplementos) };
-  if (state.preparo?.simplificar) pr = { ...pr, lote: loteDaSemana(semanaDoPreparo(dayNumber(day.date), Number(state.preparo.dias[0]) || 0), state.excluded, FOOD_BY_ID) };
+  if (state.preparo?.simplificar) pr = { ...pr, lote: loteDoDia(day.date, state.excluded) };
+  // Minha casa: os pratos são os da casa (a porção continua sendo a da meta dela).
+  if (casaAtiva()) { const c = casaDoDia(casaDados, day.date); if (c) pr = { ...pr, casa: c }; }
   return pr;
+}
+function loteDoDia(date, excluded) {
+  return state.preparo?.simplificar ? loteDaSemana(semanaDoPreparo(dayNumber(date), Number(state.preparo.dias[0]) || 0), excluded, FOOD_BY_ID) : null;
 }
 function cicloDe(date) { const i = cicloInfo(date); return i ? adaptacaoCiclo(i, state.days[date]?.sintomas || []) : null; }
 
@@ -3845,8 +4031,32 @@ document.addEventListener('click', (e) => {
       return;
     case 'coach-all': ui.coachAll = !ui.coachAll; return render();
     case 'mood': day.semAnimo = !day.semAnimo; return persist();
-    case 'recipe-for': ui.recipeFor = ui.recipeFor === el.dataset.meal ? null : el.dataset.meal; ui.rpQ = ''; return render();
-    case 'recipe-pick': day.receitas = { ...(day.receitas || {}), [el.dataset.meal]: el.dataset.food }; ui.recipeFor = null; return persist();
+    case 'recipe-for': {
+      const casaModo = el.dataset.casa === '1';
+      ui.recipeFor = ui.recipeFor === el.dataset.meal && !!ui.recipeCasa === casaModo ? null : el.dataset.meal; ui.recipeCasa = casaModo; ui.rpQ = ''; return render();
+    }
+    case 'recipe-pick':
+      if (ui.recipeCasa && casaAtiva()) { ui.recipeFor = null; ui.recipeCasa = false; return casaTrocar(viewDate, el.dataset.meal, el.dataset.food); }
+      day.receitas = { ...(day.receitas || {}), [el.dataset.meal]: el.dataset.food }; ui.recipeFor = null; return persist();
+    case 'casa-sem': return casaTrocar(viewDate, el.dataset.meal, '');
+    case 'casa-voltar': { const { [el.dataset.meal]: _x, ...resto } = day.receitas || {}; day.receitas = resto; ui.recipeFor = null; return persist(); }
+    case 'casa-somar': { const c = casaCfg(); if (c) { setCasaCfg({ ...c, somar: !casaSoma() }); render(); } return; }
+    case 'casa-atualizar': return casaSync(true);
+    case 'casa-copiar': { const c = casaCfg(); if (c) copyText(linkDaCasa(c, location.origin + location.pathname)).then((ok) => toast(ok ? 'Link copiado' : 'Copie o link no campo abaixo')); return; }
+    case 'casa-compartilhar': {
+      const c = casaCfg(); if (!c) return;
+      const url = linkDaCasa(c, location.origin + location.pathname);
+      const text = `Entra na nossa casa no Nutri de Bolso: a gente come a mesma comida e cada um segue o próprio plano.`;
+      if (navigator.share) { navigator.share({ title: 'Nutri de Bolso: nossa casa', text, url }).catch(() => {}); return; }
+      copyText(`${text}\n${url}`).then(() => toast('Link copiado. Cole no WhatsApp.'));
+      return;
+    }
+    case 'casa-sair': {
+      if (!confirm('Sair da casa? Seu cardápio volta a ser só seu. Para voltar, peça o link de novo.')) return;
+      const c = casaCfg();
+      sairDaCasa(c).catch(() => {}).finally(() => { setCasaCfg(null); toast('Você saiu da casa'); render(); });
+      return;
+    }
     case 'nd-mode': ui.ndMode = el.dataset.v; return render();
     case 'recipe-clear': day.receitas = { ...(day.receitas || {}), [el.dataset.meal]: '' }; return persist();
     case 'scan': return beginScan();
@@ -3949,7 +4159,8 @@ document.addEventListener('click', (e) => {
     case 'shop-clear': state.compras.marcados = []; return persist();
     case 'shop-copy': {
       const per = state.preparo ? diasDoPreparo(state.preparo, todayStr()) : null;
-      const text = shoppingList(per ? weekItems(per.inicio, per.dias.length) : weekItems(todayStr())).map((x) => `- ${x.nome}: ${x.qtd}`).join('\n');
+      const ini = per ? per.inicio : todayStr(), nd = per ? per.dias.length : 7;
+      const text = shoppingList([...weekItems(ini, nd), ...(casaSoma() ? itensDosOutros(casaDados, Array.from({ length: nd }, (_, i) => shiftDate(ini, i))) : [])]).map((x) => `- ${x.nome}: ${x.qtd}`).join('\n');
       navigator.clipboard?.writeText(text).then(() => toast('Lista copiada'), () => toast('Não deu para copiar'));
       return;
     }
@@ -4315,6 +4526,28 @@ document.addEventListener('submit', (e) => {
   const form = e.target;
   e.preventDefault();
   const kind = form.dataset.form;
+  if (kind === 'casa-criar' || kind === 'casa-entrar') {
+    const fd = new FormData(form);
+    const eu = String(fd.get('eu') || '').trim();
+    const btn = form.querySelector('button'); if (btn) { btn.disabled = true; btn.textContent = 'Um instante…'; }
+    const conv = ui.casaConvite;
+    const url = kind === 'casa-entrar' ? conv.url : SERVIDOR_PADRAO;
+    const pedido = kind === 'casa-entrar' ? entrarNaCasa(url, conv.casa, conv.chave, eu) : criarCasa(url, String(fd.get('nome') || '').trim(), eu);
+    pedido.then((r) => {
+      setCasaCfg({ url, casa: r.casa.id, chave: kind === 'casa-entrar' ? conv.chave : r.chave, nome: r.casa.nome, membro: r.membro, token: r.token });
+      guardarCasa(r);
+      ui.casaConvite = null;
+      toast(kind === 'casa-entrar' ? `Você entrou na casa "${r.casa.nome}"` : 'Casa criada. Agora mande o link.');
+      render();
+      casaSync();
+    }).catch((err) => { toast(err.message || 'Sem internet agora.'); render(); });
+    return;
+  }
+  if (kind === 'casa-link') {
+    const c = lerLinkDaCasa(new FormData(form).get('link'));
+    if (!c) return toast('Esse não parece um link de casa do Nutri de Bolso.');
+    ui.casaConvite = c; return render();
+  }
   if (kind === 'jejum-hora') {
     const fd = new FormData(form);
     const m = String(fd.get('hora') || '').match(/^(\d{1,2}):?(\d{2})$/);
@@ -4582,6 +4815,16 @@ if (location.hash.startsWith('#redefinir=')) {
   history.replaceState(null, '', location.pathname + '#perfil/app');
   abrirLinkRedefinir(h);
 }
+// Link da casa: abre a tela "Minha casa" com o convite.
+if (location.hash.startsWith('#casa=')) {
+  ui.casaConvite = lerLinkDaCasa(location.hash);
+  history.replaceState(null, '', location.pathname + '#casa');
+  if (ui.casaConvite && casaCfg()?.casa === ui.casaConvite.casa) ui.casaConvite = null;
+}
+// Casa: puxa ao abrir, ao voltar para o app e a cada 5 minutos (sem casa, não faz nada).
+setTimeout(() => casaSync(), 1500);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') casaSync(); });
+setInterval(() => { if (document.visibilityState === 'visible') casaSync(); }, 5 * 60e3);
 // Link antigo de convite: só leva para Conexões, onde qualquer pessoa conecta.
 if (location.hash.startsWith('#convite=')) history.replaceState(null, '', location.pathname + '#perfil/conexoes');
 window.addEventListener('hashchange', () => { if (ui.sheet) { ui.sheet = null; syncSheet(); } endScan(); fimScanConexao(); if (route() !== 'adicionar') ui.add = null; ui.recipeFor = null; ui.editing = null; ui.draft = null; ui.openSubs = null; ui.extraOpen = null; ui.outFor = null; render(); window.scrollTo(0, 0); });

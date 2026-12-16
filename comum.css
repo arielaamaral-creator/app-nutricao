@@ -179,6 +179,26 @@ label.check input { width: auto; margin-top: .2rem; }
 #aviso-atualizacao .aa-nao { margin: 0; }
 @keyframes aa-entra { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
 
+/* Minha casa: cardápio dividido com quem mora junto */
+.casa-head .tips li { margin-bottom: .35rem; }
+.casa-pessoas { list-style: none; padding: 0; margin: .6rem 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+.casa-pessoas li { display: flex; align-items: center; gap: .45rem; padding: .35rem .7rem .35rem .35rem; border-radius: 999px; background: var(--brand-soft); font-size: .92rem; }
+.casa-av { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%; background: var(--brand); color: #fff; font-weight: 700; font-size: .85rem; }
+.casa-link { width: 100%; margin: .5rem 0; font-size: .78rem; color: var(--muted); }
+.casa-dia { border-top: 1px solid var(--line); padding: .45rem 0; }
+.casa-dia summary { cursor: pointer; font-weight: 600; }
+.casa-dia ul { margin: .4rem 0 .2rem; }
+.casa-dia li { margin: .25rem 0; font-size: .92rem; }
+.casa-dia small, .casa-ref small { color: var(--muted); }
+.casa-priv summary { cursor: pointer; color: var(--brand); font-weight: 600; font-size: .9rem; margin-top: .6rem; }
+.casa-linha { margin: .6rem 0 0; padding: .55rem .75rem; border-radius: 12px; background: var(--brand-soft); font-size: .88rem; }
+.casa-linha .link { display: inline; padding: 0; margin: 0 0 0 .2rem; min-height: 0; line-height: inherit; vertical-align: baseline; }
+.casa-ref { margin: .8rem 0 .4rem; padding: .7rem .85rem; border-radius: 14px; background: var(--brand-soft); }
+.casa-ref p { margin: 0 0 .3rem; }
+.casa-ref.pessoal { background: transparent; border: 1px dashed var(--brand); }
+.casa-ref .row.more { flex-wrap: wrap; gap: .3rem 1rem; }
+.pp-casa { display: block; color: var(--brand); font-size: .8rem; margin-top: .15rem; }
+
 /* Jejum intermitente */
 nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 nav a { font-size: clamp(10px, 2.8vw, 12px); white-space: nowrap; }
