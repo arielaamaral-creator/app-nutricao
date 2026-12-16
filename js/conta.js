@@ -112,7 +112,9 @@ export function estadoParaCopia(state) {
   if (state.strava) o.strava = { clientId: state.strava.clientId };
   return o;
 }
-export const temDadosLocais = (s) => !!(s?.profile?.nome || s?.assessments?.length || s?.checkins?.length || Object.keys(s?.days || {}).length);
+const cheio = (v) => v != null && v !== '' && v !== false && v !== 0 && !(Array.isArray(v) && !v.length) && !(typeof v === 'object' && !Array.isArray(v) && !Object.values(v).some(cheio));
+// O app cria o dia de hoje vazio só de abrir: conta só o que a pessoa registrou de fato.
+export const temDadosLocais = (s) => !!(s?.profile?.nome || s?.assessments?.length || s?.checkins?.length || Object.values(s?.days || {}).some(({ date, tipo, ...d }) => cheio(d)));
 
 // ---------- sessão guardada neste aparelho ----------
 export function contaLocal() {

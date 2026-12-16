@@ -231,6 +231,13 @@ export function abrirLinkRedefinir(hash) {
 export function initConta(c) {
   ctx = c;
   document.addEventListener('click', onClick);
+  // Link do e-mail aberto com o app já aberto nesta aba.
+  window.addEventListener('hashchange', () => {
+    if (!location.hash.startsWith('#redefinir=')) return;
+    const h = location.hash;
+    abrirLinkRedefinir(h);
+    location.hash = '#perfil/app';
+  });
   document.addEventListener('submit', onSubmit);
   // Cópia automática: 20 s depois da última mudança, e na hora quando o app sai da tela.
   window.addEventListener('nutri:salvo', () => {

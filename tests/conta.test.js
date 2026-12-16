@@ -121,3 +121,8 @@ test('contas paradas há mais de um ano somem', async () => {
   assert.equal(await limparNuvem(env), 1);
   assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM nuvem_contas WHERE email = 'velha@exemplo.com'").get().n, 0);
 });
+
+test('celular novo, só com o dia de hoje vazio, não conta como "tem dados"', () => {
+  assert.equal(C.temDadosLocais({ profile: { nome: '' }, days: { '2026-12-16': { date: '2026-12-16', tipo: 'normal', meals: {}, extras: [], planChoice: {} } } }), false);
+  assert.equal(C.temDadosLocais({ profile: { nome: '' }, days: { '2026-12-16': { agua: 300 } } }), true);
+});
