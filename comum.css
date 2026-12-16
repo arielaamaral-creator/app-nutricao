@@ -155,6 +155,18 @@ label.check input { width: auto; margin-top: .2rem; }
 .nuvem-card .senha-campo input { flex: 1; }
 .nuvem-erro { background: #fde8e8; color: #8a1c1c; border-radius: 10px; padding: .55rem .75rem; margin: .4rem 0; }
 .codigo-rec { font: 600 1.15rem/1.4 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .06em; text-align: center; padding: .8rem; border: 2px dashed currentColor; border-radius: 12px; margin: .6rem 0; word-break: break-all; }
+
+/* Início: voltar a dias anteriores */
+.in-dia { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: .4rem; margin: 0 0 .8rem; }
+.in-dia .icon { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; min-width: 0; border-radius: 50%; padding: 0; margin: 0; font-size: 1.3rem; line-height: 1; }
+.in-dia .icon:disabled { opacity: .35; }
+.in-dia-txt { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; padding: .45rem .6rem; border-radius: 14px; background: var(--card); border: 1px solid var(--line); cursor: pointer; margin: 0; }
+.in-dia-txt span { font-size: .95rem; color: var(--text); }
+.in-dia-txt small { font-size: .74rem; color: var(--muted); }
+.in-dia-txt input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; padding: 0; border: 0; }
+.in-passado { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; justify-content: space-between; background: var(--brand-soft); border-color: transparent; font-size: .9rem; }
+.in-passado span { flex: 1 1 12rem; }
+
 /* Aviso de versão nova do app */
 #aviso-atualizacao { position: fixed; z-index: 1100; left: .75rem; right: .75rem; top: calc(.6rem + env(safe-area-inset-top)); max-width: 560px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .8rem .9rem; background: var(--card); color: var(--text); border: 1px solid var(--brand); border-radius: var(--radius, 14px); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); animation: aa-entra .25s ease-out; }
 #aviso-atualizacao .aa-txt { flex: 1 1 14rem; display: grid; gap: .15rem; }
