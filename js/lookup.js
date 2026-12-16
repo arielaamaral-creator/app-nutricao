@@ -28,6 +28,7 @@ export function offToFood(p) {
   const nome = (p.product_name_pt || p.product_name || '').trim();
   if (!nome || kcal == null) return null;
   const serving = Number(p.serving_quantity);
+  const liquido = /\d\s*(ml|l)\b/i.test(String(p.quantity || '') + ' ' + String(p.serving_size || ''));
   return {
     nome: nome.length > 60 ? nome.slice(0, 57) + '…' : nome,
     marca: (p.brands || '').split(',')[0].trim(),
@@ -37,7 +38,8 @@ export function offToFood(p) {
     p: round1(n.proteins_100g),
     c: round1(n.carbohydrates_100g),
     f: round1(n.fat_100g),
-    unidade: serving > 0 ? { nome: 'porção', g: serving } : { nome: 'porção', g: 100 },
+    unidade: serving > 0 ? { nome: 'porção da embalagem', g: serving } : { nome: 'porção', g: 100 },
+    liquido,
     fonte: 'Open Food Facts',
   };
 }
@@ -58,9 +60,17 @@ async function getJson(url, ms = 10000) {
 
 export async function searchOFF(q) {
   const term = encodeURIComponent(q);
+  const base = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${term}&search_simple=1&action=process&json=1&page_size=25&sort_by=unique_scans_n&fields=${OFF_FIELDS}`;
   try {
-    const data = await getJson(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${term}&search_simple=1&action=process&json=1&page_size=25&sort_by=unique_scans_n&fields=${OFF_FIELDS}`);
-    return (data.products || []).map(offToFood).filter(Boolean);
+    // Primeiro os produtos vendidos no Brasil; se vierem poucos, completa com os do mundo.
+    const br = await getJson(`${base}&tagtype_0=countries&tag_contains_0=contains&tag_0=brazil&lc=pt`);
+    let list = (br.products || []).map(offToFood).filter(Boolean);
+    if (list.length < 8) {
+      const world = await getJson(base).catch(() => ({ products: [] }));
+      const have = new Set(list.map((f) => f.codigo));
+      list = list.concat((world.products || []).map(offToFood).filter((f) => f && !have.has(f.codigo)));
+    }
+    return list;
   } catch {
     // Servidor de busca alternativo do Open Food Facts.
     const data = await getJson(`https://search.openfoodfacts.org/search?q=${term}&page_size=25&fields=${OFF_FIELDS}`);
