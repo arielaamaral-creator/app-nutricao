@@ -711,6 +711,7 @@ button.in-water { cursor: pointer; font: inherit; font-size: .9rem; font-weight:
 .ng-list summary { cursor: pointer; font-weight: 600; padding: .5rem 0; color: var(--brand); }
 
 /* Check-in 1 a 10 e ciclo menstrual */
+.grid2.notas { margin-top: 1.1rem; row-gap: .5rem; }
 .notas .nota { margin-bottom: .6rem; }
 .notas .nota-top { display: flex; align-items: center; justify-content: flex-start; gap: .3rem; margin-bottom: .25rem; }
 .notas .nota-top label { margin: 0; }
