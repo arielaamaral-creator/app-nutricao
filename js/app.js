@@ -191,7 +191,7 @@ function renderInicio() {
   const ringBox = (p, cls, big, label, href) => `<a class="in-ring" href="${href}"><span class="in-ring-svg">${ringSvg(p, cls, 74, 8)}<b>${big}</b></span><small>${label}</small></a>`;
 
   const atalhos = [
-    ['🍫', 'Bateu vontade', '#vontade'], ['🍕', 'Comer fora', '#guia/fora'], ['⏱️', 'Jejum', '#jejum'], ['📊', 'Relatório', '#evolucao'], ['🏅', 'Medalhas', '#evolucao'],
+    ['🍫', 'Bateu vontade', '#vontade'], ['🍕', 'Comer fora', '#guia/fora'], ['📊', 'Relatório', '#evolucao'], ['🏅', 'Medalhas', '#evolucao'],
   ];
 
   return `
@@ -220,7 +220,7 @@ function renderInicio() {
     ${isToday ? movimentoCard() : ''}
     ${isToday ? avaliacaoMesCard() : ''}
     ${isToday ? renderCoach(day) : ''}
-    <div class="in-atalhos in-atalhos5">${atalhos.map(([i, l, h]) => `<a href="${h}"><span>${i}</span><small>${l}</small></a>`).join('')}</div>
+    <div class="in-atalhos">${atalhos.map(([i, l, h]) => `<a href="${h}"><span>${i}</span><small>${l}</small></a>`).join('')}</div>
     ${renderWellbeing(day)}
     ${treinoHint(day)}`;
 }
@@ -306,8 +306,7 @@ function renderJejum() {
     ? '<p class="hint">🔔 No app, o aviso chega na hora mesmo com o app fechado. Se não chegar, confira se as notificações do Nutri de Bolso estão ligadas nos ajustes do celular.</p>'
     : `<p class="hint">🔔 ${ios ? 'No iPhone' : 'No navegador'}, o aviso só aparece se o app estiver aberto (ou quando você voltar para ele). Para tocar um alarme com o app fechado, use <b>📅 Pôr alarme no calendário</b>: o celular guarda um lembrete com alarme na hora do fim.${ios ? '' : ' No Android, o app instalado (APK) avisa sozinho.'}</p>`;
   const hist = [...J.historico].sort((a, b) => b.fim.localeCompare(a.fim)).slice(0, 10);
-  return `<a class="back" href="#inicio">‹ Voltar</a>
-    ${topo}
+  return `${topo}
     <section class="card">${aviso}</section>
     ${hist.length ? `<section class="card">
       <h3>Seus jejuns</h3>
@@ -3359,7 +3358,7 @@ function scrollChat() { if (route() === 'conversar') window.scrollTo({ top: docu
 
 // ---------- Render e eventos ----------
 const ROUTES = { inicio: renderInicio, vontade: renderVontade, jejum: renderJejum, hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, preparo: renderPreparo, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
-const NAV_OF = { jejum: 'inicio', hoje: 'hoje', vontade: 'hoje', guia: 'hoje', compras: 'hoje', preparo: 'hoje', plano: 'hoje', receitas: 'hoje', alimentos: 'hoje', importar: 'hoje', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
+const NAV_OF = { hoje: 'hoje', vontade: 'hoje', guia: 'hoje', compras: 'hoje', preparo: 'hoje', plano: 'hoje', receitas: 'hoje', alimentos: 'hoje', importar: 'hoje', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
 const SUBNAV = {
   hoje: [['hoje', 'Do dia'], ['plano', 'Meu plano'], ['receitas', 'Receitas'], ['alimentos', 'Alimentos'], ['compras', 'Compras'], ['preparo', 'Preparo'], ['guia', 'Guias']],
   corpo: [['corpo', 'Resumo'], ['avaliacao', 'Nova avaliação'], ['evolucao', 'Check-in']],
