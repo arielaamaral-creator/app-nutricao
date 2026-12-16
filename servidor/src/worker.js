@@ -4,6 +4,7 @@
 // - Convites: a dona tem um link de convite fixo (/api/convites); quem abre cria a conta
 //   (/api/entrar) e recebe senha e conector próprios. Cada conta só vê os próprios dados.
 import { mcp } from './mcp.js';
+import { nuvem, limparNuvem } from './nuvem.js';
 import { lerTudo, enfileirar, gravar } from './db.js';
 import { healthOps } from '../../js/health.js';
 import { estadoMinimo } from '../../js/privacidade.js';
@@ -163,7 +164,7 @@ async function saude(req, env) {
 }
 
 export default {
-  async scheduled(_ev, env) { await limparParadas(env); },
+  async scheduled(_ev, env) { await limparParadas(env); await limparNuvem(env); },
   async fetch(req, env) {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS' && url.pathname.startsWith('/api/')) return new Response(null, { status: 204, headers: CORS });
@@ -172,6 +173,7 @@ export default {
     if (url.pathname === '/api/convites') return convites(req, env);
     if (url.pathname === '/api/entrar') return entrar(req, env);
     if (url.pathname === '/api/minha-conta') return minhaConta(req, env);
+    if (url.pathname.startsWith('/api/conta/')) return (await nuvem(req, env)) || new Response('Não encontrado', { status: 404 });
     const m = url.pathname.match(/^\/mcp\/([^/]+)\/?$/);
     if (m) {
       if (env.MCP_SEGREDO && igual(m[1], env.MCP_SEGREDO)) return mcp(req, env);

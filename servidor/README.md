@@ -77,3 +77,19 @@ printf 'SYNC_SENHA=teste\nMCP_SEGREDO=teste\n' > .dev.vars
 npx wrangler d1 execute nutri --local --file=schema.sql
 npx wrangler dev
 ```
+
+## Login com e-mail e senha (cópia trancada na nuvem)
+
+Qualquer pessoa que usa o app pode criar um login em 👤 → Backup e app. O app tranca a cópia no
+próprio celular (a chave sai da senha ou do código de recuperação), então o servidor guarda só o
+e-mail e um arquivo embaralhado. Código em `src/nuvem.js`, tabelas `nuvem_*` no `schema.sql`.
+
+Para o "Esqueci a senha" mandar o e-mail (grátis, até 300 por dia):
+
+1. Crie uma conta grátis em brevo.com e confirme o e-mail remetente (Senders → Add a sender).
+2. Em SMTP & API → API Keys, gere uma chave.
+3. Grave os dois segredos (digite quando o wrangler pedir, sem `echo`):
+   `npx wrangler secret put BREVO_CHAVE` e `npx wrangler secret put EMAIL_REMETENTE`.
+4. Rode o schema de novo e publique: `npx wrangler d1 execute nutri --remote --file=schema.sql` e `npx wrangler deploy`.
+
+Sem o Brevo, o login funciona; só o "Esqueci a senha" avisa que o envio de e-mail não está ligado.

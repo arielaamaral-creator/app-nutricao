@@ -39,6 +39,7 @@ import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 import { equivalentes, buscarEquivalente, tabelaConsulta } from './substituicao.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
 import { syncConfig, setSyncConfig, syncNow, pushState, apagarMinhaConta } from './sync.js';
+import { initConta, renderConta, abrirLinkRedefinir } from './conta-ui.js';
 import { ACTIVITY_TYPES, INTENSITY, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK, nivelEfetivo, desafioComeco } from './activity.js';
 
 let state = load();
@@ -2656,9 +2657,10 @@ function renderProfile() {
     app: () => `
     <section class="card">
       <h2>Termos de uso e privacidade</h2>
-      <p class="hint">${termosAceitos() ? `Você concordou em ${new Date(termosAceitos().aceitoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.` : ''} O app não substitui médico nem nutricionista, e seus dados ficam no seu celular.</p>
+      <p class="hint">${termosAceitos() ? `Você concordou em ${new Date(termosAceitos().aceitoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.` : ''} O app não substitui médico nem nutricionista, e seus dados ficam no seu celular (com login, também numa cópia trancada que só você abre).</p>
       <button class="small" data-act="termos-ver">Ler os termos</button>
     </section>
+    ${renderConta()}
     <section class="card">
       <h2>Modo exemplo</h2>
       <p class="hint">${isDemo() ? 'Você está vendo dados fictícios. Ao sair, seus dados voltam como estavam.' : 'Encha o app com dados fictícios (3 avaliações, 11 check-ins, 2 semanas de registros e um plano) para conhecer tudo. Seus dados não são apagados.'}</p>
@@ -2666,7 +2668,7 @@ function renderProfile() {
     </section>
     <section class="card">
       <h2>Backup</h2>
-      <p class="hint">Seus dados ficam só neste aparelho. Baixe um backup de vez em quando, e use-o para passar os dados para outro celular.</p>
+      <p class="hint">Além do login, dá para baixar um arquivo com tudo. Ele funciona mesmo sem internet e sem senha: guarde em lugar seguro.</p>
       <div class="row">
         <button data-act="export">Baixar backup</button>
         <button data-act="import-pick">Restaurar backup</button><input type="file" id="import-file" accept="application/json,.json" data-act="import" hidden>
@@ -4356,6 +4358,17 @@ if (location.hash.startsWith('#conectar=')) {
   const cfg = lerConexao(location.hash);
   history.replaceState(null, '', location.pathname + '#perfil/conexoes');
   if (cfg) conectarCom(cfg);
+}
+initConta({
+  getState: () => state,
+  setState: (novo) => { state = importJson(JSON.stringify(novo)); refreshFoods(); persist(); },
+  render: () => render(), toast, isDemo, esc,
+});
+// Aberto pelo link do e-mail de "esqueci a senha".
+if (location.hash.startsWith('#redefinir=')) {
+  const h = location.hash;
+  history.replaceState(null, '', location.pathname + '#perfil/app');
+  abrirLinkRedefinir(h);
 }
 // Aberto por um link de convite: mostra o cartão para criar a conexão.
 if (location.hash.startsWith('#convite=')) {
