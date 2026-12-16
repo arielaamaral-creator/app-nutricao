@@ -39,7 +39,7 @@ export const MEALS = [
       { fruta: 'mexerica', gord: 'caju', _s: 'doce' },
       { prot: 'iogurte', fruta: 'banana', gord: 'amendoa', _s: 'doce' },
       { fruta: 'pera', gord: 'castanha', _s: 'doce' },
-      { prot: 'peru', fruta: 'uva', _s: 'salgado' },
+      { prot: 'minas', fruta: 'uva', _s: 'salgado' },
       { prot: 'ovo', fruta: 'laranja', _s: 'salgado' },
     ],
   },
@@ -65,7 +65,7 @@ export const MEALS = [
       { prot: 'iogurte', carb: 'aveia', fruta: 'morango', _s: 'doce' },
       { prot: 'ovo', carb: 'paoIntegral', _s: 'salgado' },
       { prot: 'whey', carb: 'aveia', fruta: 'banana', _s: 'doce' },
-      { prot: 'peru', carb: 'paoIntegral', fruta: 'uva', _s: 'salgado' },
+      { prot: 'frango', carb: 'paoIntegral', fruta: 'uva', _s: 'salgado' },
       { prot: 'minas', carb: 'tapioca', _s: 'salgado' },
       { prot: 'iogurteGrego', carb: 'granola', fruta: 'mamao', _s: 'doce' },
     ],
@@ -81,6 +81,10 @@ export const MEALS = [
     ],
   },
 ];
+
+// Ultraprocessados (peito de peru, presunto, embutidos) NÃO entram sozinhos no cardápio nem nas sugestões:
+// a base é comida de verdade. Eles só aparecem se a pessoa escolher (troca, "sempre usar", plano próprio).
+export const ULTRAPROCESSADOS = ['peru'];
 
 // Porções que fazem sentido na vida real (mínimo e máximo em gramas).
 // Ninguém come 15 g de tapioca nem 300 g de iogurte num café.
@@ -110,7 +114,7 @@ function sane(food, g) {
 export const JANTAR_LANCHE = {
   id: 'jantar', nome: 'Jantar', hora: '19:30', share: 0.25, lanche: true,
   slots: [
-    { key: 'prot', tipo: 'proteina', opcoes: ['ovo', 'frango', 'atum', 'peru'] },
+    { key: 'prot', tipo: 'proteina', opcoes: ['ovo', 'frango', 'atum', 'minas'] },
     { key: 'carb', tipo: 'carb', opcoes: ['paoIntegral', 'tapioca', 'wrap', 'cuscuz'] },
     { key: 'veg1', tipo: 'fixo', opcoes: ['salada'] },
     { key: 'gord', tipo: 'gordura', opcoes: ['abacate', 'azeite'] },
@@ -121,7 +125,7 @@ export const JANTAR_LANCHE = {
     { prot: 'frango', carb: 'wrap', veg1: 'salada', gord: 'azeite' },
     { prot: 'atum', carb: 'paoIntegral', veg1: 'salada', gord: 'azeite' },
     { prot: 'ovo', carb: 'cuscuz', veg1: 'salada', gord: 'azeite' },
-    { prot: 'peru', carb: 'tapioca', veg1: 'salada', gord: 'abacate' },
+    { prot: 'minas', carb: 'tapioca', veg1: 'salada', gord: 'azeite' },
   ],
 };
 
@@ -417,7 +421,7 @@ export function buildRecipeCombo(meal, recipe, target, opts = {}) {
     if (porcoes * rk > kcalT * 1.2 && porcoes > 0.5) porcoes -= 0.5;
     add('receita', 'receita', recipe, porcoes * recipe.unidade.g, { porcoes, papel: role });
     if (rem.p >= 8 && rem.kcal >= 60) {
-      const cands = (doce ? ['iogurteGrego', 'iogurte', 'iogurteProteico'] : ['ovo', 'minas', 'cottage', 'peru'])
+      const cands = (doce ? ['iogurteGrego', 'iogurte', 'iogurteProteico'] : ['ovo', 'minas', 'cottage', 'ricota'])
         .filter((id) => okFood(id, excluded) && !jaNaReceita(FOOD_BY_ID[id], rxTxt, recipe));
       const pick = over.has('prot') && fbs.prot && !jaNaReceita(fbs.prot, rxTxt, recipe) ? fbs.prot : firstOk(cands, excluded, dn);
       const prot = pick;

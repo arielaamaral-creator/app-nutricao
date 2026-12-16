@@ -100,7 +100,7 @@ export const FOODS = [
   { id: 'atumOleo', nome: 'Atum em óleo (drenado)', grupo: 'proteina', kcal: 198, p: 29.0, c: 0.0, f: 8.0, unidade: { nome: 'lata drenada', g: 120 } },
   { id: 'camarao', nome: 'Camarão cozido', grupo: 'proteina', kcal: 99, p: 24.0, c: 0.2, f: 0.3, unidade: { nome: 'colher de sopa', g: 20 } },
   { id: 'figado', nome: 'Fígado bovino grelhado', grupo: 'proteina', kcal: 225, p: 29.9, c: 4.2, f: 9.0, unidade: { nome: 'bife médio', g: 100 } },
-  { id: 'peru', nome: 'Peito de peru fatiado', grupo: 'proteina', kcal: 110, p: 20.0, c: 3.0, f: 2.0, unidade: { nome: 'fatia', g: 15 } },
+  { id: 'peru', nome: 'Peito de peru fatiado', ultraprocessado: true, grupo: 'proteina', kcal: 110, p: 20.0, c: 3.0, f: 2.0, unidade: { nome: 'fatia', g: 15 } },
   { id: 'clara', nome: 'Clara de ovo cozida', grupo: 'proteina', kcal: 52, p: 11.0, c: 0.7, f: 0.2, unidade: { nome: 'unidade', g: 33 }, porUnidade: true, maxUnidades: 6 },
   { id: 'iogurteGrego', nome: 'Iogurte grego natural', grupo: 'laticinio', kcal: 97, p: 9.0, c: 4.0, f: 5.0, unidade: { nome: 'pote', g: 100 } },
   { id: 'iogurteProteico', nome: 'Iogurte proteico', grupo: 'laticinio', kcal: 63, p: 6.5, c: 6.0, f: 0.5, unidade: { nome: 'pote', g: 250 } },
