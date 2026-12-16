@@ -149,3 +149,18 @@ test('peito de peru (ultraprocessado) não entra sozinho no cardápio', () => {
   const d = planDay(t, { date: '2026-12-16', meals: {}, extras: [], overrides: { 'cafe.prot': 'peru' } }, [], { receitasPorDia: 0 });
   assert.ok(d.meals.find((r) => r.meal.id === 'cafe').plan.items.some((x) => x.food.id === 'peru'));
 });
+
+test('café e lanche vêm com uma gordura que completa (muçarela, requeijão, chia...) e ela pode tirar', () => {
+  const comps = ['mucarela', 'requeijaoLight', 'manteiga', 'chia', 'pastaAmendoim', 'azeite'];
+  let com = 0;
+  for (let i = 0; i < 14; i++) {
+    const d = planDay(t, { date: `2026-12-${String(1 + i).padStart(2, '0')}`, meals: {}, extras: [] }, [], { receitasPorDia: 0 });
+    if (d.meals.find((r) => r.meal.id === 'cafe').plan.items.some((x) => comps.includes(x.food.id))) com++;
+  }
+  assert.ok(com >= 7, String(com));
+  // Sem muçarela: a combinação continua, só sem o complemento.
+  for (let i = 0; i < 14; i++) {
+    const d = planDay(t, { date: `2026-12-${String(1 + i).padStart(2, '0')}`, meals: {}, extras: [] }, ['mucarela'], { receitasPorDia: 0 });
+    for (const r of d.meals) assert.ok(!r.plan.items.some((x) => x.food.id === 'mucarela'));
+  }
+});

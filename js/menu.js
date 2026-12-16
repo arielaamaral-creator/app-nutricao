@@ -10,19 +10,20 @@ export const MEALS = [
     slots: [
       { key: 'carb', tipo: 'carb', opcoes: ['paoFrances', 'paoIntegral', 'tapioca', 'cuscuz', 'aveia'] },
       { key: 'prot', tipo: 'proteina', opcoes: ['ovo', 'cottage', 'ovo', 'iogurte'] },
+      { key: 'comp', tipo: 'complemento', opcoes: ['mucarela', 'requeijaoLight', 'manteiga', 'chia', 'pastaAmendoim'] },
       { key: 'fruta', tipo: 'fixo', opcoes: ['banana', 'mamao', 'morango', 'maca', 'abacaxi', 'kiwi'] },
     ],
     // Combinações que fazem sentido juntas (o rodízio escolhe uma por dia).
     combos: [
-      { carb: 'paoFrances', prot: 'ovo', fruta: 'mamao', _s: 'salgado' },
-      { carb: 'tapioca', prot: 'ovo', fruta: 'morango', _s: 'salgado' },
-      { carb: 'aveia', prot: 'iogurte', fruta: 'banana', _s: 'doce' },
+      { carb: 'paoFrances', prot: 'ovo', comp: 'requeijaoLight', fruta: 'mamao', _s: 'salgado' },
+      { carb: 'tapioca', prot: 'ovo', comp: 'mucarela', fruta: 'morango', _s: 'salgado' },
+      { carb: 'aveia', prot: 'iogurte', comp: 'chia', fruta: 'banana', _s: 'doce' },
       { carb: 'paoIntegral', prot: 'minas', fruta: 'abacaxi', _s: 'salgado' },
-      { carb: 'cuscuz', prot: 'ovo', fruta: 'melao', _s: 'salgado' },
-      { carb: 'paoIntegral', prot: 'ricota', fruta: 'morango', _s: 'salgado' },
+      { carb: 'cuscuz', prot: 'ovo', comp: 'mucarela', fruta: 'melao', _s: 'salgado' },
+      { carb: 'paoIntegral', prot: 'ricota', comp: 'azeite', fruta: 'morango', _s: 'salgado' },
       { carb: 'tapioca', prot: 'minas', fruta: 'kiwi', _s: 'salgado' },
       { carb: 'granola', prot: 'iogurteGrego', fruta: 'mamao', _s: 'doce' },
-      { carb: 'aveia', prot: 'whey', fruta: 'banana', _s: 'doce' },
+      { carb: 'aveia', prot: 'whey', comp: 'pastaAmendoim', fruta: 'banana', _s: 'doce' },
     ],
   },
   {
@@ -60,12 +61,13 @@ export const MEALS = [
       { key: 'fruta', tipo: 'fixo', opcoes: ['banana', 'morango', 'mamao', 'uva', 'melao'] },
       { key: 'prot', tipo: 'proteina', opcoes: ['iogurte', 'whey', 'cottage', 'ovo'] },
       { key: 'carb', tipo: 'carb', opcoes: ['aveia', 'paoIntegral', 'tapioca'] },
+      { key: 'comp', tipo: 'complemento', opcoes: ['chia', 'requeijaoLight', 'pastaAmendoim'] },
     ],
     combos: [
-      { prot: 'iogurte', carb: 'aveia', fruta: 'morango', _s: 'doce' },
-      { prot: 'ovo', carb: 'paoIntegral', _s: 'salgado' },
-      { prot: 'whey', carb: 'aveia', fruta: 'banana', _s: 'doce' },
-      { prot: 'frango', carb: 'paoIntegral', fruta: 'uva', _s: 'salgado' },
+      { prot: 'iogurte', carb: 'aveia', comp: 'chia', fruta: 'morango', _s: 'doce' },
+      { prot: 'ovo', carb: 'paoIntegral', comp: 'requeijaoLight', _s: 'salgado' },
+      { prot: 'whey', carb: 'aveia', comp: 'pastaAmendoim', fruta: 'banana', _s: 'doce' },
+      { prot: 'frango', carb: 'paoIntegral', comp: 'requeijaoLight', fruta: 'uva', _s: 'salgado' },
       { prot: 'minas', carb: 'tapioca', _s: 'salgado' },
       { prot: 'iogurteGrego', carb: 'granola', fruta: 'mamao', _s: 'doce' },
     ],
@@ -116,19 +118,22 @@ export const JANTAR_LANCHE = {
   slots: [
     { key: 'prot', tipo: 'proteina', opcoes: ['ovo', 'frango', 'atum', 'minas'] },
     { key: 'carb', tipo: 'carb', opcoes: ['paoIntegral', 'tapioca', 'wrap', 'cuscuz'] },
+    { key: 'comp', tipo: 'complemento', opcoes: ['mucarela', 'requeijaoLight'] },
     { key: 'veg1', tipo: 'fixo', opcoes: ['salada'] },
     { key: 'gord', tipo: 'gordura', opcoes: ['abacate', 'azeite'] },
   ],
   combos: [
-    { prot: 'frango', carb: 'tapioca', veg1: 'salada', gord: 'azeite' },
-    { prot: 'ovo', carb: 'paoIntegral', veg1: 'salada', gord: 'azeite' },
-    { prot: 'frango', carb: 'wrap', veg1: 'salada', gord: 'azeite' },
-    { prot: 'atum', carb: 'paoIntegral', veg1: 'salada', gord: 'azeite' },
-    { prot: 'ovo', carb: 'cuscuz', veg1: 'salada', gord: 'azeite' },
+    { prot: 'frango', carb: 'tapioca', comp: 'mucarela', veg1: 'salada', gord: 'azeite' },
+    { prot: 'ovo', carb: 'paoIntegral', comp: 'requeijaoLight', veg1: 'salada', gord: 'azeite' },
+    { prot: 'frango', carb: 'wrap', comp: 'requeijaoLight', veg1: 'salada', gord: 'azeite' },
+    { prot: 'atum', carb: 'paoIntegral', comp: 'requeijaoLight', veg1: 'salada', gord: 'azeite' },
+    { prot: 'ovo', carb: 'cuscuz', comp: 'mucarela', veg1: 'salada', gord: 'azeite' },
     { prot: 'minas', carb: 'tapioca', veg1: 'salada', gord: 'azeite' },
   ],
 };
 
+// Porção do complemento: 1 fatia de muçarela, 1 colher de requeijão, 1 colher de chá de manteiga...
+const COMP_G = { mucarela: 30, requeijaoLight: 20, manteiga: 5, chia: 10, pastaAmendoim: 15, azeite: 4, abacate: 45, castanha: 8, amendoa: 10, caju: 10, nozes: 10, linhaca: 10 };
 const FIXED_G = { fruta: null, vegetal: 100, leguminosa: 100 };
 const SUB_KEY = { carb: 'c', leguminosa: 'kcal', proteina: 'p', laticinio: 'p', fruta: 'kcal', gordura: 'f' };
 
@@ -193,7 +198,8 @@ export function dedupeVeg(meal, foodsBySlot, excluded = [], dn = 0) {
 }
 
 /** Combinação do dia para café e lanches (sem alimentos que ela tirou). */
-const comboFoods = (c) => Object.entries(c).filter(([k]) => !k.startsWith('_')).map(([, id]) => id);
+// comp (a gordura que completa: muçarela, requeijão, chia...) é opcional: se ela tirou, a combinação vale sem ele.
+const comboFoods = (c) => Object.entries(c).filter(([k]) => !k.startsWith('_') && k !== 'comp').map(([, id]) => id);
 export function pickCombo(meal, dayNum, mealIdx = 0, excluded = [], used = new Set(), sabor = '') {
   let ok = (meal.combos || []).filter((c) => comboFoods(c).every((id) => FOOD_BY_ID[id] && !excluded.includes(id)));
   // Quem prefere doce ou salgado recebe mais dessas combinações (sem ficar só com uma).
@@ -221,7 +227,9 @@ export function buildMeal(meal, target, foodsBySlot) {
     rem.p -= m.p; rem.c -= m.c; rem.f -= m.f;
     items.push({ slot: slot.key, tipo: slot.tipo, food, g, ...m });
   };
-  const order = ['fixo', 'proteina', 'carb', 'gordura'];
+  // Complemento (gordura que completa a refeição) entra numa porção pequena e fixa ANTES da proteína,
+  // assim a proteína se ajusta à gordura que sobra (2 ovos + 1 fatia de muçarela, não 3 ovos secos).
+  const order = ['fixo', 'complemento', 'proteina', 'carb', 'gordura'];
   for (const tipo of order) {
     for (const slot of meal.slots.filter((s) => s.tipo === tipo)) {
       const food = foodsBySlot[slot.key];
@@ -229,6 +237,8 @@ export function buildMeal(meal, target, foodsBySlot) {
       let g;
       if (tipo === 'fixo') {
         g = FIXED_G[food.grupo] ?? food.unidade.g;
+      } else if (tipo === 'complemento') {
+        g = COMP_G[food.id] ?? food.unidade.g;
       } else if (tipo === 'proteina') {
         // Limita pela gordura da refeição, para fontes gordurosas (queijo, ovo) não estourarem a meta.
         let raw = Math.min(300, rem.p / (food.p / 100));
@@ -628,7 +638,7 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     meal.slots.forEach((slot, si) => {
       const key = `${meal.id}.${slot.key}`;
       const over = day.overrides?.[key] || fixos[key];
-      if (combo && !over) foodsBySlot[slot.key] = combo[slot.key] ? FOOD_BY_ID[combo[slot.key]] : null;
+      if (combo && !over) foodsBySlot[slot.key] = combo[slot.key] && !excluded.includes(combo[slot.key]) ? FOOD_BY_ID[combo[slot.key]] : null;
       else {
         // Semana do preparo: almoço e jantar ficam nas bases que serão cozidas de uma vez.
         const lote = prefs.lote && !meal.lanche && mealKind(meal) === 'principal' ? (prefs.lote[slot.key] || []).filter((id) => FOOD_BY_ID[id] && !excluded.includes(id)) : [];
