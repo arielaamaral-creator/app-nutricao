@@ -105,3 +105,17 @@
 .pp-ordem summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
 .pp-ordem .tips { padding: .5rem 0 .2rem 1.2rem; }
 .pp-ordem .tips li { font-size: .86rem; margin-bottom: .35rem; }
+/* Preparo: ingredientes da semana (3 × 3) */
+.p3 .p3-row { margin: .6rem 0; }
+.p3 .p3-row > b { display: block; font-size: .88rem; margin-bottom: .3rem; }
+.p3 .p3-row small { color: var(--muted); font-weight: 400; }
+.p3 .chip { background: transparent; cursor: pointer; }
+.p3 .chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.p3 .chip:disabled { opacity: .4; cursor: default; }
+.p3 h4 { margin: 1rem 0 .4rem; }
+.p3-pratos { padding-left: 1.2rem; margin: 0; }
+.p3-pratos li, .p3-prep li { margin-bottom: .55rem; }
+.p3-pratos small, .p3-prep small { display: block; color: var(--muted); font-size: .82rem; line-height: 1.35; }
+.p3-prep { list-style: none; padding: 0; margin: 0; }
+.p3-prep li { border-bottom: 1px solid var(--line); padding-bottom: .45rem; }
+.p3-tag { display: inline-block; font-size: .72rem; background: var(--brand-soft, rgba(0,0,0,.06)); color: var(--brand); border-radius: 99px; padding: .05rem .45rem; margin-left: .2rem; }

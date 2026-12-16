@@ -55,3 +55,14 @@ test('tapioca e crepe ficam encaminhados para montar na hora; almôndega vai pro
   assert.ok(tap.adiantar.some((x) => /frango/.test(x)) && tap.naHora.some((x) => /tomate/.test(x)));
   assert.equal(modoReceita({ nome: 'Almôndegas ao sugo', ingr: 'carne moida ovo' }).modo, 'pronto');
 });
+
+test('3 × 3: pratos variados, segundo jeito de fazer quando a proteína repete e macarrão nunca assado', async () => {
+  const { pratos3x3, PRE_PREPARO, OPCOES_3X3, LEGUMES_3X3 } = await import('../js/preparo.js');
+  const ps = pratos3x3({ prot: ['frango', 'coxaFrango'], carb: ['arroz', 'macarrao'], veg: ['Brócolis'] });
+  assert.equal(ps.length, 4);
+  const frango = ps.filter((x) => x.prot === 'frango');
+  assert.notEqual(frango[0].metodo, frango[1].metodo);
+  assert.ok(!ps.some((x) => x.metodo === 'assar' && x.carb === 'macarrao' && x.prot !== 'carneMoida'));
+  assert.deepEqual(pratos3x3({ prot: ['frango'], carb: [] }), []);
+  for (const id of [...OPCOES_3X3.prot, ...OPCOES_3X3.carb, ...LEGUMES_3X3]) assert.ok(PRE_PREPARO[id], id);
+});
