@@ -40,3 +40,41 @@ CREATE TABLE IF NOT EXISTS ops_conta (
   json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ops_conta_conta ON ops_conta (conta, criado_em);
+
+-- Conta com e-mail e senha para guardar a cópia dos dados (servidor/src/nuvem.js).
+-- Os dados chegam trancados pelo app: o servidor não tem a senha nem consegue abrir o arquivo.
+CREATE TABLE IF NOT EXISTS nuvem_contas (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  sal TEXT NOT NULL,
+  prova_hash TEXT NOT NULL,
+  chave_senha TEXT NOT NULL,
+  chave_codigo TEXT NOT NULL,
+  criada_em TEXT NOT NULL,
+  visto_em TEXT,
+  falhas INTEGER NOT NULL DEFAULT 0,
+  bloqueio_ate TEXT
+);
+CREATE TABLE IF NOT EXISTS nuvem_sessoes (
+  token_hash TEXT PRIMARY KEY,
+  conta TEXT NOT NULL,
+  criada_em TEXT NOT NULL,
+  usada_em TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS nuvem_sessoes_conta ON nuvem_sessoes (conta);
+CREATE TABLE IF NOT EXISTS nuvem_links (
+  token_hash TEXT PRIMARY KEY,
+  conta TEXT NOT NULL,
+  criado_em TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS nuvem_backup (
+  conta TEXT PRIMARY KEY,
+  atualizado_em TEXT NOT NULL,
+  tamanho INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS nuvem_partes (
+  conta TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  dados TEXT NOT NULL,
+  PRIMARY KEY (conta, n)
+);

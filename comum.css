@@ -146,3 +146,12 @@ label.check { display: flex; flex-direction: row; gap: .55rem; align-items: flex
 label.check input { width: auto; margin-top: .2rem; }
 .convite-dados p { font-size: .88rem; margin: .35rem 0; }
 @media (min-width: 640px) { #termos { align-items: center; } #termos .termos-box { border-radius: 20px; } }
+
+/* Login e cópia na nuvem (js/conta-ui.js) */
+.nuvem-card .stack { display: flex; flex-direction: column; gap: .6rem; }
+.nuvem-card label { display: flex; flex-direction: column; gap: .25rem; }
+.nuvem-card label.check { flex-direction: row; align-items: center; gap: .5rem; margin: .6rem 0; }
+.nuvem-card .senha-campo { display: flex; align-items: center; gap: .3rem; }
+.nuvem-card .senha-campo input { flex: 1; }
+.nuvem-erro { background: #fde8e8; color: #8a1c1c; border-radius: 10px; padding: .55rem .75rem; margin: .4rem 0; }
+.codigo-rec { font: 600 1.15rem/1.4 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .06em; text-align: center; padding: .8rem; border: 2px dashed currentColor; border-radius: 12px; margin: .6rem 0; word-break: break-all; }
