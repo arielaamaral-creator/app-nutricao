@@ -790,13 +790,3 @@ button.fe-img { padding: 0; border: 0; background: none; width: 100%; display: b
 @media (max-width: 600px) { dialog.sheet { max-height: 88dvh; padding-bottom: calc(2.2rem + env(safe-area-inset-bottom, 0px)); } }
 .ms-how { margin-bottom: .6rem; }
 
-/* Início: voltar a dias anteriores */
-.in-dia { display: flex; align-items: center; gap: .4rem; margin: 0 0 .8rem; }
-.in-dia .icon { flex: none; width: 2.4rem; height: 2.4rem; border-radius: 50%; padding: 0; font-size: 1.3rem; }
-.in-dia .icon:disabled { opacity: .35; }
-.in-dia-txt { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; padding: .45rem .6rem; border-radius: 14px; background: var(--card); border: 1px solid var(--line); cursor: pointer; margin: 0; }
-.in-dia-txt span { font-size: .95rem; color: var(--text); }
-.in-dia-txt small { font-size: .74rem; color: var(--muted); }
-.in-dia-txt input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; padding: 0; border: 0; }
-.in-passado { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; justify-content: space-between; background: var(--brand-soft); border-color: transparent; font-size: .9rem; }
-.in-passado span { flex: 1 1 12rem; }
