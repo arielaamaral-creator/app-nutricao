@@ -51,6 +51,19 @@ const ui = { openSubs: null, outFor: null, editing: null, draft: null, extraOpen
 const $ = (sel) => document.querySelector(sel);
 const fmt = (n, d = 0) => (n == null || Number.isNaN(n) ? '–' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Data digitada (dd/mm/aaaa): põe as barras sozinha e converte para o formato guardado (aaaa-mm-dd).
+const mascaraData = (v) => { const d = String(v).replace(/\D/g, '').slice(0, 8); return d.length > 4 ? `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}` : d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d; };
+const isoParaBR = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '');
+function brParaISO(v) {
+  const m = String(v || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+  if (!m) return null;
+  let [, d, mo, a] = m.map(Number);
+  if (String(m[3]).length === 2) a += a > Number(todayStr().slice(2, 4)) ? 1900 : 2000;
+  const iso = `${a}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const dt = new Date(iso + 'T12:00:00');
+  if (isNaN(dt) || dt.getDate() !== d || dt.getMonth() + 1 !== mo || iso > todayStr() || a < 1900) return null;
+  return iso;
+}
 const dateBR = (s) => s ? new Date(s + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '';
 
 function persist() { save(state); render(); }
@@ -125,8 +138,32 @@ const firstName = () => (isDemo() ? '' : (state.profile.nome || '').trim().split
 const dataLonga = (d) => new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
 
 // ---------- Início ----------
+// Nome curto do dia visto: "Hoje", "Ontem" ou o dia da semana.
+function nomeDoDia(d) {
+  const t = todayStr();
+  if (d === t) return 'Hoje';
+  if (d === shiftDate(t, -1)) return 'Ontem';
+  const w = new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' });
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+
+// Barra para voltar a dias anteriores e registrar o que esqueceu (água, refeições, sono...).
+function diaNav() {
+  const t = todayStr();
+  const isToday = viewDate >= t;
+  return `<div class="in-dia">
+    <button class="icon" data-act="day-prev" aria-label="Dia anterior">‹</button>
+    <label class="in-dia-txt"><span>📅 <b>${isToday ? 'Ver dias anteriores' : 'Escolher outro dia'}</b></span><small>${isToday ? 'Esqueceu de registrar água ou refeição? Volte um dia.' : `Vendo ${dateBR(viewDate)}`}</small>
+      <input type="date" data-act="dia-escolher" max="${t}" value="${viewDate}" aria-label="Escolher o dia"></label>
+    <button class="icon" data-act="day-next" aria-label="Próximo dia" ${isToday ? 'disabled' : ''}>›</button>
+  </div>
+  ${isToday ? '' : `<section class="card in-passado"><span>📝 Você está registrando em <b>${nomeDoDia(viewDate).toLowerCase()}, ${dateBR(viewDate)}</b>. Água, sono e refeições ficam nesse dia.</span><button class="primary small" data-act="dia-hoje">Voltar para hoje</button></section>`}`;
+}
+
 function renderInicio() {
-  const today = todayStr();
+  if (viewDate > todayStr()) viewDate = todayStr();
+  const today = viewDate;
+  const isToday = today === todayStr();
   const day = getDay(today);
   const { plan } = dayPlan(day);
   const nome = firstName();
@@ -136,7 +173,7 @@ function renderInicio() {
   const L = state.lembretes?.checkin;
   const perm = permissionState();
   let aviso = '';
-  if (!isDemo()) {
+  if (!isDemo() && isToday) {
     if (checkinDue(L, state.checkins)) aviso = `<section class="card callout"><strong>Hoje é dia de check-in 📏</strong><p class="hint">Leva 1 minuto: peso, energia, fome e sono. Ajuda o nutri de bolso a ajustar a semana.</p><a class="button primary" href="#evolucao">Fazer check-in</a></section>`;
     else if (!L && !state.lembretes?.adiado && state.assessments.length) aviso = lembreteCard(true);
     else if (L && L.ativo !== false && perm === 'default' && !state.lembretes?.avisoAdiado) aviso = `<section class="card in-avisos"><span class="in-av-ico">🔔</span><div class="grow"><strong>Ative seus avisos</strong><small class="block">Para o lembrete do check-in (${esc(descLembrete(L))}) chegar no celular.</small></div><button class="primary small" data-act="lembrete-perm">Ativar</button><button class="link" data-act="aviso-depois" aria-label="Agora não">✕</button></section>`;
@@ -145,7 +182,7 @@ function renderInicio() {
   const meals = plan ? plan.meals.filter((m) => m.status !== 'pulada') : [];
   const done = meals.filter((m) => m.status === 'feita' || m.status === 'fora').length;
   const nutri = meals.length ? Math.round((done / meals.length) * 100) : 0;
-  const wk = currentWeek();
+  const wk = currentWeek(today);
   const last4 = Array.from({ length: 4 }, (_, i) => isoWeek(shiftDate(today, -7 * i)));
   const ckWeeks = new Set(state.checkins.map((c) => isoWeek(c.data)));
   const ck = Math.round((last4.filter((w) => ckWeeks.has(w)).length / 4) * 100);
@@ -160,9 +197,10 @@ function renderInicio() {
       <span class="pill in-hi">${saudacao()}${nome ? `, ${esc(nome)}` : ''}!</span>
       <button class="pill in-water ${ui.waterOpen ? 'on' : ''}" data-act="water-open">💧 ${fmt(ml / 1000, 1)} / ${fmt(goal / 1000, 1)} L <b>Registrar</b></button>
     </div>
-    ${ui.waterOpen ? renderWater(day) : ''}
+    ${diaNav()}
+    ${ui.waterOpen || !isToday ? renderWater(day) : ''}
     ${aviso}
-    ${preparoAviso()}
+    ${isToday ? preparoAviso() : ''}
     <section class="card in-rings">
       ${ringBox(nutri, 'nd-k', `${nutri}%`, 'Nutrição', '#hoje')}
       ${ringBox(Math.min(100, (wk.exercicio / 4) * 100), 'nd-p', `${wk.exercicio}`, wk.exercicio === 1 ? 'Treino na semana' : 'Treinos na semana', '#treino')}
@@ -176,9 +214,9 @@ function renderInicio() {
     ${cicloCard(day)}
     ${canetaCard(day)}
     ${suplHoje(day)}
-    ${movimentoCard()}
-    ${avaliacaoMesCard()}
-    ${renderCoach(day)}
+    ${isToday ? movimentoCard() : ''}
+    ${isToday ? avaliacaoMesCard() : ''}
+    ${isToday ? renderCoach(day) : ''}
     <div class="in-atalhos">${atalhos.map(([i, l, h]) => `<a href="${h}"><span>${i}</span><small>${l}</small></a>`).join('')}</div>
     ${renderWellbeing(day)}
     ${treinoHint(day)}`;
@@ -2629,7 +2667,7 @@ function renderProfile() {
             <option value="F" ${p.sexo === 'F' ? 'selected' : ''}>Feminino</option>
             <option value="M" ${p.sexo === 'M' ? 'selected' : ''}>Masculino</option>
           </select></label>
-          <label>Data de nascimento <input name="nascimento" type="date" value="${esc(p.nascimento)}" required></label>
+          <label>Data de nascimento <input name="nascimento" type="text" inputmode="numeric" data-mask="data" maxlength="10" placeholder="dd/mm/aaaa" autocomplete="bday" value="${esc(isoParaBR(p.nascimento))}" required></label>
           <label>Altura (cm) <input name="altura" type="number" step="0.5" min="100" max="230" inputmode="decimal" value="${esc(p.altura)}" required></label>
         </div>
         <label>Nível de atividade <select name="atividade">
@@ -3177,7 +3215,7 @@ function render() {
   const sp = $('#splash');
   if (sp && !sp.dataset.out) { sp.dataset.out = '1'; setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); }, 700); }
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (NAV_OF[r] || r)));
-  const name = r === 'inicio' ? `Hoje, ${dataLonga(todayStr())}` : state.profile.nome && !isDemo() ? `Olá, ${esc(firstName())}` : 'Nutri de Bolso';
+  const name = r === 'inicio' ? `${nomeDoDia(viewDate)}, ${dataLonga(viewDate)}` : state.profile.nome && !isDemo() ? `Olá, ${esc(firstName())}` : 'Nutri de Bolso';
   $('#hello').innerHTML = name;
   const tp = document.querySelector('.top-prof');
   if (tp) { tp.innerHTML = state.profile.foto && !isDemo() ? `<img src="${state.profile.foto}" alt="">` : '👤'; tp.classList.toggle('has-photo', !!(state.profile.foto && !isDemo())); }
@@ -3489,7 +3527,7 @@ function cicloCard(day, compacto = false) {
     <div class="row-between"><h3>${info ? `${FASES[info.fase].emoji} ${FASES[info.fase].nome}` : '🩸 Ciclo menstrual'}</h3>${info ? `<small>dia ${info.dia} · próxima ~${dateBR(info.proxima).slice(0, 5)}</small>` : ''}</div>
     ${info ? '' : `<p class="hint">Registre quando a menstruação descer. O plano e o treino se adaptam a cada fase e aos seus sintomas.</p>`}
     <div class="row">
-      ${aberto ? `<button data-act="ciclo-fim">Menstruação terminou hoje</button>` : `<button class="primary" data-act="ciclo-inicio">🩸 Menstruei hoje</button>`}
+      ${aberto ? `<button data-act="ciclo-fim">Menstruação terminou ${day.date === todayStr() ? 'hoje' : 'neste dia'}</button>` : `<button class="primary" data-act="ciclo-inicio">🩸 Menstruei ${day.date === todayStr() ? 'hoje' : 'neste dia'}</button>`}
     </div>
     <label class="inline-label ciclo-outra">Desceu em outro dia? <input type="date" data-act="ciclo-data" max="${todayStr()}"></label>
     <p class="ciclo-lab">Como você está hoje?</p>
@@ -3774,10 +3812,10 @@ document.addEventListener('click', (e) => {
     }
     case 'day-set': viewDate = el.dataset.v; ui.openSubs = ui.outFor = ui.extraOpen = null; return render();
     case 'aval-depois': state.lembretes = { ...(state.lembretes || {}), avalAdiado: todayStr().slice(0, 7) }; return persist();
-    case 'ciclo-inicio': cicloInicio(todayStr()); toast('Registrado. O plano se adapta a esta fase.'); return persist();
-    case 'ciclo-fim': { const r = cicloInfo(todayStr())?.registro; if (r) r.fim = todayStr(); return persist(); }
+    case 'ciclo-inicio': cicloInicio(viewDate); toast('Registrado. O plano se adapta a esta fase.'); return persist();
+    case 'ciclo-fim': { const r = cicloInfo(viewDate)?.registro; if (r) r.fim = viewDate; return persist(); }
     case 'ciclo-del': state.ciclo.registros = state.ciclo.registros.filter((r) => r.inicio !== el.dataset.v); return persist();
-    case 'sintoma': { const d = getDay(ui.sintDia || todayStr()); const set = new Set(d.sintomas || []); set.has(el.dataset.v) ? set.delete(el.dataset.v) : set.add(el.dataset.v); d.sintomas = [...set]; return persist(); }
+    case 'sintoma': { const d = getDay(ui.sintDia || viewDate); const set = new Set(d.sintomas || []); set.has(el.dataset.v) ? set.delete(el.dataset.v) : set.add(el.dataset.v); d.sintomas = [...set]; return persist(); }
     case 'vont-pick': ui.vont = { ...(ui.vont || {}), id: el.dataset.v, qtd: 1, feito: null }; return render();
     case 'vont-qtd': { const v = VONTADES.find((x) => x.id === ui.vont.id); ui.vont.qtd = Math.min(v.max, Math.max(0.5, ui.vont.qtd + Number(el.dataset.v) * (ui.vont.qtd < 1 || (ui.vont.qtd === 1 && el.dataset.v === '-1') ? 0.5 : 1))); return render(); }
     case 'vont-receita': ui.bkQ = el.dataset.v; ui.bkSource = 'all'; ui.bkCat = ''; location.hash = '#receitas'; return;
@@ -3796,7 +3834,7 @@ document.addEventListener('click', (e) => {
     case 'fe-del': state.fotosCorpo = (state.fotosCorpo || []).filter((f) => f.id !== el.dataset.id); document.getElementById('photo-view')?.remove(); return persist();
     case 'nivel-ok': state.nivelVisto = nivelAtual().nivel; return persist();
     case 'caneta-outros': ui.canetaOutros = true; return render();
-    case 'sint-caneta': { const d = getDay(todayStr()); const set = new Set(d.sintomasCaneta || []); set.has(el.dataset.v) ? set.delete(el.dataset.v) : set.add(el.dataset.v); d.sintomasCaneta = [...set]; return persist(); }
+    case 'sint-caneta': { const d = day; const set = new Set(d.sintomasCaneta || []); set.has(el.dataset.v) ? set.delete(el.dataset.v) : set.add(el.dataset.v); d.sintomasCaneta = [...set]; return persist(); }
     case 'caneta-todas': ui.canetaTodas = !ui.canetaTodas; return render();
     case 'adicao-del': {
       const d = getDay(viewDate);
@@ -3806,13 +3844,14 @@ document.addEventListener('click', (e) => {
     case 'supl-sug': { const k = el.dataset.v, S = SUPLEMENTOS[k]; state.suplementos ||= []; state.suplementos.push({ tipo: k, foodId: S.foodId, g: S.g, refeicao: S.ref, ativo: true }); toast('Adicionado ao plano'); return persist(); }
     case 'supl-del': state.suplementos.splice(Number(el.dataset.i), 1); refreshFoods(); return persist();
     case 'supl-manual-cancel': ui.suplManual = false; return render();
-    case 'supl-ok': { const d = getDay(todayStr()); d.suplOk = { ...(d.suplOk || {}), [el.dataset.v]: !d.suplOk?.[el.dataset.v] }; return persist(); }
+    case 'supl-ok': { const d = day; d.suplOk = { ...(d.suplOk || {}), [el.dataset.v]: !d.suplOk?.[el.dataset.v] }; return persist(); }
     case 'import-pick': return document.getElementById('import-file')?.click();
     case 'water-open': ui.waterOpen = !ui.waterOpen; return render();
     case 'plan-pdf': return printPlan();
     case 'aviso-depois': state.lembretes = { ...(state.lembretes || {}), avisoAdiado: true }; save(state); return render();
     case 'day-prev': viewDate = shiftDate(viewDate, -1); ui.openSubs = ui.outFor = ui.extraOpen = null; return render();
-    case 'day-next': viewDate = shiftDate(viewDate, 1); ui.openSubs = ui.outFor = ui.extraOpen = null; return render();
+    case 'dia-hoje': viewDate = todayStr(); ui.openSubs = ui.outFor = ui.extraOpen = null; render(); return window.scrollTo({ top: 0, behavior: 'smooth' });
+    case 'day-next': if (route() === 'inicio' && viewDate >= todayStr()) return; viewDate = shiftDate(viewDate, 1); ui.openSubs = ui.outFor = ui.extraOpen = null; return render();
     case 'daytype': day.tipo = el.dataset.v; return persist();
     case 'troca-open': ui.troca = ui.troca === el.dataset.key ? null : el.dataset.key; ui.trocaQ = ''; return syncSheet();
     case 'troca-pick': case 'troca-undo': {
@@ -3949,6 +3988,7 @@ document.addEventListener('change', (e) => {
   if (act === 'supl-ref') { state.suplementos[Number(el.dataset.i)].refeicao = el.value; return persist(); }
   if (act === 'supl-qtd') { const x = state.suplementos[Number(el.dataset.i)]; const f = FOOD_BY_ID[x.foodId]; const q = num(el.value); if (q > 0) { x.g = q * (f?.unidade?.g || 1); persist(); } return; }
   if (act === 'vont-ref') { ui.vont.ref = el.value; return; }
+  if (act === 'dia-escolher') { if (el.value) { viewDate = el.value > todayStr() ? todayStr() : el.value; render(); } return; }
   if (act === 'ciclo-data') { if (el.value) { cicloInicio(el.value); persist(); toast('Registrado.'); } return; }
   if (act === 'act-tipo') {
     const f = el.form, outro = el.value === 'outro';
@@ -4058,8 +4098,14 @@ function formToAssessment(form, partial = false) {
   return { data: fd.get('data'), peso: num(fd.get('peso')) ?? (partial ? '' : undefined), altura: num(fd.get('altura')), protocolo: fd.get('protocolo'), dobras, circ };
 }
 
+document.addEventListener('click', (e) => {
+  const i = e.target.closest?.('input[data-act=dia-escolher]');
+  if (i && i.showPicker) { try { i.showPicker(); } catch { /* navegador sem showPicker */ } }
+});
+
 document.addEventListener('input', (e) => {
   const el = e.target;
+  if (el.dataset.mask === 'data') { el.value = mascaraData(el.value); el.setCustomValidity(''); }
   if (el.dataset.act === 'food-search') { ui.foodQ = el.value; filterFoods(); }
   if (el.dataset.act === 'troca-q') { ui.trocaQ = el.value; const a = trocaAlvo(el.dataset.key); const box = $('#troca-res'); if (a && box) box.innerHTML = trocaBusca(a.meal, a.it, a.own ? a.r : null, el.dataset.key, el.value); return; }
   if (el.dataset.act === 'ed-q' && ui.ed) pkQuery('ed', el.value);
@@ -4175,7 +4221,9 @@ document.addEventListener('submit', (e) => {
   }
   if (kind === 'profile') {
     const fd = new FormData(form);
-    state.profile = { ...(state.profile.foto ? { foto: state.profile.foto, fotoOriginal: state.profile.fotoOriginal, fotoAjuste: state.profile.fotoAjuste } : {}), nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: fd.get('nascimento'), altura: num(fd.get('altura')), atividade: fd.get('atividade'), atividadeAuto: fd.get('atividadeAuto') === 'on', objetivo: fd.get('objetivo') };
+    const nasc = brParaISO(fd.get('nascimento'));
+    if (!nasc) { const i = form.nascimento; i.setCustomValidity('Digite a data assim: 25/03/1990'); i.reportValidity(); return; }
+    state.profile = { ...(state.profile.foto ? { foto: state.profile.foto, fotoOriginal: state.profile.fotoOriginal, fotoAjuste: state.profile.fotoAjuste } : {}), nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: nasc, altura: num(fd.get('altura')), atividade: fd.get('atividade'), atividadeAuto: fd.get('atividadeAuto') === 'on', objetivo: fd.get('objetivo') };
     persist();
     toast('Perfil salvo');
   } else if (kind === 'assessment') {
