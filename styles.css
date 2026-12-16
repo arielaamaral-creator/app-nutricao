@@ -814,6 +814,15 @@ button.fe-img { padding: 0; border: 0; background: none; width: 100%; display: b
 .pp-list .pp-task label > span { flex: 1; }
 .pp-list .pp-task b { color: var(--text); }
 .pp-list .pp-task.done b { color: var(--muted); }
+.pp-atalho b { display: block; }
+.pp-atalho small { color: var(--muted); font-size: .8rem; }
+.pp-sub { margin: .9rem 0 .2rem; font-size: 1rem; }
+.pp-escolhas { display: grid; gap: .45rem; margin-top: .4rem; }
+.pp-esc { border: 1px solid var(--line); border-radius: 12px; padding: .5rem .65rem; }
+.pp-esc.on { background: var(--brand-soft); border-color: transparent; }
+.pp-esc .pp-esc-top { display: flex; flex-direction: row; align-items: center; gap: .55rem; margin: 0; color: var(--text); font-size: .95rem; }
+.pp-esc .pp-esc-top input { width: 1.1rem; height: 1.1rem; }
+.pp-esc select { width: 100%; margin-top: .45rem; }
 
 /* Buscar alimento (estilo MyFitnessPal): lista com kcal à direita e painel de porção */
 .pk-list .pk-row { flex-direction: row; align-items: center; justify-content: space-between; gap: .75rem; }
