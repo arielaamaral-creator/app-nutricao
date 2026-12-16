@@ -814,3 +814,5 @@ button.fe-img { padding: 0; border: 0; background: none; width: 100%; display: b
 .pp-list .pp-task label > span { flex: 1; }
 .pp-list .pp-task b { color: var(--text); }
 .pp-list .pp-task.done b { color: var(--muted); }
+.pp-atalho b { display: block; }
+.pp-atalho small { color: var(--muted); font-size: .8rem; }

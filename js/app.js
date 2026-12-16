@@ -286,7 +286,8 @@ function renderToday() {
       <h2>Plano alimentar</h2></div>
       ${plan ? '<button class="ph-pdf" data-act="plan-pdf">📄 PDF do plano</button>' : ''}
     </section>
-    ${weekStrip()}`;
+    ${weekStrip()}
+    ${plan ? preparoAtalho() : ''}`;
 
   const summary = plan ? `
     ${own ? '' : `<div class="seg" role="group" aria-label="Tipo de dia">
@@ -1559,6 +1560,14 @@ function preparoAviso() {
 
 const PREPARO_PADRAO = { dias: [0], hora: '09:00', feitos: {}, simplificar: false };
 // Só lê; a configuração é salva quando a pessoa mexe em algo (preparoSet).
+// Atalho no Plano do dia: mostra que existe o preparo da semana e quando ele está marcado.
+function preparoAtalho() {
+  const cfg = preparoCfg();
+  const per = diasDoPreparo(cfg, todayStr());
+  const quando = state.preparo ? (per.inicio === todayStr() ? `Hoje, às ${esc(cfg.hora || '09:00')}` : `${DIAS[per.diaSemana]}, às ${esc(cfg.hora || '09:00')}`) : 'Escolha um dia para deixar tudo pronto';
+  return `<a class="card hint-card pp-atalho" href="#preparo"><span>🍱</span><span><b>Preparo da semana</b><small class="block">Quanto cozinhar, em que ordem e as marmitas · ${quando}</small></span><span class="chev">›</span></a>`;
+}
+
 function preparoCfg() { return state.preparo || PREPARO_PADRAO; }
 function preparoSet() { return state.preparo || (state.preparo = structuredClone(PREPARO_PADRAO)); }
 
