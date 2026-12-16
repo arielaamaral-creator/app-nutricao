@@ -1992,7 +1992,11 @@ function renderPreparo() {
       <p class="hint">Comece pelo que demora mais: enquanto a pressão e o forno trabalham, você adianta o resto.</p>
       <ul class="pp-list">
         ${P.tarefas.map((t) => check(t.id, `<b>${esc(t.acao)} ${esc(t.nome.toLowerCase())}</b><small>${esc(t.quanto)} · ${t.porcoes} ${t.porcoes === 1 ? 'porção' : 'porções'}${t.porcao ? ` de ~${t.porcao} g` : ''}</small><small class="pp-meta">${esc(t.onde)}${t.min ? ` · ${dur(t.min)}` : ''}${t.dica ? ` · ${esc(t.dica)}` : ''}</small>`)).join('')}
-        ${P.receitas.map((r) => check('rec_' + r.food.id, `<b>Fazer ${esc(r.food.nome)}</b><small>${String(r.porcoes).replace('.', ',')} ${r.porcoes > 1 ? 'porções' : 'porção'} para ${r.refeicoes} ${r.refeicoes === 1 ? 'refeição' : 'refeições'}${r.food.livro && r.food.pagina ? ` · ficha p. ${r.food.pagina}` : ''}</small>`)).join('')}
+        ${P.receitas.map((r) => {
+          const qt = `${String(r.porcoes).replace('.', ',')} ${r.porcoes > 1 ? 'porções' : 'porção'} para ${r.refeicoes} ${r.refeicoes === 1 ? 'refeição' : 'refeições'}${r.food.livro && r.food.pagina ? ` · ficha p. ${r.food.pagina}` : ''}`;
+          if (r.modo !== 'montar') return check('rec_' + r.food.id, `<b>Fazer ${esc(r.food.nome)}</b><small>${qt}</small><small class="pp-meta">Aguenta bem pronto: divida nos potes (geladeira até 3 dias, o resto no freezer).</small>`);
+          return check('rec_' + r.food.id, `<b>Deixar encaminhado: ${esc(r.food.nome)}</b><small>${qt}</small>${r.adiantar.length ? `<small class="pp-meta">Agora: ${esc(r.adiantar.join('; '))}.</small>` : ''}<small class="pp-meta">Na hora${r.naHora.length ? `: ${esc(r.naHora.join('; '))}` : ''}. Montar leva uns 5 a 10 minutos.</small>`);
+        }).join('')}
         ${check('montar', `<b>Montar e etiquetar as marmitas</b><small>${P.marmitas.total} potes · ${dur(P.tempo.montar)} · escreva o dia e a refeição na tampa</small>`)}
       </ul>
       ${P.frescos.length ? `<h4>Fica para a hora</h4>${P.frescos.map((f) => `<p class="hint">• ${esc(f)}</p>`).join('')}` : ''}
@@ -2002,7 +2006,7 @@ function renderPreparo() {
       <h3>Montagem das marmitas</h3>
       <p class="hint">Quanto vai em cada pote, refeição por refeição.</p>
       ${P.porDia.filter((d) => d.refeicoes.length).map((d) => `<details class="pp-dia"><summary>${DIAS[new Date(d.date + 'T12:00:00').getDay()]}, ${dateBR(d.date)}${d.refeicoes.some((r) => r.freezer) ? ' · ❄️ freezer' : ' · geladeira'}</summary>
-        ${d.refeicoes.map((r) => `<p class="pp-ref"><b>${esc(r.nome)}</b> ${r.items.map((it) => `${esc(it.food.nome.replace(/\s*\(.*?\)/, ''))} <small>${esc(portionLabel(it.food, it.g))}</small>`).join(' · ')}</p>`).join('')}
+        ${d.refeicoes.map((r) => `<div class="pp-ref"><b>${esc(r.nome)}${r.montar ? ' · montar na hora' : ''}</b><ul>${r.items.map((it) => `<li><span>${esc(it.food.nome.replace(/\s*\(.*?\)/, ''))}</span> <span class="pp-g">${esc(portionLabel(it.food, it.g))}</span></li>`).join('')}</ul></div>`).join('')}
       </details>`).join('')}
     </section>`}`;
 }

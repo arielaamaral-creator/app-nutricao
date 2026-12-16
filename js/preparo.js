@@ -34,6 +34,40 @@ const TAREFAS = {
   salada: { acao: 'Higienizar e guardar', onde: 'pia', min: 0, ativo: 20, ordem: 6, dica: 'Folhas secas em pote com papel-toalha duram até 5 dias. Tempere só na hora.' },
   ovo: { acao: 'Cozinhar', onde: 'fogão', min: 12, ativo: 3, ordem: 5, dica: 'Ovo cozido com casca dura até 7 dias na geladeira.' },
 };
+// ---------- Receita pronta ou montada na hora ----------
+const semAcento = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Pratos que ficam ruins feitos com dias de antecedência (massa murcha, folha molhada, ovo borrachudo).
+const MONTAR = /tapioca|crepioca|omelete|ovos? mexid|ovo frito|ovo pochê|sanduiche|sanduba|misto|wrap|burrito|taco|torrada|bruschetta|poke|sushi|temaki|salada|bowl|panqueca|crepe|waffle|cuscuz|pao de queijo de frigideira|beiju|pizza|esfiha aberta|hamb|burger|cachorro|lanche|toast|smoothie|vitamina|shake|suco|acai|frape|frapp/;
+// Partes que dá para deixar prontas, achadas nos ingredientes.
+const ADIANTA = [
+  [/frango|peito de frango|sobrecoxa/, 'frango cozido e desfiado (ou em tiras), já temperado'],
+  [/carne moida|patinho moido/, 'carne moída refogada'],
+  [/carne|patinho|alcatra|maminha|file mignon|contrafile/, 'carne cozida ou grelhada, fatiada'],
+  [/ovos? cozid/, 'ovos cozidos (duram até 7 dias com casca)'],
+  [/atum|sardinha/, 'atum ou sardinha temperados num pote'],
+  [/feijao|grao.de.bico|lentilha/, 'leguminosa cozida'],
+  [/arroz|quinoa/, 'arroz ou quinoa cozidos'],
+  [/batata|mandioca|abobora|inhame|mandioquinha/, 'tubérculo cozido ou assado'],
+  [/brocolis|abobrinha|cenoura|vagem|legume|cogumelo|champignon|espinafre|couve|pimentao|berinjela/, 'legumes cozidos, salteados ou ralados'],
+  [/molho|requeijao|creme de ricota|pasta|homus|pesto/, 'molho ou pasta num potinho'],
+  [/cebola/, 'cebola picada (num pote fechado)'],
+];
+const NA_HORA = [
+  [/goma|tapioca|massa|ovo|ovos|farinha|aveia/, 'a massa (goma, ovos ou farinha)'],
+  [/tomate|alface|rucula|folha|pepino|abacate/, 'tomate, folhas, pepino ou abacate (soltam água ou escurecem)'],
+  [/pao|wrap|torrada|tortilha/, 'o pão ou o wrap (murcham)'],
+  [/banana|maca|fruta|morango/, 'as frutas frescas'],
+];
+/** Se a receita vai pronta para o pote ou fica encaminhada para montar na hora. */
+export function modoReceita(food) {
+  const nm = semAcento(food.nome);
+  const ingr = semAcento(food.ingr || '') + ' ' + nm;
+  if (!MONTAR.test(nm)) return { modo: 'pronto' };
+  const adiantar = [...new Set(ADIANTA.filter(([re]) => re.test(ingr)).map(([, t]) => t))];
+  const naHora = [...new Set(NA_HORA.filter(([re]) => re.test(ingr)).map(([, t]) => t))];
+  return { modo: 'montar', adiantar: adiantar.slice(0, 4), naHora: naHora.slice(0, 3) };
+}
+
 const ONDE = { pressao: 'pressão', fogao: 'fogão', forno: 'forno', pia: 'pia' };
 
 const dur = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}` : `${m} min`);
@@ -65,13 +99,14 @@ export function planoPreparo(dias, opts = {}) {
       const principal = m.kind === 'principal';
       const escolhida = !!incluir;
       const its = (m.items || []).filter((it) => it.food && it.g > 0);
-      let entra = false;
+      let entra = false, montar = false;
       for (const it of its) {
         const f = it.food;
         if (f.receita) {
-          const r = (receitas[f.id] ||= { food: f, porcoes: 0, refeicoes: 0 });
+          const r = (receitas[f.id] ||= { food: f, porcoes: 0, refeicoes: 0, ...modoReceita(f) });
           r.porcoes += it.g / (f.unidade?.g || 100);
           r.refeicoes++;
+          if (r.modo === 'montar') montar = true;
           entra = true;
           continue;
         }
@@ -83,8 +118,10 @@ export function planoPreparo(dias, opts = {}) {
         a.g += it.g; a.porcoes++;
         if (principal) entra = true;
       }
-      if (!principal && entra && escolhida) linhas.push({ id: m.id, nome: m.nome, items: its, freezer: false, pote: false });
-      if (principal && entra) {
+      if (!principal && entra && escolhida) linhas.push({ id: m.id, nome: m.nome, items: its, freezer: false, pote: false, montar });
+      // Prato de montar na hora não vira marmita: os potinhos ficam prontos e a montagem leva poucos minutos.
+      if (principal && entra && montar) linhas.push({ id: m.id, nome: m.nome, items: its, freezer: false, montar });
+      else if (principal && entra) {
         marmitas++;
         if (i < geladeiraDias) geladeira++; else freezer++;
         linhas.push({ id: m.id, nome: m.nome, items: its, freezer: i >= geladeiraDias });
@@ -109,7 +146,7 @@ export function planoPreparo(dias, opts = {}) {
     };
   }).sort((x, y) => x.ordem - y.ordem || y.min - x.min);
 
-  const listaReceitas = Object.values(receitas).map((r) => ({ food: r.food, porcoes: Math.ceil(r.porcoes * 2) / 2, refeicoes: r.refeicoes }))
+  const listaReceitas = Object.values(receitas).map((r) => ({ food: r.food, porcoes: Math.ceil(r.porcoes * 2) / 2, refeicoes: r.refeicoes, modo: r.modo, adiantar: r.adiantar || [], naHora: r.naHora || [] }))
     .sort((a, b) => b.porcoes - a.porcoes);
 
   // Tempo: o que fica no fogo/forno anda junto; o que pesa é o tempo de mão na massa.

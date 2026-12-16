@@ -47,3 +47,11 @@ test('preparo só com as refeições escolhidas', () => {
   assert.deepEqual(P.tarefas.map((t) => t.id).sort(), ['arroz', 'frango']);
   assert.equal(P.marmitas.total, 1);
 });
+
+test('tapioca e crepe ficam encaminhados para montar na hora; almôndega vai pronta', async () => {
+  const { modoReceita } = await import('../js/preparo.js');
+  const tap = modoReceita({ nome: 'Tapioca com frango e tomate', ingr: 'goma de tapioca frango desfiado tomate picado cebola' });
+  assert.equal(tap.modo, 'montar');
+  assert.ok(tap.adiantar.some((x) => /frango/.test(x)) && tap.naHora.some((x) => /tomate/.test(x)));
+  assert.equal(modoReceita({ nome: 'Almôndegas ao sugo', ingr: 'carne moida ovo' }).modo, 'pronto');
+});

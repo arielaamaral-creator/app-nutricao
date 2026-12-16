@@ -712,8 +712,6 @@ button.in-water { cursor: pointer; font: inherit; font-size: .9rem; font-weight:
 
 /* Check-in 1 a 10 e ciclo menstrual */
 .notas label.nota small { display: block; color: var(--muted); font-size: .76rem; font-weight: normal; margin-top: .2rem; line-height: 1.25; }
-.notas label.nota .nota-escala { display: block; font-size: .76rem; font-weight: normal; margin-top: .25rem; line-height: 1.25; color: var(--text, inherit); opacity: .85; }
-.notas label.nota .nota-escala b { font-weight: 700; }
 .ciclo .row { margin: .4rem 0; }
 .ciclo-outra { font-size: .85rem; color: var(--muted); }
 .ciclo-outra input { width: auto; }
@@ -792,95 +790,3 @@ button.fe-img { padding: 0; border: 0; background: none; width: 100%; display: b
 /* Comi/Troquei/Pulei com folga do fundo da tela (barra do celular). */
 @media (max-width: 600px) { dialog.sheet { max-height: 88dvh; padding-bottom: calc(2.2rem + env(safe-area-inset-bottom, 0px)); } }
 .ms-how { margin-bottom: .6rem; }
-.rec-guia { font-size: .82rem; color: var(--muted); background: var(--brand-soft); border-radius: 10px; padding: .45rem .65rem; margin: .4rem 0; }
-.ms-item .it-mac { display: block; font-size: .75rem; color: var(--muted); }
-.tot-lbl { margin: .5rem 0 0; font-size: .78rem; color: var(--muted); }
-.pp-cfg { display: grid; gap: .5rem; margin: .6rem 0; }
-.pp-cfg label:not(.switch) { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
-.pp-resumo { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .7rem 0 .3rem; text-align: center; }
-.pp-resumo div { background: var(--brand-soft); border-radius: 12px; padding: .55rem .3rem; }
-.pp-resumo b { display: block; font-size: 1.05rem; }
-.pp-resumo small { color: var(--muted); font-size: .75rem; }
-.pp-list { list-style: none; padding: 0; margin: .4rem 0; }
-.pp-task { border-bottom: 1px solid var(--line); padding: .55rem 0; }
-.pp-task label { display: flex; gap: .6rem; align-items: flex-start; cursor: pointer; }
-.pp-task input { margin-top: .25rem; width: 1.1rem; height: 1.1rem; flex: 0 0 auto; }
-.pp-task small { display: block; color: var(--muted); font-size: .8rem; }
-.pp-task .pp-meta { font-size: .74rem; }
-.pp-task.done b { text-decoration: line-through; color: var(--muted); }
-.pp-dia { border-bottom: 1px solid var(--line); padding: .45rem 0; }
-.pp-dia summary { cursor: pointer; font-weight: 600; }
-.pp-ref { margin: .35rem 0; font-size: .85rem; line-height: 1.45; }
-.pp-ref small { color: var(--muted); }
-.pp-list .pp-task label { display: flex; flex-direction: row; gap: .6rem; align-items: flex-start; color: var(--text); text-align: left; font-weight: normal; margin: 0; }
-.pp-list .pp-task label > span { flex: 1; }
-.pp-list .pp-task b { color: var(--text); }
-.pp-list .pp-task.done b { color: var(--muted); }
-.pp-atalho b { display: block; }
-.pp-atalho small { color: var(--muted); font-size: .8rem; }
-.pp-sub { margin: .9rem 0 .2rem; font-size: 1rem; }
-.pp-escolhas { display: grid; gap: .45rem; margin-top: .4rem; }
-.pp-esc { border: 1px solid var(--line); border-radius: 12px; padding: .5rem .65rem; }
-.pp-esc.on { background: var(--brand-soft); border-color: transparent; }
-.pp-esc .pp-esc-top { display: flex; flex-direction: row; align-items: center; gap: .55rem; margin: 0; color: var(--text); font-size: .95rem; }
-.pp-esc .pp-esc-top input { width: 1.1rem; height: 1.1rem; }
-.pp-esc select { width: 100%; margin-top: .45rem; }
-
-/* Buscar alimento (estilo MyFitnessPal): lista com kcal à direita e painel de porção */
-.pk-list .pk-row { flex-direction: row; align-items: center; justify-content: space-between; gap: .75rem; }
-.pk-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--ink, inherit); }
-.pk-name small { font-size: .78rem; color: var(--muted); }
-.pk-kcal { display: flex; flex-direction: column; align-items: flex-end; font-weight: 700; white-space: nowrap; }
-.pk-kcal small { font-weight: 400; font-size: .7rem; }
-.pk-h { margin: .9rem 0 .2rem; font-size: .85rem; color: var(--muted); }
-.pk-status { display: block; margin: .5rem 0 0; }
-.pk-sel h3 { margin: 0; }
-.pk-qty { display: grid; grid-template-columns: 1fr 1.6fr; gap: .6rem; margin-top: .8rem; }
-.pk-qty input, .pk-qty select { font-size: 1.05rem; }
-.pk-quick { display: flex; flex-wrap: wrap; gap: .4rem; margin: -.1rem 0 .7rem; }
-.pk-quick button { padding: .3rem .7rem; border-radius: 99px; font-size: .85rem; }
-.pk-quick button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
-.pk-tot { display: flex; align-items: center; gap: .9rem; background: var(--brand-soft); border-radius: 14px; padding: .75rem .9rem; margin-bottom: .8rem; }
-.pk-kc { display: flex; flex-direction: column; align-items: center; min-width: 4.2rem; }
-.pk-kc strong { font-size: 1.7rem; line-height: 1; }
-.pk-kc small { font-size: .75rem; }
-.pk-macs { display: grid; grid-template-columns: repeat(2, 1fr); gap: .35rem .9rem; flex: 1; }
-.pk-macs span { display: flex; flex-direction: column; }
-.pk-macs b { font-size: .95rem; }
-.pk-macs small { font-size: .72rem; }
-.pk-macs .p b { color: #d0587e; } .pk-macs .c b { color: #d99a1e; } .pk-macs .g b { color: #6f8fd8; } .pk-macs .fb b { color: #4c9a6a; }
-.fd-more:empty { display: none; }
-.pk-list li:first-child .result { border-top: 0; }
-.ed-edit { all: unset; cursor: pointer; display: block; min-width: 0; }
-.ed-edit:focus-visible { outline: 2px solid var(--brand); border-radius: 6px; }
-/* Cadastro pelo rótulo */
-.rot-box { border: 1px solid var(--line); border-radius: 12px; padding: .6rem .75rem .2rem; margin: 0 0 .7rem; }
-.rot-box legend { font-size: .85rem; font-weight: 600; padding: 0 .3rem; }
-.rot-porcao { display: grid; grid-template-columns: 1fr .8fr 1.8fr; gap: .5rem; }
-.rot-med { grid-template-columns: 2fr 1fr; }
-.rot-base { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: .6rem; font-size: .85rem; color: var(--muted); }
-.rot-base .chip { flex-direction: row; align-items: center; gap: .3rem; margin: 0; padding: .3rem .6rem; border: 1px solid var(--line); border-radius: 99px; color: inherit; }
-.rot-base .chip:has(input:checked) { background: var(--brand); color: #fff; border-color: var(--brand); }
-.rot-base .chip input { margin: 0; }
-.rot-extra { margin-bottom: .7rem; }
-.rot-extra summary { cursor: pointer; color: var(--brand); font-size: .9rem; margin-bottom: .4rem; }
-
-/* Tabela de substituição: tocar no alimento da refeição mostra o que usar no lugar */
-.troca-dica { font-size: .82rem; color: var(--muted); margin: .2rem 0 .1rem; }
-.ms-item.ms-tap { width: 100%; background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 10px; box-shadow: none; min-height: 0; }
-.ms-item.ms-tap > span:first-child { flex: 1; min-width: 0; }
-.ms-item .troca-de { display: block; color: var(--brand); font-size: .75rem; font-weight: 600; }
-.troca-pill { flex: none; font-size: .78rem; font-weight: 600; color: var(--brand); background: var(--brand-soft); border-radius: 999px; padding: .3rem .65rem; white-space: nowrap; }
-.troca-on .troca-pill { background: var(--brand); color: var(--card); }
-.troca { margin-top: .6rem; padding: .75rem; border-radius: 12px; background: var(--brand-soft); }
-.troca-tit { margin: 0 0 .5rem; font-size: .85rem; line-height: 1.35; }
-.troca-grupo { margin: 0 0 .35rem; font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--brand); }
-.troca-lista, #troca-res { display: flex; flex-direction: column; gap: 6px; }
-#troca-res:not(:empty) { margin-top: 6px; }
-.troca-op { display: flex; align-items: center; justify-content: space-between; gap: .6rem; width: 100%; text-align: left; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .7rem; font: inherit; cursor: pointer; }
-.troca-op b { display: block; font-weight: 600; font-size: .9rem; }
-.troca-op small { color: var(--muted); }
-.troca-op .troca-kcal { text-align: right; flex: none; font-size: .75rem; line-height: 1.3; }
-.troca-op .troca-kcal i { font-style: normal; color: var(--brand); }
-.troca-busca { margin-top: .6rem; background: var(--card); }
-.troca-volta { display: block; margin-top: .6rem; }
