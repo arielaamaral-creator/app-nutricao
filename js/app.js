@@ -33,7 +33,7 @@ import { REMEDIOS, SINTOMAS_CANETA, adaptacaoCaneta, metasCaneta, diasDaDose, si
 import { SUPLEMENTOS, suplementosPorRefeicao, sugerirSuplementos } from './suplementos.js';
 import { VONTADES, vontadeMacros, dicasDanos, vontadesSemana, tomVontade, TROCAS } from './vontades.js';
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
-import { equivalentes, buscarEquivalente } from './substituicao.js';
+import { equivalentes, buscarEquivalente, tabelaConsulta } from './substituicao.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
 import { syncConfig, setSyncConfig, syncNow, pushState } from './sync.js';
 import { ACTIVITY_TYPES, INTENSITY, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK, nivelEfetivo, desafioComeco } from './activity.js';
@@ -313,26 +313,108 @@ function renderToday() {
   return head + summary + mealsHtml + (plan ? '<a class="card hint-card" href="#vontade"><span>🍫</span><span>Bateu vontade de uma besteira? Registre e o dia se ajusta</span><span class="chev">›</span></a>' : '') + renderExtras(day);
 }
 
-// PDF do plano: cardápio do dia e, no meu plano, todas as opções de cada refeição.
+// PDF do plano, completo como o de uma nutricionista: metas, refeições (com as opções do Meu plano),
+// trocas de cada alimento, receitas usadas (ingredientes e preparo), tabela de substituição e lista de compras.
 async function printPlan() {
   const day = getDay(viewDate);
   const { own, plan, targets } = dayPlan(day);
   if (!plan) return;
-  const itemsOf = (r) => (own ? r.items : r.plan?.items || []);
-  const li = (it) => [it.food.nome, portionLabel(it.food, it.g)];
-  const tot = (t) => t ? `${fmt(t.kcal)} kcal · P ${fmt(t.p)} · C ${fmt(t.c)} · G ${fmt(t.f)} g` : '';
+  const excluded = state.excluded || [];
+  const tot = (t) => t ? `${fmt(t.kcal)} kcal · P ${fmt(t.p)} g · C ${fmt(t.c)} g · G ${fmt(t.f)} g` : '';
+  const refeicoes = own
+    ? state.plan.refeicoes.filter((m) => m.opcoes.length).map((m) => ({ nome: m.nome, hora: m.hora, kind: mealKind(m),
+      opcoes: m.opcoes.map((o, i) => ({ nome: o.nome || 'Opção ' + (i + 1), total: optionTotal(o), items: o.itens.map(itemMacros).filter(Boolean) })) }))
+    : plan.meals.map((r) => ({ nome: r.meal.nome, hora: r.meal.hora, kind: mealKind(r.meal), opcoes: [{ nome: '', total: r.plan?.total, items: r.plan?.items || [] }] }));
+  const receitas = new Map();
+  const linha = (it, kind) => {
+    if (it.food.receita) {
+      if (!receitas.has(it.food.id)) receitas.set(it.food.id, { food: it.food, usos: [] });
+      receitas.get(it.food.id).usos.push(it);
+      return [it.food.nome, `${portionLabel(it.food, it.g)} · ${fmt(it.kcal)} kcal`, 'Receita: ingredientes e preparo na parte "Receitas do plano".'];
+    }
+    const trocas = it.suplemento || it.adicao ? [] : equivalentes(it.food, it.g, { kind, excluded }).itens.slice(0, 3);
+    return [it.food.nome, `${portionLabel(it.food, it.g)} · ${fmt(it.kcal ?? macrosOf(it.food, it.g).kcal)} kcal`,
+      trocas.length ? 'ou ' + trocas.map((x) => `${x.food.nome}: ${portionLabel(x.food, x.g)}`).join('; ') : ''];
+  };
+  const per = state.preparo ? diasDoPreparo(state.preparo, todayStr()) : null;
+  const iniCompras = per ? per.inicio : todayStr();
+  const nDias = per ? per.dias.length : 7;
+
   await gerarPdf(`plano-alimentar-${viewDate}.pdf`, (w) => {
     w.h1('Plano alimentar');
-    w.p(`${state.profile.nome ? state.profile.nome + ' · ' : ''}${dateBR(viewDate)} · meta ${fmt(targets.kcal)} kcal · P ${fmt(targets.p)} · C ${fmt(targets.c)} · G ${fmt(targets.f)} g`, { size: 9.5 });
-    if (own) {
-      for (const m of state.plan.refeicoes.filter((m) => m.opcoes.length)) {
-        w.h2(`${m.hora || ''} ${m.nome}`.trim());
-        m.opcoes.forEach((o, i) => { w.h3(o.nome || 'Opção ' + (i + 1), tot(optionTotal(o))); w.list(o.itens.map(itemMacros).filter(Boolean).map(li)); });
+    w.p(`${state.profile.nome ? state.profile.nome + ' · ' : ''}${own ? 'Meu plano, com as opções de cada refeição' : 'Cardápio de ' + dateBR(viewDate)}`, { size: 9.5 });
+
+    w.h2('Suas metas do dia');
+    w.table(['', 'Por dia'], [
+      ['Calorias', `${fmt(targets.kcal)} kcal`], ['Proteínas', `${fmt(targets.p)} g`], ['Carboidratos', `${fmt(targets.c)} g`],
+      ['Gorduras', `${fmt(targets.f)} g`], ['Água', `${fmt(waterGoal(currentWeight()) / 1000, 1)} L`],
+    ]);
+    w.p(own ? 'Escolha uma opção em cada refeição. Embaixo de cada alimento estão trocas que valem o mesmo; a tabela completa está no fim.'
+      : 'Embaixo de cada alimento estão trocas que valem o mesmo. A tabela completa de substituição está no fim.', { size: 9, cor: [110, 110, 110] });
+
+    for (const m of refeicoes) {
+      const uma = m.opcoes.length === 1;
+      w.h2(`${m.hora || ''} ${m.nome}`.trim(), uma ? tot(m.opcoes[0].total) : `${m.opcoes.length} opções`);
+      for (const o of m.opcoes) {
+        if (!uma) w.h3(o.nome, tot(o.total));
+        w.list(o.items.map((it) => linha(it, m.kind)));
       }
-    } else {
-      for (const r of plan.meals) { w.h2(`${r.meal.hora || ''} ${r.meal.nome}`.trim(), tot(r.plan?.total)); w.list(itemsOf(r).map(li)); }
     }
-    w.foot(`Gerado pelo app Nutri de Bolso em ${dateBR(todayStr())}.`);
+
+    if (receitas.size) {
+      w.newPage();
+      w.h1('Receitas do plano');
+      for (const { food, usos } of receitas.values()) {
+        const id = food.id.slice(2);
+        const minha = allRecipes(state.receitas || []).find((r) => r.id === id);
+        const livro = minha ? null : [...bookRecipes(state), ...receitasSerie].find((r) => r.id === id);
+        w.h2(food.nome, `No plano: ${[...new Set(usos.map((u) => portionLabel(u.food, u.g)))].join(' ou ')} · ${tot(usos[0])}`);
+        if (minha) {
+          const n = minha.rendimento || 1;
+          w.p(`Ingredientes (receita inteira, rende ${n} porç${n > 1 ? 'ões' : 'ão'}):`, { size: 9.5 });
+          w.list(minha.ingredientes.map((i) => { const f = FOOD_BY_ID[i.foodId]; return [f?.nome || '?', f ? portionLabel(f, i.g) : i.g + ' g']; }));
+          if (minha.preparo) { w.p('Modo de preparo:', { size: 9.5 }); w.ol(String(minha.preparo).split(/\n+/).map((x) => x.replace(/^\s*\d+[.)-]\s*/, '').trim()).filter(Boolean)); }
+        } else if (livro) {
+          const porcao = livro.porcao && norm(livro.porcao) !== 'porcao' ? livro.porcao : '';
+          const dados = [livro.rendimento && 'Rende ' + livro.rendimento, porcao && 'porção da ficha: ' + porcao].filter(Boolean).join(' · ');
+          if (dados) w.p(dados, { size: 9, cor: [110, 110, 110] });
+          if (livro.ingredientesTexto?.length) {
+            w.p('Ingredientes:', { size: 9.5 });
+            w.list(livro.ingredientesTexto.map((x) => (x.endsWith(':') ? [x, null] : x)));
+          }
+          const passosR = Array.isArray(livro.preparo) ? livro.preparo : livro.preparo ? String(livro.preparo).split(/\n+/) : [];
+          if (passosR.length) { w.p(livro.preparoSugerido ? 'Preparo sugerido:' : 'Modo de preparo:', { size: 9.5 }); w.ol(passosR.map((x) => String(x).replace(/^\s*\d+[.)-]\s*/, '').trim()).filter(Boolean)); }
+          else if (livro.link) w.p(`Passo a passo: ${livro.link}`, { size: 9 });
+          else if (livro.pagina) w.p(`Passo a passo no livro, página ${livro.pagina}.`, { size: 9 });
+          w.p('Quantidades da ficha original; a porção do plano está no topo.', { size: 8.5, cor: [110, 110, 110] });
+        }
+      }
+    }
+
+    w.newPage();
+    w.h1('Tabela de substituição');
+    w.p('Sem um alimento em casa? Troque por outro do mesmo grupo, na quantidade da tabela. Cada linha vale o mesmo que a porção base do grupo.', { size: 9.5 });
+    let tipo = '';
+    for (const g of tabelaConsulta((f, gr) => portionLabel(f, gr))) {
+      if (!g.linhas.length) continue;
+      if (g.tipo !== tipo) { tipo = g.tipo; w.h2(tipo); }
+      w.h3(g.nome);
+      w.p(`Base: ${g.ref}`, { size: 9, cor: [110, 110, 110] });
+      w.table(['Pode trocar por', 'Quantidade'], g.linhas);
+    }
+
+    const compras = shoppingList(weekItems(iniCompras, nDias));
+    if (compras.length) {
+      w.newPage();
+      w.h1('Lista de compras');
+      w.p(`${per ? 'Para o preparo da semana' : 'Para os próximos 7 dias'} (${dateBR(iniCompras)} a ${dateBR(shiftDate(iniCompras, nDias - 1))}), somando o cardápio.`, { size: 9.5 });
+      for (const gk of Object.keys(GROUP_NAMES).filter((k) => compras.some((x) => x.grupo === k))) {
+        w.h3(GROUP_NAMES[gk]);
+        w.list(compras.filter((x) => x.grupo === gk).map((x) => [x.nome, x.qtd]));
+      }
+    }
+    w.foot(`Gerado pelo app Nutri de Bolso em ${dateBR(todayStr())}. Não substitui o acompanhamento com nutricionista.`);
+    w.paginar(`Plano alimentar${state.profile.nome ? ' · ' + state.profile.nome : ''}`);
   });
 }
 

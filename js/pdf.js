@@ -49,23 +49,37 @@ export async function pdfWriter() {
     space(mm = 2) { y += mm; },
     h1(t) { write(t, 18, 'bold', COR.titulo); y += 1; },
     h2(t, extra) {
-      page(14); y += 3;
+      page(26); y += 3;
       write(t, 13, 'bold', COR.titulo);
       if (extra) write(extra, 9, 'normal', COR.suave);
       doc.setDrawColor(...COR.linha); doc.line(M, y + 0.8, W - M, y + 0.8); y += 2.5;
     },
-    h3(t, extra) { page(10); y += 1.5; write(t + (extra ? `  ·  ${extra}` : ''), 10.5, 'bold'); },
+    h3(t, extra) { page(18); y += 1.5; write(t + (extra ? `  ·  ${extra}` : ''), 10.5, 'bold'); },
     p(t, { size = 10, cor = COR.texto } = {}) { write(t, size, 'normal', cor); },
     foot(t) { y += 4; write(t, 8, 'normal', COR.suave); },
-    /** Lista com marcador: itens podem ser texto ou [nome, detalhe]. */
+    newPage() { if (y > M + 1) { doc.addPage(); y = M; } },
+    /** Lista numerada (passo a passo). */
+    ol(items) {
+      items.forEach((t, i) => {
+        font(10);
+        const linhas = doc.splitTextToSize(pdfText(t), largura - 7);
+        page(lh(10) * Math.min(linhas.length, 3));
+        doc.setFont('helvetica', 'bold'); doc.text(`${i + 1}.`, M + 1, y + lh(10) * 0.8); doc.setFont('helvetica', 'normal');
+        linhas.forEach((l) => { page(lh(10)); doc.text(l, M + 7, y + lh(10) * 0.8); y += lh(10); });
+        y += 0.8;
+      });
+    },
+    /** Lista com marcador: itens podem ser texto ou [nome, detalhe, linha extra em cinza]. */
     list(items) {
       for (const it of items) {
-        const [nome, det] = Array.isArray(it) ? it : [it, ''];
+        const [nome, det, extra] = Array.isArray(it) ? it : [it, ''];
+        if (det === null) { y += 1; write(nome, 10, 'bold', COR.titulo); continue; } // subtítulo dentro da lista
         font(10);
         const linhas = doc.splitTextToSize(pdfText(nome + (det ? ` · ${det}` : '')), largura - 5);
         page(lh(10) * linhas.length);
         doc.text('•', M + 1, y + lh(10) * 0.8);
         linhas.forEach((l) => { doc.text(l, M + 5, y + lh(10) * 0.8); y += lh(10); });
+        if (extra) write(extra, 8.5, 'normal', COR.suave, M + 5, largura - 5);
         y += 0.6;
       }
     },
@@ -78,7 +92,7 @@ export async function pdfWriter() {
         cells.forEach((c, i) => doc.text(pdfText(c), i === 0 ? x : colX(i), y + 4, { align: i === 0 ? 'left' : 'right' }));
         y += 5.6; doc.setDrawColor(...COR.linha); doc.line(x, y, x + w, y);
       };
-      row(head, true);
+      page(14); row(head, true);
       rows.forEach((r) => row(r));
       y += 2;
     },
@@ -87,6 +101,14 @@ export async function pdfWriter() {
       const fmtImg = /^data:image\/jpe?g/.test(dataUrl) ? 'JPEG' : 'PNG';
       doc.addImage(dataUrl, fmtImg, x, y, wMm, hMm);
       y += hMm + 2;
+    },
+    /** Rodapé com número da página em todas as páginas. */
+    paginar(txt) {
+      const n = doc.getNumberOfPages();
+      for (let i = 1; i <= n; i++) {
+        doc.setPage(i); font(7.5, 'normal', COR.suave);
+        doc.text(pdfText(`${txt} · página ${i} de ${n}`), W / 2, H - 7, { align: 'center' });
+      }
     },
     blob() { return doc.output('blob'); },
   };
