@@ -357,21 +357,7 @@ a.button { text-decoration: none; }
 .b3-d.bom { color: var(--brand); font-weight: 600; }
 .b3-d.atencao { color: var(--warn); font-weight: 600; }
 .map-pick { margin-top: .4rem; }
-#print-report { display: none; }
-@media print {
-  body > *:not(#print-report) { display: none !important; }
-  #print-report { display: block; color: #111; font: 12px system-ui, sans-serif; }
-  #print-report h1 { font-size: 20px; margin: 0 0 4px; }
-  #print-report h2 { font-size: 14px; margin: 12px 0 4px; }
-  #print-report .pr-grid { display: grid; grid-template-columns: 38% 1fr; gap: 16px; align-items: start; }
-  #print-report img { width: 100%; border-radius: 12px; background: #24202c; }
-  #print-report table { width: 100%; border-collapse: collapse; }
-  #print-report th, #print-report td { border-bottom: 1px solid #ddd; padding: 3px 4px; text-align: right; }
-  #print-report th:first-child, #print-report td:first-child { text-align: left; }
-  #print-report .pr-foot { color: #666; margin-top: 14px; font-size: 10px; }
-}
 @media (max-width: 360px) { .b3-row { font-size: 12px; gap: 3px; } .b3-views button { font-size: 12px; } }
-@media print { html, body { background: #fff !important; } #print-report td, #print-report th { white-space: nowrap; } #print-report td:first-child { white-space: normal; } }
 
 /* Sugestões de receitas em cada refeição */
 .recipe-sugs { margin: .6rem 0 .2rem; }
@@ -715,13 +701,6 @@ button.in-water { cursor: pointer; font: inherit; font-size: .9rem; font-weight:
 .wk-day.on.has::after { background: #fff; }
 .sec-title { margin: 1.1rem 0 .15rem; font-size: 1.1rem; }
 .sec-hint { margin: 0 0 .6rem; }
-@media print {
-  #print-report.pr-plan h2 { border-bottom: 1px solid #ccc; padding-bottom: 2px; }
-  #print-report.pr-plan h3 { font-size: 12px; margin: 8px 0 2px; }
-  #print-report.pr-plan small { color: #666; font-weight: normal; }
-  #print-report.pr-plan ul { margin: 0 0 6px; padding-left: 18px; }
-  #print-report.pr-plan li span { color: #555; }
-}
 
 /* Botões alinhados lado a lado */
 .row > button, .row > .button { margin: 0 !important; min-height: 2.75rem; line-height: 1.2; vertical-align: middle; }
