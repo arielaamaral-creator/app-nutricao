@@ -78,3 +78,14 @@ CREATE TABLE IF NOT EXISTS nuvem_partes (
   dados TEXT NOT NULL,
   PRIMARY KEY (conta, n)
 );
+
+-- Contadores diários contra abuso (contas novas por IP e por dia, pedidos por conta) e configurações.
+CREATE TABLE IF NOT EXISTS limites (
+  chave TEXT PRIMARY KEY,
+  dia TEXT NOT NULL,
+  n INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS config (
+  chave TEXT PRIMARY KEY,
+  valor TEXT NOT NULL
+);

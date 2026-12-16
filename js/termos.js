@@ -2,7 +2,7 @@
 // COMO MUDAR: edite o texto em TERMOS_HTML (lá embaixo) direto no GitHub e troque TERMOS_VERSAO
 // pela data do dia (aaaa-mm-dd). Com a versão nova, todo mundo vê os termos de novo e aceita.
 // O aceite fica no aparelho (nutri:termos) e no estado (state.termos), que vai junto na sincronização.
-export const TERMOS_VERSAO = '2026-12-16b';
+export const TERMOS_VERSAO = '2026-12-16c';
 const KEY = 'nutri:termos';
 
 export function termosAceitos() {
@@ -25,8 +25,8 @@ export const TERMOS_HTML = `
 <p><b>Login (opcional):</b> se você criar um login com e-mail e senha, o app tranca uma cópia dos seus dados <b>aqui no celular</b>, com uma chave que só abre com a sua senha ou com o seu código de recuperação, e manda essa cópia trancada para o servidor do app. O servidor guarda só o seu e-mail e o arquivo embaralhado: <b>ninguém</b>, nem quem cuida do servidor, consegue ler. O e-mail serve só para entrar e para o link de "esqueci a senha" (enviado pelo serviço Brevo). Se você esquecer a senha e perder o código de recuperação e o celular ao mesmo tempo, a cópia não tem como ser aberta. Contas sem uso por 1 ano são apagadas, e você pode apagar a sua quando quiser em 👤 → Backup e app.</p>
 <p>Também dá para baixar um arquivo de backup em 👤 → Backup e app, sem login.</p>
 <h3>4. Se você conectar a uma IA</h3>
-<p>Só se você quiser, o app pode ser conectado a um servidor para o nutri conversar com você no Claude, ChatGPT ou Le Chat. Entrando por um convite, vai para o servidor de quem te convidou <b>só um resumo</b>: perfil básico, peso e % de gordura, notas do check-in e o que comeu e treinou nos últimos 14 dias. Fotos, medidas, ciclo menstrual e remédios ficam no celular. Quem convidou consegue, tecnicamente, ver esse resumo. A conversa acontece na IA que você escolher, sob as regras de privacidade dela.</p>
+<p>Só se você quiser, o app pode ser conectado a um servidor para o nutri conversar com você no Claude, ChatGPT ou Le Chat. Ao tocar em "Conectar meu nutri à IA", vai para o servidor do Nutri de Bolso <b>só um resumo</b>: perfil básico, peso e % de gordura, notas do check-in e o que comeu e treinou nos últimos 14 dias. Fotos, medidas, ciclo menstrual e remédios ficam no celular. Quem cuida do servidor consegue, tecnicamente, ver esse resumo. A conversa acontece na IA que você escolher, sob as regras de privacidade dela.</p>
 <h3>5. Seus direitos (LGPD)</h3>
-<p>O app segue os princípios da Lei Geral de Proteção de Dados (Lei 13.709/2018): usar os dados só para essa finalidade, guardar o mínimo necessário, ser transparente e deixar você no controle. Você pode ver, corrigir, exportar ou apagar seus dados a qualquer momento no app. Os dados no servidor de quem te convidou podem ser apagados por você em 👤 → Conexões e somem sozinhos depois de 90 dias sem uso.</p>
+<p>O app segue os princípios da Lei Geral de Proteção de Dados (Lei 13.709/2018): usar os dados só para essa finalidade, guardar o mínimo necessário, ser transparente e deixar você no controle. Você pode ver, corrigir, exportar ou apagar seus dados a qualquer momento no app. Os dados no servidor do Nutri de Bolso podem ser apagados por você em 👤 → Conexões e somem sozinhos depois de 90 dias sem uso.</p>
 <h3>6. Mudanças</h3>
 <p>Se estes termos mudarem, o app mostra de novo para você ler e concordar.</p>`;

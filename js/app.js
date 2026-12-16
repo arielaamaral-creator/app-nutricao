@@ -41,6 +41,7 @@ import { equivalentes, buscarEquivalente, tabelaConsulta } from './substituicao.
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
 import { syncConfig, setSyncConfig, syncNow, pushState, apagarMinhaConta } from './sync.js';
 import { initConta, renderConta, abrirLinkRedefinir } from './conta-ui.js';
+import { SERVIDOR_PADRAO } from './conta.js';
 import { ACTIVITY_TYPES, INTENSITY, estimateKcal, activityBonus, stravaAuthUrl, stravaExchange, stravaSync, redirectUri, EAT_BACK, nivelEfetivo, desafioComeco } from './activity.js';
 
 let state = load();
@@ -2692,7 +2693,7 @@ function renderProfile() {
     </section>
 `,
     aparencia: () => renderThemes(),
-    conexoes: () => `<p class="hint pad">Tudo aqui é opcional. O app funciona sem nenhuma conexão.</p>${renderConviteRecebido()}${renderSyncSettings()}${renderConectorIA()}${renderMeusDados()}${renderConvites()}${renderRelogios()}${renderStravaSettings()}${renderChatSettings()}`,
+    conexoes: () => `<p class="hint pad">Tudo aqui é opcional. O app funciona sem nenhuma conexão.</p>${renderSyncSettings()}${renderConectorIA()}${renderMeusDados()}${renderConvites()}${renderRelogios()}${renderStravaSettings()}${renderChatSettings()}`,
     app: () => `
     <section class="card">
       <h2>Termos de uso e privacidade</h2>
@@ -2808,8 +2809,7 @@ function renderSyncSettings() {
   const st = ui.syncStatus;
   return `<section class="card">
     <h2>Conectar ao Claude ou outra IA</h2>
-    <p class="hint">Conectado, você conversa com o nutri no Claude, no ChatGPT ou no Le Chat, e ele vê seu cardápio e ajusta tudo aqui sozinho.</p>
-    ${cfg ? `${st?.startsWith('Não') ? `<p class="error">${esc(st)}</p>` : ''}
+    ${cfg ? `<p class="hint">Conectado, você conversa com o nutri no Claude, no ChatGPT ou no Le Chat, e ele vê seu cardápio e ajusta tudo aqui sozinho.</p>${st?.startsWith('Não') ? `<p class="error">${esc(st)}</p>` : ''}
       <form data-form="claude-proj" class="stack claude-proj" style="margin-top:1.1rem">
         <label>Link do seu projeto "Nutri de bolso" no Claude <input name="link" type="url" value="${esc(state.prefs?.claudeProjeto || '')}" placeholder="https://claude.ai/..." autocomplete="off"></label>
         <p class="hint">Abra o projeto no claude.ai, copie o endereço da barra e cole aqui. Aí o botão "Abrir o Claude" vai direto para a conversa com o seu Nutri.</p>
@@ -2822,104 +2822,83 @@ function renderSyncSettings() {
         <div class="row"><button class="small" data-act="sync-link">Copiar link de conexão</button><button class="link" data-act="sync-qr-fechar">Fechar</button></div>
         <p class="hint">O código leva a sua senha. Mostre só para os seus aparelhos e não mande para ninguém.</p>
       </div>` : ''}`
-    : `<div class="sync-easy">
+    : `${renderNovaConexao()}
+      <details class="ja-tenho"><summary>Já tenho conexão (outro aparelho ou meu próprio servidor)</summary>
+      <div class="sync-easy">
         <p><b>Já conectou em outro aparelho?</b> Lá, toque em 📱 Conectar outro aparelho e leia o código aqui.</p>
-        <button class="primary" data-act="sync-scan">📷 Ler QR code</button>
+        <button class="small" data-act="sync-scan">📷 Ler QR code</button>
         ${ui.syncScan ? `<video id="sync-video" class="scan-video" muted playsinline></video><button class="link" data-act="sync-scan-fim">Cancelar</button>` : ''}
         <form data-form="sync-link" class="add-item"><input name="link" placeholder="Ou cole o link de conexão" required autocomplete="off" aria-label="Link de conexão"><button>Conectar</button></form>
+        <p class="hint"><b>Dona do servidor que reinstalou o app?</b> No Claude, peça ao seu nutri: "me dá o link para conectar o app". Toque no link aqui no celular, ou cole acima.</p>
       </div>
-      <p class="hint"><b>Recebeu um link de convite?</b> É só tocar nele: o app abre e cria a sua conexão.</p>
-      <details><summary>Tenho meu próprio servidor</summary>
-      <p class="hint">Use o endereço e a senha de sincronização do seu servidor na Cloudflare (passo a passo em <a href="https://github.com/arielaamaral-creator/app-nutricao/blob/main/servidor/README.md" target="_blank" rel="noopener">servidor/README.md</a>).</p>
+      <p class="hint" style="margin-top:.8rem">Ou use o endereço e a senha de sincronização do seu servidor na Cloudflare (passo a passo em <a href="https://github.com/arielaamaral-creator/app-nutricao/blob/main/servidor/README.md" target="_blank" rel="noopener">servidor/README.md</a>).</p>
       <form data-form="sync" class="stack">
         <label>Endereço do servidor <input name="url" type="url" placeholder="https://nutri.seu-nome.workers.dev" required></label>
         <label>Senha de sincronização <input name="token" type="password" autocomplete="off" required></label>
-        <button class="primary">Conectar</button>
-      </form></details>`}
+        <button>Conectar</button>      </form></details>`}
   </section>`;
 }
 
 const b64url = (obj) => btoa(unescape(encodeURIComponent(JSON.stringify(obj)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const deB64url = (t) => { try { return JSON.parse(decodeURIComponent(escape(atob(String(t).replace(/-/g, '+').replace(/_/g, '/'))))); } catch { return null; } };
 
-// ---------- Convites (servidor da dona → outras pessoas) ----------
-function linkConvite(url, codigo) { return `${location.origin}${location.pathname}#convite=${b64url({ u: url, c: codigo })}`; }
-function lerConvite(texto) {
-  const m = String(texto || '').match(/convite=([A-Za-z0-9_-]+)/);
-  const j = m && deB64url(m[1]);
-  return j && /^https:\/\//.test(j.u) && /^[A-Z0-9]{8}$/.test(j.c || '') ? { url: j.u.replace(/\/+$/, ''), codigo: j.c } : null;
-}
-async function apiConvites(method = 'GET', query = '') {
+// ---------- Conexão para qualquer pessoa (servidor do app) ----------
+async function apiDona(method = 'GET', query = '', body) {
   const cfg = syncConfig();
-  const res = await fetch(`${cfg.url}/api/convites${query}`, { method, headers: { authorization: `Bearer ${cfg.token}` } });
-  if (res.status === 404) throw new Error('Seu servidor ainda não tem convites. Ele precisa ser atualizado.');
+  const res = await fetch(`${cfg.url}/api/convites${query}`, { method, headers: { authorization: `Bearer ${cfg.token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (res.status === 404) throw new Error('Seu servidor ainda não tem essa função. Ele precisa ser atualizado.');
   if (!res.ok) throw new Error(`Servidor respondeu ${res.status}.`);
   return res.json();
 }
-function carregarConvites(method, query) {
+function carregarPessoas(method, query, body) {
   ui.convBusy = true; ui.convErro = '';
-  apiConvites(method, query).then((j) => { ui.conv = j; }).catch((e) => { ui.convErro = e.message; }).finally(() => { ui.convBusy = false; render(); });
+  apiDona(method, query, body).then((j) => { ui.conv = j; }).catch((e) => { ui.convErro = e.message; }).finally(() => { ui.convBusy = false; render(); });
 }
 
-function renderConviteRecebido() {
-  const c = ui.convite;
-  if (!c) return '';
-  return `<section class="card convite-card">
-    <h2>🎉 Você recebeu um convite</h2>
-    <p>Com ele, o seu Nutri de Bolso ganha um <b>nutricionista na IA</b> (Claude, ChatGPT ou Le Chat): você conta como foi o dia e ele ajusta o cardápio aqui no app.</p>
-    <details class="convite-dados" open><summary><b>O que vai para o servidor</b></summary>
-      <p class="hint">Para o nutri te ajudar, um resumo fica guardado no servidor de quem te convidou, separado dos dados dela. Tecnicamente, ela consegue ver esse resumo.</p>
+function renderNovaConexao() {
+  return `<div class="nova-conexao">
+    <p><b>Conecte o seu nutri à IA:</b> é grátis e leva um toque. Depois você conversa com ele no Claude, no ChatGPT ou no Le Chat, e ele ajusta o cardápio aqui sozinho.</p>
+    <details class="convite-dados"><summary><b>O que vai para o servidor</b></summary>
+      <p class="hint">Para o nutri te ajudar, um resumo fica guardado no servidor do Nutri de Bolso, separado por pessoa. Quem cuida do servidor consegue, tecnicamente, ver esse resumo.</p>
       <p><b>Vai:</b> nome, sexo, nascimento, altura, objetivo, peso e % de gordura (sem as medidas), notas do check-in das últimas 8 semanas, cardápio e o que você comeu e treinou nos últimos 14 dias, alimentos que não come e alergias.</p>
       <p><b>Não vai:</b> fotos, dobras e medidas do corpo, ciclo menstrual, sintomas, remédios e canetas, receitas dos livros. Isso fica só no seu celular.</p>
-      <p class="hint">Você pode apagar tudo do servidor quando quiser, em 👤 → Conexões. Contas sem uso por 90 dias são apagadas sozinhas.</p>
+      <p class="hint">Você pode apagar tudo do servidor quando quiser, aqui em Conexões. Contas sem uso por 90 dias são apagadas sozinhas.</p>
     </details>
-    <form data-form="convite" class="stack">
-      <label>Seu nome <input name="nome" maxlength="40" required autocomplete="given-name" placeholder="Como o nutri te chama"></label>
+    <form data-form="nova-conexao" class="stack">
+      <label>Seu nome <input name="nome" maxlength="40" required autocomplete="given-name" placeholder="Como o nutri te chama" value="${esc(firstName() || '')}"></label>
       <label class="check"><input type="checkbox" name="aceite" required> Li e concordo com o que vai para o servidor</label>
-      <button class="primary" ${ui.convBusy ? 'disabled' : ''}>${ui.convBusy ? 'Criando…' : 'Criar minha conexão'}</button>
-      <button type="button" class="link" data-act="convite-nao">Agora não</button>
+      <button class="primary" ${ui.convBusy ? 'disabled' : ''}>${ui.convBusy ? 'Conectando…' : '🤖 Conectar meu nutri à IA'}</button>
     </form>
-  </section>`;
+  </div>`;
 }
 
-async function aceitarConvite(nome) {
-  const c = ui.convite;
+async function criarConexao(nome) {
   ui.convBusy = true; render();
   try {
-    const res = await fetch(`${c.url}/api/entrar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ codigo: c.codigo, nome }) });
+    const res = await fetch(`${SERVIDOR_PADRAO}/api/entrar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ nome, aceite: true }) });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(j.erro || `Servidor respondeu ${res.status}.`);
     setSyncConfig({ url: j.url.replace(/\/+$/, ''), token: j.token, mcp: j.mcp, papel: 'convidada' });
-    ui.convite = null;
     if (!state.profile?.nome && nome) { state.profile ||= {}; state.profile.nome = nome; }
     await runSync(true);
     toast('Pronto! Agora coloque o nutri na sua IA (logo abaixo).', 5000);
-  } catch (e) { toast(e.message.startsWith('Failed') ? 'Sem internet ou servidor fora do ar. Tente de novo.' : e.message, 5000); }
+  } catch (e) { toast(/fetch|network/i.test(e.message) ? 'Sem internet ou servidor fora do ar. Tente de novo.' : e.message, 6000); }
   ui.convBusy = false; persist();
 }
 
 function renderConvites() {
   const cfg = syncConfig();
   if (!cfg || cfg.papel !== 'dona') return '';
-  if (!ui.conv && !ui.convBusy && !ui.convErro) setTimeout(() => carregarConvites('GET'), 0);
+  if (!ui.conv && !ui.convBusy && !ui.convErro) setTimeout(() => carregarPessoas('GET'), 0);
   const c = ui.conv;
-  const link = c?.codigo ? linkConvite(cfg.url, c.codigo) : '';
-  const msg = `Oi! Te convidei para o Nutri de Bolso, um app de nutrição com nutricionista na IA. Toque no link para abrir e criar a sua conexão: ${link}`;
   return `<section class="card">
-    <h2>👥 Convidar pessoas</h2>
-    <p class="hint">Mande este link para quem você quiser. Quem abrir cria a própria conexão com um toque e passa a ter o nutri na IA, com os dados separados dos seus. O mesmo link serve para todo mundo.</p>
-    ${ui.convErro ? `<p class="error">${esc(ui.convErro)}</p><button class="small" data-act="conv-recarregar">Tentar de novo</button>` : !c ? '<p class="hint">Carregando…</p>' : link ? `
-      <div class="conector-url"><code>${esc(link)}</code></div>
-      <div class="row">
-        <a class="button primary small" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
-        ${navigator.share ? '<button class="small" data-act="conv-share">Compartilhar</button>' : ''}
-        <button class="small" data-act="conv-copiar">Copiar link</button>
-      </div>` : '<p>O convite está desligado.</p>'}
-    ${c ? `<h3 style="margin-top:1rem">Quem entrou (${c.contas.length})</h3>
+    <h2>👥 Pessoas usando o nutri</h2>
+    <p class="hint">Qualquer pessoa que instalar o app pode conectar o nutri à IA pelo seu servidor, em 👤 → Conexões. Cada uma tem a própria conexão, com os dados separados dos seus.</p>
+    ${ui.convErro ? `<p class="error">${esc(ui.convErro)}</p><button class="small" data-act="conv-recarregar">Tentar de novo</button>` : !c ? '<p class="hint">Carregando…</p>' : `
+      <label class="check"><input type="checkbox" data-act="conv-aberto" ${c.aberto ? 'checked' : ''}> Aceitar pessoas novas</label>
+      <h3 style="margin-top:1rem">Conectadas (${c.contas.length})</h3>
       ${c.contas.length ? `<ul class="convidados">${c.contas.map((p) => `<li><span>${esc(p.nome)} <small class="muted">desde ${new Date(p.criada_em).toLocaleDateString('pt-BR')}${p.visto_em ? ` · usou em ${new Date(p.visto_em).toLocaleDateString('pt-BR')}` : ''}</small></span><button class="link danger" data-act="conv-tirar" data-id="${esc(p.id)}" data-nome="${esc(p.nome)}">Tirar</button></li>`).join('')}</ul>` : '<p class="hint">Ninguém ainda.</p>'}
-      <div class="row"><button class="small" data-act="conv-trocar">${link ? 'Trocar o link' : 'Ligar o convite'}</button>${link ? '<button class="link danger" data-act="conv-desligar">Desligar convite</button>' : ''}</div>
-      <p class="hint">Trocar ou desligar faz o link antigo parar de funcionar. Quem já entrou continua.</p>
-      <p class="hint">🔒 De quem entra, o servidor guarda só um resumo (perfil básico, peso, cardápio e os últimos 14 dias), sem fotos, medidas, ciclo nem remédios. Cada pessoa pode apagar os próprios dados, e contas sem uso por 90 dias somem sozinhas.</p>` : ''}
+      <p class="hint">🔒 De cada pessoa, o servidor guarda só um resumo (perfil básico, peso, cardápio e os últimos 14 dias), sem fotos, medidas, ciclo nem remédios. Cada uma pode apagar os próprios dados, e contas sem uso por 90 dias somem sozinhas.</p>
+      <p class="hint">Para o plano grátis da Cloudflare não estourar: até ${c.limites?.contasPorIp ?? 3} conexões novas por internet por dia, ${c.limites?.contasPorDia ?? 100} por dia no total e ${c.limites?.contasMax ?? 1000} no máximo.</p>`}
   </section>`;
 }
 
@@ -2930,7 +2909,7 @@ function renderMeusDados() {
   const saude = !!state.prefs?.compartilharSaude;
   return `<section class="card">
     <h2>🔒 Seus dados no servidor</h2>
-    <p class="hint">Só um resumo vai para o servidor de quem te convidou: perfil básico, peso e % de gordura, notas do check-in (8 semanas), cardápio e o que comeu e treinou nos últimos 14 dias. Fotos, medidas, ciclo e remédios ficam só aqui no celular.</p>
+    <p class="hint">Só um resumo vai para o servidor do Nutri de Bolso: perfil básico, peso e % de gordura, notas do check-in (8 semanas), cardápio e o que comeu e treinou nos últimos 14 dias. Fotos, medidas, ciclo e remédios ficam só aqui no celular.</p>
     <label class="check"><input type="checkbox" data-act="compartilhar-saude" ${saude ? 'checked' : ''}> Mandar também ciclo menstrual, sintomas e caneta/remédio, para o nutri adaptar o plano</label>
     <button class="danger small" data-act="apagar-minha-conta">Apagar meus dados do servidor</button>
     <p class="hint">Apaga a sua conta e tudo o que está no servidor. O app continua funcionando no celular, sem o nutri na IA.</p>
@@ -3124,7 +3103,7 @@ function renderChat() {
         <li>Cole o código aqui e toque em Aplicar no que fizer sentido.
           <form data-form="bridge"><textarea name="code" rows="3" placeholder="Cole aqui o código de ajuste" required></textarea><button class="small">Ler código</button></form></li>
       </ol>
-      ${syncConfig() ? '' : '<p class="hint">Quer que o nutri veja e ajuste o app sozinho, sem copiar e colar? Peça um link de convite para quem usa o Nutri com servidor, ou veja 👤 → Conexões.</p>'}
+      ${syncConfig() ? '' : '<p class="hint">Quer que o nutri veja e ajuste o app sozinho, sem copiar e colar? Conecte em 👤 → Conexões → "Conectar meu nutri à IA".</p>'}
     </section>`;
   const live = key ? `
     <form data-form="chat" class="chat-form">
@@ -3260,7 +3239,7 @@ function syncTermos() {
   el.innerHTML = `<div class="termos-box">
     <img src="logo.png" alt="" class="termos-logo">
     <h2 id="termos-tit">Termos de uso e privacidade</h2>
-    <p class="hint">Versão de ${TERMOS_VERSAO.split('-').reverse().join('/')}. Leia antes de começar.</p>
+    <p class="hint">Versão de ${TERMOS_VERSAO.slice(0, 10).split('-').reverse().join('/')}. Leia antes de começar.</p>
     <div class="termos-texto">${TERMOS_HTML}</div>
     ${lido ? `<p class="hint">Você concordou em ${new Date(termosAceitos().aceitoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p><button class="primary" data-act="termos-fechar">Fechar</button>`
     : `<form data-form="termos" class="stack">
@@ -3670,19 +3649,14 @@ document.addEventListener('click', (e) => {
     case 'sync-off':
       if (confirm('Desconectar deste servidor? Seus dados continuam neste aparelho.')) { setSyncConfig(null); ui.syncStatus = ''; render(); }
       return;
-    case 'convite-nao': ui.convite = null; return render();
     case 'termos-ver': ui.verTermos = true; return syncTermos();
     case 'termos-fechar': ui.verTermos = false; return syncTermos();
     case 'apagar-minha-conta':
       if (!confirm('Apagar a sua conta e todos os seus dados do servidor? O app continua no celular, sem o nutri na IA.')) return;
       apagarMinhaConta(syncConfig()).then(() => { setSyncConfig(null); ui.syncStatus = ''; toast('Seus dados foram apagados do servidor.'); render(); }).catch((e) => toast(e.message));
       return;
-    case 'conv-recarregar': ui.convErro = ''; return carregarConvites('GET');
-    case 'conv-trocar': if (!ui.conv?.codigo || confirm('Trocar o link? O link antigo para de funcionar (quem já entrou continua).')) carregarConvites('POST'); return;
-    case 'conv-desligar': if (confirm('Desligar o convite? Ninguém novo consegue entrar até você ligar de novo.')) carregarConvites('DELETE'); return;
-    case 'conv-tirar': if (confirm(`Tirar ${el.dataset.nome}? A conexão dela para de funcionar e os dados dela no servidor são apagados (no celular dela continuam).`)) carregarConvites('DELETE', `?conta=${encodeURIComponent(el.dataset.id)}`); return;
-    case 'conv-copiar': copyText(linkConvite(syncConfig().url, ui.conv.codigo)).then((ok) => toast(ok ? 'Link de convite copiado' : 'Não consegui copiar.')); return;
-    case 'conv-share': navigator.share({ title: 'Nutri de Bolso', text: 'Te convidei para o Nutri de Bolso, um app de nutrição com nutricionista na IA. Toque no link para criar a sua conexão:', url: linkConvite(syncConfig().url, ui.conv.codigo) }).catch(() => {}); return;
+    case 'conv-recarregar': ui.convErro = ''; return carregarPessoas('GET');
+    case 'conv-tirar': if (confirm(`Tirar ${el.dataset.nome}? A conexão dela para de funcionar e os dados dela no servidor são apagados (no celular dela continuam).`)) carregarPessoas('DELETE', `?conta=${encodeURIComponent(el.dataset.id)}`); return;
     case 'copiar-conector': copyText(syncConfig().mcp).then((ok) => toast(ok ? 'Endereço do conector copiado' : 'Não consegui copiar.')); return;
     case 'copiar-texto': copyText(el.dataset.t).then((ok) => toast(ok ? 'Copiado' : 'Não consegui copiar.')); return;
     case 'copiar-senha-hook': copyText(`Bearer ${syncConfig().token}`).then((ok) => toast(ok ? 'Copiado. Cole no valor do cabeçalho.' : 'Não consegui copiar.')); return;
@@ -3948,6 +3922,7 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.dataset.act === 'conv-aberto') { carregarPessoas('POST', '', { aberto: el.checked }); return; }
   if (el.dataset.act === 'compartilhar-saude') { state.prefs ||= {}; state.prefs.compartilharSaude = el.checked; toast(el.checked ? 'Ciclo, sintomas e caneta vão para o nutri.' : 'Ciclo, sintomas e caneta ficam só no celular.'); persist(); return; }
   if (el.dataset.act === 'importar-treino') { const f = el.files?.[0]; el.value = ''; importarTreino(f); return; }
   if (el.dataset.act === 'pk-med') {
@@ -4181,7 +4156,7 @@ document.addEventListener('submit', (e) => {
     if (!isDemo()) { state.termos = r; save(state); }
     ui.verTermos = false; syncTermos(); toast('Tudo certo. Bem-vinda ao Nutri de Bolso!'); return;
   }
-  if (kind === 'convite') { aceitarConvite(String(new FormData(form).get('nome') || '').trim()); return; }
+  if (kind === 'nova-conexao') { criarConexao(String(new FormData(form).get('nome') || '').trim()); return; }
   if (kind === 'sync-link') {
     const cfg = lerConexao(new FormData(form).get('link'));
     if (!cfg) { toast('Esse link não é de conexão do Nutri.'); return; }
@@ -4419,14 +4394,8 @@ if (location.hash.startsWith('#redefinir=')) {
   history.replaceState(null, '', location.pathname + '#perfil/app');
   abrirLinkRedefinir(h);
 }
-// Aberto por um link de convite: mostra o cartão para criar a conexão.
-if (location.hash.startsWith('#convite=')) {
-  const c = lerConvite(location.hash);
-  history.replaceState(null, '', location.pathname + '#perfil/conexoes');
-  if (c && syncConfig()) toast('Este aparelho já está conectado. Para usar o convite, desconecte primeiro.', 6000);
-  else if (c) ui.convite = c;
-  else toast('Esse link de convite está incompleto.');
-}
+// Link antigo de convite: só leva para Conexões, onde qualquer pessoa conecta.
+if (location.hash.startsWith('#convite=')) history.replaceState(null, '', location.pathname + '#perfil/conexoes');
 window.addEventListener('hashchange', () => { if (ui.sheet) { ui.sheet = null; syncSheet(); } endScan(); fimScanConexao(); if (route() !== 'adicionar') ui.add = null; ui.recipeFor = null; ui.editing = null; ui.draft = null; ui.openSubs = null; ui.extraOpen = null; ui.outFor = null; render(); window.scrollTo(0, 0); });
 render();
 
