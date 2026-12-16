@@ -17,6 +17,7 @@ import { lineChart } from './chart.js';
 import { mountBody3D, activeBody3D } from './body3d.js';
 import { howtoHtml } from './howto.js';
 import { parsePlanText, pdfToText, regram } from './planimport.js';
+import { pdfWriter, saveFile } from './pdf.js';
 import { ALERGIAS, RESTRICOES, PERGUNTAS, emptyQuestionario, applyQuestionario } from './questionario.js';
 import { compareRegions, compositionDelta } from './bodymap.js';
 import { buildContext, summarizeDay, applyProposal, bridgePrompt, parseBridge } from './chatcoach.js';
@@ -307,27 +308,41 @@ function renderToday() {
 }
 
 // PDF do plano: cardápio do dia e, no meu plano, todas as opções de cada refeição.
-function printPlan() {
+async function printPlan() {
   const day = getDay(viewDate);
   const { own, plan, targets } = dayPlan(day);
   if (!plan) return;
   const itemsOf = (r) => (own ? r.items : r.plan?.items || []);
-  const li = (it) => `<li>${esc(it.food.nome)} <span>${esc(portionLabel(it.food, it.g))}</span></li>`;
+  const li = (it) => [it.food.nome, portionLabel(it.food, it.g)];
   const tot = (t) => t ? `${fmt(t.kcal)} kcal · P ${fmt(t.p)} · C ${fmt(t.c)} · G ${fmt(t.f)} g` : '';
-  const box = document.createElement('div');
-  box.id = 'print-report';
-  box.className = 'pr-plan';
-  box.innerHTML = `<h1>Plano alimentar</h1>
-    <p>${esc(state.profile.nome || '')} · ${dateBR(viewDate)} · meta ${fmt(targets.kcal)} kcal · P ${fmt(targets.p)} · C ${fmt(targets.c)} · G ${fmt(targets.f)} g</p>
-    ${own ? state.plan.refeicoes.filter((m) => m.opcoes.length).map((m) => `<h2>${esc(m.hora || '')} ${esc(m.nome)}</h2>
-      ${m.opcoes.map((o, i) => `<h3>${esc(o.nome || 'Opção ' + (i + 1))} <small>${tot(optionTotal(o))}</small></h3><ul>${o.itens.map(itemMacros).filter(Boolean).map(li).join('')}</ul>`).join('')}`).join('')
-    : plan.meals.map((r) => `<h2>${esc(r.meal.hora || '')} ${esc(r.meal.nome)} <small>${tot(r.plan?.total)}</small></h2><ul>${itemsOf(r).map(li).join('')}</ul>`).join('')}
-    <p class="pr-foot">Gerado pelo app Nutri de Bolso em ${dateBR(todayStr())}.</p>`;
-  document.getElementById('print-report')?.remove();
-  document.body.append(box);
-  const fim = () => { box.remove(); window.removeEventListener('afterprint', fim); };
-  window.addEventListener('afterprint', fim);
-  setTimeout(() => window.print(), 50);
+  await gerarPdf(`plano-alimentar-${viewDate}.pdf`, (w) => {
+    w.h1('Plano alimentar');
+    w.p(`${state.profile.nome ? state.profile.nome + ' · ' : ''}${dateBR(viewDate)} · meta ${fmt(targets.kcal)} kcal · P ${fmt(targets.p)} · C ${fmt(targets.c)} · G ${fmt(targets.f)} g`, { size: 9.5 });
+    if (own) {
+      for (const m of state.plan.refeicoes.filter((m) => m.opcoes.length)) {
+        w.h2(`${m.hora || ''} ${m.nome}`.trim());
+        m.opcoes.forEach((o, i) => { w.h3(o.nome || 'Opção ' + (i + 1), tot(optionTotal(o))); w.list(o.itens.map(itemMacros).filter(Boolean).map(li)); });
+      }
+    } else {
+      for (const r of plan.meals) { w.h2(`${r.meal.hora || ''} ${r.meal.nome}`.trim(), tot(r.plan?.total)); w.list(itemsOf(r).map(li)); }
+    }
+    w.foot(`Gerado pelo app Nutri de Bolso em ${dateBR(todayStr())}.`);
+  });
+}
+
+// Monta o PDF e entrega (baixa no navegador; no app Android abre o Compartilhar).
+async function gerarPdf(nome, montar) {
+  toast('Gerando o PDF…');
+  try {
+    const w = await pdfWriter();
+    await montar(w);
+    const r = await saveFile(w.blob(), nome);
+    if (r === 'baixado') toast('PDF baixado: veja em Downloads');
+    else if (r === 'sem-suporte') toast('Atualize o app Android (baixe o APK de novo) para salvar o PDF. No site, o botão já baixa.', 6000);
+  } catch (e) {
+    console.error(e);
+    toast('Não consegui gerar o PDF. Confira a internet e tente de novo.');
+  }
 }
 
 // No Hoje, só um lembrete curto do treino (o registro fica na aba Treino).
@@ -984,7 +999,7 @@ function renderBodyMap() {
   </section>`;
 }
 
-// Relatório para imprimir ou salvar em PDF, com a imagem do boneco de frente.
+// Relatório em PDF, com a imagem do boneco de frente.
 async function bodyMapPdf() {
   const { cur, ref } = bodyMapPair();
   if (!cur) return;
@@ -995,29 +1010,34 @@ async function bodyMapPdf() {
   const evRef = ref ? evaluate(state.profile, ref) : null;
   const circ = compareRegions(ref, cur, 'circ');
   const dob = compareRegions(ref, cur, 'dobras');
-  const row = (label, a, b, unit, dec = 1) => `<tr><td>${label}</td>${ref ? `<td>${a == null ? '–' : fmt(a, dec)}</td>` : ''}<td><strong>${b == null ? '–' : fmt(b, dec)}</strong></td>${ref ? `<td>${a != null && b != null ? `${b - a > 0 ? '+' : b - a < 0 ? '−' : '±'}${fmt(Math.abs(b - a), dec)} ${unit}` : ''}</td>` : ''}</tr>`;
-  const head = `<tr><th></th>${ref ? `<th>${dateBR(ref.data)}</th>` : ''}<th>${dateBR(cur.data)}</th>${ref ? '<th>Variação</th>' : ''}</tr>`;
-  const regRows = (rs) => rs.map((r) => row(r.nome, r.delta != null ? r.valor - r.delta : null, r.valor, r.unidade)).join('');
-  const box = document.createElement('div');
-  box.id = 'print-report';
-  box.innerHTML = `<h1>Relatório de antropometria</h1>
-    <p>${esc(state.profile.nome || '')} · ${ref ? `${dateBR(ref.data)} → ${dateBR(cur.data)}` : dateBR(cur.data)}</p>
-    <div class="pr-grid">
-      ${img ? `<img src="${img}" alt="Boneco com as medidas">` : ''}
-      <div>
-        <h2>Composição</h2><table>${head}
-          ${row('Peso', evRef?.peso, evCur.peso, 'kg')}${row('% gordura', evRef?.percGordura, evCur.percGordura, '%')}
-          ${row('Massa gorda', evRef?.massaGorda, evCur.massaGorda, 'kg')}${row('Massa magra', evRef?.massaMagra, evCur.massaMagra, 'kg')}</table>
-        ${circ.length ? `<h2>Medidas (cm)</h2><table>${head}${regRows(circ)}</table>` : ''}
-        ${dob.length ? `<h2>Dobras (mm)</h2><table>${head}${regRows(dob)}</table>` : ''}
-      </div>
-    </div>
-    <p class="pr-foot">Gerado pelo app Nutri de Bolso em ${dateBR(todayStr())}. A figura é ilustrativa.</p>`;
-  document.getElementById('print-report')?.remove();
-  document.body.append(box);
-  const done = () => { box.remove(); window.removeEventListener('afterprint', done); };
-  window.addEventListener('afterprint', done);
-  setTimeout(() => window.print(), 50);
+  const row = (label, a, b, unit, dec = 1) => [label, ...(ref ? [a == null ? '-' : fmt(a, dec)] : []), b == null ? '-' : fmt(b, dec),
+    ...(ref ? [a != null && b != null ? `${b - a > 0 ? '+' : b - a < 0 ? '-' : '±'}${fmt(Math.abs(b - a), dec)} ${unit}` : ''] : [])];
+  const head = ['', ...(ref ? [dateBR(ref.data)] : []), dateBR(cur.data), ...(ref ? ['Variação'] : [])];
+  const regRows = (rs) => rs.map((r) => row(r.nome, r.delta != null ? r.valor - r.delta : null, r.valor, r.unidade));
+  await gerarPdf(`relatorio-antropometria-${cur.data}.pdf`, async (w) => {
+    w.h1('Relatório de antropometria');
+    w.p(`${state.profile.nome ? state.profile.nome + ' · ' : ''}${ref ? `${dateBR(ref.data)} a ${dateBR(cur.data)}` : dateBR(cur.data)}`, { size: 9.5 });
+    w.space(3);
+    const top = w.y;
+    let col = { x: w.M, w: w.largura };
+    if (img) {
+      const iw = w.largura * 0.36;
+      const dims = await new Promise((res) => { const im = new Image(); im.onload = () => res([im.width, im.height]); im.onerror = () => res([3, 4]); im.src = img; });
+      const ih = iw * dims[1] / dims[0];
+      w.doc.setFillColor(36, 32, 44); w.doc.roundedRect(w.M, top, iw, ih, 3, 3, 'F');
+      w.doc.addImage(img, 'PNG', w.M, top, iw, ih);
+      col = { x: w.M + iw + 6, w: w.largura - iw - 6 };
+      w.imgBottom = top + ih;
+    }
+    const sec = (t) => { w.doc.setFont('helvetica', 'bold'); w.doc.setFontSize(12); w.doc.setTextColor(66, 10, 51); w.doc.text(t, col.x, w.y + 4); w.y += 7; };
+    sec('Composição');
+    w.table(head, [row('Peso', evRef?.peso, evCur.peso, 'kg'), row('% gordura', evRef?.percGordura, evCur.percGordura, '%'),
+      row('Massa gorda', evRef?.massaGorda, evCur.massaGorda, 'kg'), row('Massa magra', evRef?.massaMagra, evCur.massaMagra, 'kg')], col);
+    if (circ.length) { sec('Medidas (cm)'); w.table(head, regRows(circ), col); }
+    if (dob.length) { sec('Dobras (mm)'); w.table(head, regRows(dob), col); }
+    if (w.imgBottom && w.y < w.imgBottom) w.y = w.imgBottom;
+    w.foot(`Gerado pelo app Nutri de Bolso em ${dateBR(todayStr())}. A figura é ilustrativa.`);
+  });
 }
 
 function lembreteCard(compact = false) {
@@ -3178,11 +3198,9 @@ document.addEventListener('click', (e) => {
       return;
     case 'export': {
       const blob = new Blob([exportJson(state)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `nutri-backup-${todayStr()}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      saveFile(blob, `nutri-backup-${todayStr()}.json`).then((r) => {
+        if (r === 'sem-suporte') toast('Atualize o app Android (baixe o APK de novo) para salvar o backup. No site, o botão já baixa.', 6000);
+      }).catch(() => toast('Não consegui salvar o backup.'));
       return;
     }
     case 'reset':
