@@ -1,6 +1,6 @@
 import { pessoal, instalarPreparos, removerPreparos } from './preparos.js';
 import receitasSerie from './receitas-serie.js';
-import { evaluate, dailyTargets, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
+import { evaluate, dailyTargets, pisoKcal, pesoReferencia, PROTOCOLS, SKINFOLDS, CIRCUMFERENCES, ACTIVITY, GOALS } from './calc.js';
 import { planDay, portionLabel, estimateOut, sumMacros, macrosOf, MEALS, recipeSuggestions, dayNumber, mealKind } from './menu.js';
 import { planDayCustom, planAverage, optionTotal, itemMacros, chosenOption, generatePlan, recipeOption, refeicaoDoPlano } from './plan.js';
 import { DRINKS, GUIDE, waterGoal, ML_POR_KG } from './extras.js';
@@ -2674,7 +2674,7 @@ function renderProfile() {
     </section>
     <section class="card about">
       <h2>Sobre os cálculos</h2>
-      <p>% de gordura: Jackson-Pollock (3 ou 7 dobras) com a equação de Siri; sem dobras, método da Marinha dos EUA. Metabolismo basal: Katch-McArdle quando há massa magra, senão Mifflin-St Jeor. Gasto total = metabolismo basal × fator de atividade. Alimentos: valores aproximados da Tabela TACO.</p>
+      <p>% de gordura: Jackson-Pollock (3 ou 7 dobras) com a equação de Siri; sem dobras, método da Marinha dos EUA. Metabolismo basal: Katch-McArdle quando há massa magra e o IMC é menor que 30; senão Mifflin-St Jeor. Gasto total = metabolismo basal × fator de atividade. Para perder gordura: gasto total menos 500 kcal (no máximo 25%), nunca abaixo de 1200 kcal (mulher) ou 1500 kcal (homem). Proteína 1,6 g por kg do peso de referência (peso ajustado quando o IMC passa de 25) ou 1,8 g por kg de massa magra, o que for maior. Alimentos: valores aproximados da Tabela TACO.</p>
       <p>São estimativas para acompanhar sua evolução. Não substituem a avaliação de uma nutricionista, principalmente se você tiver alguma condição de saúde.</p>
     </section>`,
   }[tab]();
@@ -3169,12 +3169,12 @@ function targetsFor(ev, tipo) {
   // Ajuste pelo ritmo do peso: mexe só no carboidrato, proteína e gordura ficam (cuida da massa magra).
   const aj = ajusteRitmo({ weights: weightPoints(), objetivo: state.profile.objetivo, today: todayStr() });
   if (aj.fator !== 1) {
-    const kcal = Math.max(ev.tmb || 0, t.kcal * aj.fator);
+    const kcal = Math.max(pisoKcal(state.profile.sexo), t.kcal * aj.fator);
     t = { ...t, kcal, c: Math.max(50, t.c + (kcal - t.kcal) / 4), ajuste: aj.motivo };
   }
   const g = state.prefs?.proteinaGkg;
   if (!g) return t;
-  const p = g * ev.peso;
+  const p = g * (ev.pesoRef || ev.peso);
   return { ...t, p, c: Math.max(50, (t.kcal - p * 4 - t.f * 9) / 4) };
 }
 
@@ -3186,7 +3186,7 @@ function withBonus(t, day) {
   const ad = cicloDe(day.date);
   if (ad?.kcal) t = { ...t, kcal: t.kcal + ad.kcal, c: t.c + ad.kcal / 4, ciclo: ad.kcal };
   const cn = canetaDe(day);
-  if (cn) { const ev = currentEvaluation(); t = metasCaneta(t, cn, ev?.peso || currentWeight() || 70, ev?.tmb, state.profile.sexo); }
+  if (cn) { const ev = currentEvaluation(); t = metasCaneta(t, cn, ev?.pesoRef || pesoReferencia(ev?.peso || currentWeight() || 70, ev?.altura || state.profile.altura), state.profile.sexo); }
   return t;
 }
 function canetaDe(day) { return state.caneta?.usa ? adaptacaoCaneta(state.caneta, day.date, day.sintomasCaneta || []) : null; }
@@ -3210,7 +3210,7 @@ function canetaCard(day) {
     })()}
     <ul class="ciclo-dicas">${(ver ? cn.dicas : cn.dicas.slice(0, 3)).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
     ${cn.dicas.length > 3 ? `<button class="link" data-act="caneta-todas">${ver ? 'Ver menos' : `Ver todas as dicas (${cn.dicas.length})`}</button>` : ''}
-    <p class="hint">O plano já está ajustado: proteína alta, refeições menores e mais frequentes${cn.fatorGordura < 1 ? ', menos gordura hoje' : ''} e calorias sem cair abaixo do mínimo seguro. Siga sempre a orientação do seu médico.</p>
+    <p class="hint">O plano já está ajustado: proteína alta, almoço e jantar com menos volume${cn.fatorGordura < 1 ? ', menos gordura hoje' : ''} e calorias sem cair abaixo do mínimo seguro. Siga sempre a orientação do seu médico.</p>
   </section>`;
 }
 
@@ -3272,7 +3272,7 @@ function canetaConfig() {
   const c = state.caneta || {};
   return `<section class="card">
     <h3>💉 Canetas emagrecedoras</h3>
-    <p class="hint">Se você usa Ozempic, Wegovy, Mounjaro, Saxenda ou parecido, o plano se adapta: proteína mais alta para não perder músculo, refeições menores e mais frequentes, menos gordura nos dias de mais enjoo e calorias sem cair demais.</p>
+    <p class="hint">Se você usa Ozempic, Wegovy, Mounjaro, Saxenda ou parecido, o plano se adapta: proteína mais alta para não perder músculo, almoço e jantar com menos volume (nas refeições que você escolheu), menos gordura nos dias de mais enjoo e calorias sem cair demais.</p>
     <form data-form="caneta" class="grid2">
       <label class="switch-row span2"><span>Uso caneta emagrecedora</span><input type="checkbox" class="switch" name="usa" ${c.usa ? 'checked' : ''}></label>
       <label>Remédio <select name="remedio">${REMEDIOS.map((r) => `<option ${c.remedio === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>

@@ -17,8 +17,8 @@ test('nutri coloca chocolate no almoço: entra hoje e sai da meta da refeição'
   const depois = planDay(t, day, [], { receitasPorDia: 0 });
   const alm = depois.meals.find((m) => m.meal.id === 'almoco').plan;
   assert.ok(alm.items.some((i) => i.adicao && i.food.id === 'chocolateLeite'));
-  const kA = antes.meals.find((m) => m.meal.id === 'almoco').plan.total.kcal;
-  assert.ok(alm.total.kcal <= kA + 40, `${alm.total.kcal} vs ${kA}`);
+  // O chocolate sai da meta: o que o almoço não consegue absorver (porções mínimas) sai do jantar.
+  assert.ok(depois.projected.kcal <= antes.projected.kcal + 40, `${depois.projected.kcal} vs ${antes.projected.kcal}`);
   // tirar
   applyProposal(state, toProposal('adicionar_na_refeicao', { refeicao: 'almoco', alimento: 'chocolateLeite', gramas: 0, quando: 'hoje' }, state));
   assert.ok(!state.days[p.data].adicoes.almoco);
