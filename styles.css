@@ -862,3 +862,23 @@ button.fe-img { padding: 0; border: 0; background: none; width: 100%; display: b
 .rot-base .chip input { margin: 0; }
 .rot-extra { margin-bottom: .7rem; }
 .rot-extra summary { cursor: pointer; color: var(--brand); font-size: .9rem; margin-bottom: .4rem; }
+
+/* Tabela de substituição: tocar no alimento da refeição mostra o que usar no lugar */
+.troca-dica { font-size: .82rem; color: var(--muted); margin: .2rem 0 .1rem; }
+.ms-item.ms-tap { width: 100%; background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 10px; box-shadow: none; min-height: 0; }
+.ms-item.ms-tap > span:first-child { flex: 1; min-width: 0; }
+.ms-item .troca-de { display: block; color: var(--brand); font-size: .75rem; font-weight: 600; }
+.troca-pill { flex: none; font-size: .78rem; font-weight: 600; color: var(--brand); background: var(--brand-soft); border-radius: 999px; padding: .3rem .65rem; white-space: nowrap; }
+.troca-on .troca-pill { background: var(--brand); color: var(--card); }
+.troca { margin-top: .6rem; padding: .75rem; border-radius: 12px; background: var(--brand-soft); }
+.troca-tit { margin: 0 0 .5rem; font-size: .85rem; line-height: 1.35; }
+.troca-grupo { margin: 0 0 .35rem; font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--brand); }
+.troca-lista, #troca-res { display: flex; flex-direction: column; gap: 6px; }
+#troca-res:not(:empty) { margin-top: 6px; }
+.troca-op { display: flex; align-items: center; justify-content: space-between; gap: .6rem; width: 100%; text-align: left; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .7rem; font: inherit; cursor: pointer; }
+.troca-op b { display: block; font-weight: 600; font-size: .9rem; }
+.troca-op small { color: var(--muted); }
+.troca-op .troca-kcal { text-align: right; flex: none; font-size: .75rem; line-height: 1.3; }
+.troca-op .troca-kcal i { font-style: normal; color: var(--brand); }
+.troca-busca { margin-top: .6rem; background: var(--card); }
+.troca-volta { display: block; margin-top: .6rem; }

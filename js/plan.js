@@ -54,6 +54,19 @@ export function recipeOption(day, meal, base = null) {
 }
 
 /**
+ * Trocas da tabela de substituição só naquele dia: day.trocas[mealId][optionId][foodIdOriginal] = { foodId, g }.
+ * O item trocado guarda de onde veio (trocadoDe) para poder voltar.
+ */
+export function aplicarTrocas(day, mealId, option) {
+  const t = option && day?.trocas?.[mealId]?.[option.id];
+  if (!t || !Object.keys(t).length) return option;
+  return { ...option, itens: option.itens.map((it) => {
+    const x = t[it.foodId];
+    return x && FOOD_BY_ID[x.foodId] ? { foodId: x.foodId, g: x.g, trocadoDe: it.foodId } : it;
+  }) };
+}
+
+/**
  * Dia no modo plano próprio.
  * day.planChoice: { [mealId]: optionId }
  * day.meals: { [mealId]: { status: 'feita'|'pulada'|'fora', eaten } }
@@ -81,13 +94,14 @@ export function planDayCustom(plan, day, prefs = {}) {
   let pending = { kcal: 0, p: 0, c: 0, f: 0 };
   const dn = dayNumber(day.date);
   const meals = plan.refeicoes.map((meal) => {
-    const option = recipeOption(day, meal, chosenOption(meal, day, dn)) || chosenOption(meal, day, dn);
+    const option = aplicarTrocas(day, meal.id, recipeOption(day, meal, chosenOption(meal, day, dn)) || chosenOption(meal, day, dn));
     const add = (adic[meal.id] || []).filter((x) => x.g > 0).map(itemMacros).filter(Boolean).map((x) => ({ ...x, adicao: true }));
     const total = sumMacros([optionTotal(option), ...add]);
     const st = day.meals?.[meal.id];
     if (st?.status === 'feita' || st?.status === 'fora') consumed = sumMacros([consumed, st.eaten]);
     else if (st?.status !== 'pulada') pending = sumMacros([pending, total]);
-    return { meal, option, total, status: st?.status || 'pendente', eaten: st?.eaten, items: [...(option?.itens || []).map(itemMacros).filter(Boolean), ...add] };
+    const items = (option?.itens || []).map((it) => { const m = itemMacros(it); return m && it.trocadoDe ? { ...m, trocadoDe: it.trocadoDe } : m; }).filter(Boolean);
+    return { meal, option, total, status: st?.status || 'pendente', eaten: st?.eaten, items: [...items, ...add] };
   });
   for (const x of day.extras || []) consumed = sumMacros([consumed, x]);
   return { meals, consumed, projected: sumMacros([consumed, pending]) };
