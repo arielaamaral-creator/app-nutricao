@@ -1960,7 +1960,7 @@ function renderPreparo() {
   const feitos = cfg.feitos?.[chave] || [];
   const quando = per.inicio === todayStr() ? 'Hoje' : `${DIAS[per.diaSemana]}, ${dateBR(per.inicio)}`;
   const doisDias = (cfg.dias || []).length > 1;
-  const check = (id, html) => `<li class="pp-task ${feitos.includes(id) ? 'done' : ''}"><label><input type="checkbox" data-act="pp-toggle" data-id="${esc(id)}" ${feitos.includes(id) ? 'checked' : ''}><span>${html}</span></label></li>`;
+  const check = (id, html, extra = '') => `<li class="pp-task ${feitos.includes(id) ? 'done' : ''}"><label><input type="checkbox" data-act="pp-toggle" data-id="${esc(id)}" ${feitos.includes(id) ? 'checked' : ''}><span>${html}</span></label>${extra}</li>`;
   const vazio = !P.tarefas.length && !P.receitas.length;
   return `
     <section class="card pp-head">
@@ -1998,13 +1998,13 @@ function renderPreparo() {
         <li>Espere o vapor sumir antes de tampar os potes e deixe espaço no pote para o que vai ao freezer.</li>
       </ul></details>
       <ul class="pp-list">
-        ${P.tarefas.map((t) => check(t.id, `<b>${esc(t.acao)} ${esc(t.nome.toLowerCase())}</b><small>${esc(t.quanto)} · ${t.porcoes} ${t.porcoes === 1 ? 'porção' : 'porções'}${t.porcao ? ` de ~${t.porcao} g` : ''}</small><small class="pp-meta">${esc(t.onde)}${t.min ? ` · ${dur(t.min)}` : ''}${t.dica ? ` · ${esc(t.dica)}` : ''}</small>`)).join('')}
+        ${P.tarefas.map((t) => check(t.id, `<b>${esc(t.acao)} ${esc(t.nome.toLowerCase())}</b><small>${esc(t.quanto)} · ${t.porcoes} ${t.porcoes === 1 ? 'porção' : 'porções'}${t.porcao ? ` de ~${t.porcao} g` : ''}</small><small class="pp-meta">${esc(t.onde)}${t.min ? ` · ${dur(t.min)}` : ''}${t.dica ? ` · ${esc(t.dica)}` : ''}</small>`, t.passos.length ? `<details class="pp-como"><summary>Como fazer</summary><ol>${t.passos.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>` : '')).join('')}
         ${P.receitas.map((r) => {
           const qt = `${String(r.porcoes).replace('.', ',')} ${r.porcoes > 1 ? 'porções' : 'porção'} para ${r.refeicoes} ${r.refeicoes === 1 ? 'refeição' : 'refeições'}${r.food.livro && r.food.pagina ? ` · ficha p. ${r.food.pagina}` : ''}`;
           if (r.modo !== 'montar') return check('rec_' + r.food.id, `<b>Fazer ${esc(r.food.nome)}</b><small>${qt}</small><small class="pp-meta">Aguenta bem pronto: divida nos potes (geladeira até 3 dias, o resto no freezer).</small>`);
           return check('rec_' + r.food.id, `<b>Deixar encaminhado: ${esc(r.food.nome)}</b><small>${qt}</small>${r.adiantar.length ? `<small class="pp-meta">Agora: ${esc(r.adiantar.join('; '))}.</small>` : ''}<small class="pp-meta">Na hora${r.naHora.length ? `: ${esc(r.naHora.join('; '))}` : ''}. Montar leva uns 5 a 10 minutos.</small>`);
         }).join('')}
-        ${check('montar', `<b>Montar e etiquetar as marmitas</b><small>${P.marmitas.total} potes · ${dur(P.tempo.montar)} · escreva o dia e a refeição na tampa</small>`)}
+        ${check('montar', `<b>Montar e etiquetar as marmitas</b><small>${P.marmitas.total} potes · ${dur(P.tempo.montar)} · escreva o dia e a refeição na tampa</small>`, `<details class="pp-como"><summary>Como fazer</summary><ol><li>Deixe tudo esfriar até parar de sair vapor (espalhado em travessas é mais rápido).</li><li>Abra a "Montagem das marmitas", aqui embaixo, e separe os potes de cada dia.</li><li>Pese ou use as medidas de cada item. Ponha o carboidrato e a proteína juntos e os legumes num canto; salada e molho vão em potes à parte.</li><li>Tampe, escreva o dia, a refeição e a data na tampa.</li><li>Os primeiros dias vão para a geladeira; o resto, para o freezer. Na noite anterior, passe a marmita do dia seguinte do freezer para a geladeira.</li></ol></details>`)}
       </ul>
       ${P.frescos.length ? `<h4>Melhor na hora (ou congelado do jeito certo)</h4>${P.frescos.map((f) => `<p class="hint">• ${esc(f)}</p>`).join('')}` : ''}
     </section>

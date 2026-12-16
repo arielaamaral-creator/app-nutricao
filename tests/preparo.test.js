@@ -56,3 +56,12 @@ test('tapioca e crepe ficam encaminhados para montar na hora; almôndega vai pro
   assert.equal(modoReceita({ nome: 'Almôndegas ao sugo', ingr: 'carne moida ovo' }).modo, 'pronto');
 });
 
+
+test('todo preparo do lote tem passo a passo', async () => {
+  const { passosDe } = await import('../js/preparo.js');
+  const src = (await import('node:fs')).readFileSync(new URL('../js/preparo.js', import.meta.url), 'utf8');
+  const bloco = src.slice(src.indexOf('const TAREFAS = {'), src.indexOf('};', src.indexOf('const TAREFAS = {')));
+  const ids = [...bloco.matchAll(/^\s{2}(\w+): \{ acao:/gm)].map((m) => m[1]);
+  assert.ok(ids.length > 15);
+  for (const id of ids) assert.ok(passosDe(id).length >= 3, id);
+});

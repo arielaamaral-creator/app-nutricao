@@ -105,3 +105,8 @@
 .pp-ordem summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
 .pp-ordem .tips { padding: .5rem 0 .2rem 1.2rem; }
 .pp-ordem .tips li { font-size: .86rem; margin-bottom: .35rem; }
+/* Preparo: passo a passo de cada item */
+.pp-como { margin: .35rem 0 .1rem 1.7rem; }
+.pp-como summary { cursor: pointer; color: var(--brand); font-weight: 600; font-size: .85rem; }
+.pp-como ol { margin: .4rem 0 .2rem; padding-left: 1.2rem; }
+.pp-como li { font-size: .86rem; margin-bottom: .35rem; line-height: 1.4; }
