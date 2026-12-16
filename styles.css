@@ -712,6 +712,8 @@ button.in-water { cursor: pointer; font: inherit; font-size: .9rem; font-weight:
 
 /* Check-in 1 a 10 e ciclo menstrual */
 .notas label.nota small { display: block; color: var(--muted); font-size: .76rem; font-weight: normal; margin-top: .2rem; line-height: 1.25; }
+.notas label.nota .nota-escala { display: block; font-size: .76rem; font-weight: normal; margin-top: .25rem; line-height: 1.25; color: var(--text, inherit); opacity: .85; }
+.notas label.nota .nota-escala b { font-weight: 700; }
 .ciclo .row { margin: .4rem 0; }
 .ciclo-outra { font-size: .85rem; color: var(--muted); }
 .ciclo-outra input { width: auto; }
