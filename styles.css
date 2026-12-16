@@ -814,3 +814,29 @@ button.fe-img { padding: 0; border: 0; background: none; width: 100%; display: b
 .pp-list .pp-task label > span { flex: 1; }
 .pp-list .pp-task b { color: var(--text); }
 .pp-list .pp-task.done b { color: var(--muted); }
+
+/* Buscar alimento (estilo MyFitnessPal): lista com kcal à direita e painel de porção */
+.pk-list .pk-row { flex-direction: row; align-items: center; justify-content: space-between; gap: .75rem; }
+.pk-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--ink, inherit); }
+.pk-name small { font-size: .78rem; color: var(--muted); }
+.pk-kcal { display: flex; flex-direction: column; align-items: flex-end; font-weight: 700; white-space: nowrap; }
+.pk-kcal small { font-weight: 400; font-size: .7rem; }
+.pk-h { margin: .9rem 0 .2rem; font-size: .85rem; color: var(--muted); }
+.pk-status { display: block; margin: .5rem 0 0; }
+.pk-sel h3 { margin: 0; }
+.pk-qty { display: grid; grid-template-columns: 1fr 1.6fr; gap: .6rem; margin-top: .8rem; }
+.pk-qty input, .pk-qty select { font-size: 1.05rem; }
+.pk-quick { display: flex; flex-wrap: wrap; gap: .4rem; margin: -.1rem 0 .7rem; }
+.pk-quick button { padding: .3rem .7rem; border-radius: 99px; font-size: .85rem; }
+.pk-quick button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+.pk-tot { display: flex; align-items: center; gap: .9rem; background: var(--brand-soft); border-radius: 14px; padding: .75rem .9rem; margin-bottom: .8rem; }
+.pk-kc { display: flex; flex-direction: column; align-items: center; min-width: 4.2rem; }
+.pk-kc strong { font-size: 1.7rem; line-height: 1; }
+.pk-kc small { font-size: .75rem; }
+.pk-macs { display: grid; grid-template-columns: repeat(2, 1fr); gap: .35rem .9rem; flex: 1; }
+.pk-macs span { display: flex; flex-direction: column; }
+.pk-macs b { font-size: .95rem; }
+.pk-macs small { font-size: .72rem; }
+.pk-macs .p b { color: #d0587e; } .pk-macs .c b { color: #d99a1e; } .pk-macs .g b { color: #6f8fd8; } .pk-macs .fb b { color: #4c9a6a; }
+.fd-more:empty { display: none; }
+.pk-list li:first-child .result { border-top: 0; }
