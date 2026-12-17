@@ -2,11 +2,13 @@
 // - /api/sync: o app do celular guarda e busca os dados (senha SYNC_SENHA).
 // - /mcp/<MCP_SEGREDO>: conector para o Claude (ou ChatGPT, Le Chat...) conversar e ajustar o cardápio.
 // - Qualquer pessoa com o app cria a própria conexão (/api/entrar) e recebe senha e conector
-//   próprios, com limites por IP/dia e por conta/dia. A dona vê quem usa e abre/fecha (/api/convites). Cada conta só vê os próprios dados.
+//   próprios, com limites por IP/dia e por conta/dia. A dona só abre/fecha para pessoas novas (/api/convites).
+//   Cada conta só vê os próprios dados, gravados trancados (servidor/src/cofre.js): no banco, só o nome fica legível.
 import { mcp } from './mcp.js';
 import { nuvem, limparNuvem } from './nuvem.js';
 import { casa, limparCasas } from './casa.js';
 import { lerTudo, enfileirar, gravar } from './db.js';
+import { novaChave, abrirChave, trancar } from './cofre.js';
 import { healthOps } from '../../js/health.js';
 import { estadoMinimo } from '../../js/privacidade.js';
 
@@ -56,14 +58,37 @@ const aberto = async (env) => ((await env.DB.prepare("SELECT valor FROM config W
 async function quem(senha, env) {
   if (!senha) return null;
   if (env.SYNC_SENHA && igual(senha, env.SYNC_SENHA)) return { conta: null };
-  const row = await env.DB.prepare('SELECT id FROM contas WHERE token_hash = ?').bind(await sha256(senha)).first().catch(() => null);
-  return row ? { conta: row.id } : null;
+  const row = await env.DB.prepare('SELECT id, mcp FROM contas WHERE token_hash = ?').bind(await sha256(senha)).first().catch(() => null);
+  if (!row) return null;
+  return { conta: row.id, chave: await chaveDaConta(env, row, { token: senha }) };
+}
+
+/**
+ * Chave do cofre da pessoa, aberta com a senha do app (token) ou com o segredo do conector (mcp).
+ * Conta de antes do cofre: cria a chave na primeira vez que o app dela sincroniza, tranca o que
+ * já estava gravado e troca o segredo do conector guardado pelo hash dele.
+ */
+async function chaveDaConta(env, row, { token, mcp }) {
+  const ch = await env.DB.prepare('SELECT chave_token, chave_mcp FROM contas_chaves WHERE conta = ?').bind(row.id).first();
+  if (ch) return abrirChave(token ? ch.chave_token : ch.chave_mcp, token || mcp);
+  if (!token || String(row.mcp).startsWith('h:')) return null;
+  const { chave, embrulhos } = await novaChave(token, row.mcp);
+  const tudo = await lerTudo(env, row.id);
+  const stmts = [
+    env.DB.prepare('INSERT INTO contas_chaves (conta, chave_token, chave_mcp) VALUES (?, ?, ?)').bind(row.id, embrulhos[0], embrulhos[1]),
+    env.DB.prepare('UPDATE contas SET mcp = ? WHERE id = ?').bind('h:' + await sha256(row.mcp), row.id),
+  ];
+  if (tudo.estado) stmts.push(env.DB.prepare('UPDATE estado_conta SET json = ? WHERE conta = ?').bind(await trancar(chave, tudo.estado), row.id));
+  for (const o of tudo.ops) stmts.push(env.DB.prepare('UPDATE ops_conta SET json = ? WHERE id = ?').bind(await trancar(chave, o.op), o.id));
+  await env.DB.batch(stmts);
+  return chave;
 }
 const senhaDe = (req) => (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || req.headers.get('x-api-key') || '';
 
 async function apagarConta(env, conta) {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM contas WHERE id = ?').bind(conta),
+    env.DB.prepare('DELETE FROM contas_chaves WHERE conta = ?').bind(conta),
     env.DB.prepare('DELETE FROM estado_conta WHERE conta = ?').bind(conta),
     env.DB.prepare('DELETE FROM ops_conta WHERE conta = ?').bind(conta),
   ]);
@@ -76,7 +101,7 @@ async function sync(req, env) {
     if (!(await contar(env, `conta:${q.conta}`, LIMITES.pedidosPorConta))) return json({ erro: 'limite do dia' }, 429);
     await env.DB.prepare('UPDATE contas SET visto_em = ? WHERE id = ?').bind(new Date().toISOString(), q.conta).run();
   }
-  if (req.method === 'GET') return json({ ...(await lerTudo(env, q.conta)), papel: q.conta ? 'convidada' : 'dona' });
+  if (req.method === 'GET') return json({ ...(await lerTudo(env, q.conta, q.chave)), papel: q.conta ? 'convidada' : 'dona' });
   if (req.method === 'PUT') {
     let body;
     try { body = await req.json(); } catch { return json({ erro: 'JSON inválido' }, 400); }
@@ -85,33 +110,24 @@ async function sync(req, env) {
     const estado = q.conta ? estadoMinimo(body.estado, { hoje: new Date().toISOString().slice(0, 10) }) : body.estado;
     // Exame de sangue nunca fica no servidor (dado de saúde sensível), nem da dona.
     delete estado.exames;
-    if (!(await gravar(env, q.conta, estado, body.atualizadoEm, body.opsAplicadas))) return json({ erro: 'desatualizado' }, 409);
+    if (!(await gravar(env, q.conta, estado, body.atualizadoEm, body.opsAplicadas, q.chave))) return json({ erro: 'desatualizado' }, 409);
     return json({ ok: true });
   }
   return json({ erro: 'método' }, 405);
 }
 
-// Dona do servidor: GET mostra se está aberto para pessoas novas e quem usa; POST {aberto} abre/fecha;
-// DELETE ?conta=id tira uma pessoa (apaga a conta e os dados dela).
+// Dona do servidor: GET mostra se está aberto para pessoas novas; POST {aberto} abre/fecha.
+// Ela não vê quem usa: a lista de pessoas não sai do servidor.
 async function convites(req, env) {
   const q = await quem(senhaDe(req), env);
   if (!q) return json({ erro: 'senha' }, 401);
   if (q.conta) return json({ erro: 'só a dona do servidor' }, 403);
-  const lista = async () => {
-    const contas = (await env.DB.prepare('SELECT id, nome, criada_em, visto_em FROM contas ORDER BY criada_em').all()).results;
-    return json({ aberto: await aberto(env), contas, limites: LIMITES });
-  };
+  const lista = async () => json({ aberto: await aberto(env), limites: LIMITES });
   if (req.method === 'GET') return lista();
   if (req.method === 'POST') {
     let body = {};
     try { body = await req.json(); } catch { /* sem corpo */ }
     await env.DB.prepare("INSERT INTO config (chave, valor) VALUES ('aberto', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor").bind(body.aberto === false ? '0' : '1').run();
-    return lista();
-  }
-  if (req.method === 'DELETE') {
-    const conta = new URL(req.url).searchParams.get('conta');
-    if (!conta) return json({ erro: 'faltou conta' }, 400);
-    await apagarConta(env, conta);
     return lista();
   }
   return json({ erro: 'método' }, 405);
@@ -153,7 +169,11 @@ async function entrar(req, env) {
   const token = aleatorio(24);
   const segredo = aleatorio(18);
   const agora = new Date().toISOString();
-  await env.DB.prepare('INSERT INTO contas (id, nome, token_hash, mcp, criada_em, visto_em) VALUES (?, ?, ?, ?, ?, ?)').bind(id, nome, await sha256(token), segredo, agora, agora).run();
+  const { embrulhos } = await novaChave(token, segredo);
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO contas (id, nome, token_hash, mcp, criada_em, visto_em) VALUES (?, ?, ?, ?, ?, ?)').bind(id, nome, await sha256(token), 'h:' + await sha256(segredo), agora, agora),
+    env.DB.prepare('INSERT INTO contas_chaves (conta, chave_token, chave_mcp) VALUES (?, ?, ?)').bind(id, embrulhos[0], embrulhos[1]),
+  ]);
   const origem = new URL(req.url).origin;
   return json({ ok: true, url: origem, token, mcp: `${origem}/mcp/${segredo}` });
 }
@@ -168,7 +188,7 @@ async function saude(req, env) {
   let body;
   try { body = await req.json(); } catch { return json({ erro: 'JSON inválido' }, 400); }
   const ops = healthOps(body);
-  for (const op of ops) await enfileirar(env, op, q.conta);
+  for (const op of ops) await enfileirar(env, op, q.conta, q.chave);
   return json({ ok: true, recebidos: ops.length });
 }
 
@@ -187,10 +207,10 @@ export default {
     const m = url.pathname.match(/^\/mcp\/([^/]+)\/?$/);
     if (m) {
       if (env.MCP_SEGREDO && igual(m[1], env.MCP_SEGREDO)) return mcp(req, env);
-      const conta = await env.DB.prepare('SELECT id FROM contas WHERE mcp = ?').bind(m[1]).first().catch(() => null);
+      const conta = await env.DB.prepare('SELECT id, mcp FROM contas WHERE mcp = ? OR mcp = ?').bind('h:' + await sha256(m[1]), m[1]).first().catch(() => null);
       if (!conta) return new Response('Não encontrado', { status: 404 });
       if (!(await contar(env, `conta:${conta.id}`, LIMITES.pedidosPorConta))) return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Limite de uso do dia atingido. Volte amanhã.' } }, { status: 429 });
-      return mcp(req, env, conta.id);
+      return mcp(req, env, conta.id, await chaveDaConta(env, conta, { mcp: m[1] }));
     }
     if (url.pathname === '/') return new Response('Servidor do Nutri funcionando. O app fica no GitHub Pages.', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     return new Response('Não encontrado', { status: 404 });

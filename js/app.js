@@ -3368,8 +3368,8 @@ function renderNovaConexao() {
   return `<div class="nova-conexao">
     <p><b>Conecte o seu nutri à IA:</b> é grátis e leva um toque. Depois você conversa com ele no Claude, no ChatGPT ou no Le Chat, e ele ajusta o cardápio aqui sozinho.</p>
     <details class="convite-dados"><summary><b>O que vai para o servidor</b></summary>
-      <p class="hint">Para o nutri te ajudar, um resumo fica guardado no servidor do Nutri de Bolso, separado por pessoa. Quem cuida do servidor consegue, tecnicamente, ver esse resumo.</p>
-      <p><b>Vai:</b> nome, sexo, nascimento, altura, objetivo, peso e % de gordura (sem as medidas), notas do check-in das últimas 8 semanas, cardápio e o que você comeu e treinou nos últimos 14 dias, alimentos que não come e alergias.</p>
+      <p class="hint">Só vai o necessário para a IA conversar com o app e mudar o seu plano. Fica guardado <b>trancado</b>: só abre com a senha do seu app ou com o endereço do seu conector, que só você tem. Quem cuida do servidor vê apenas o seu nome.</p>
+      <p><b>Vai:</b> nome, sexo, nascimento, altura, país, objetivo, peso e % de gordura (sem as medidas), pesos das últimas 4 semanas, cardápio e o que você comeu e treinou nos últimos 7 dias, alimentos que não come e alergias.</p>
       <p><b>Não vai:</b> fotos, dobras e medidas do corpo, ciclo menstrual, sintomas, remédios e canetas, receitas dos livros. Isso fica só no seu celular.</p>
       <p class="hint">Você pode apagar tudo do servidor quando quiser, aqui em Conexões. Contas sem uso por 90 dias são apagadas sozinhas.</p>
     </details>
@@ -3401,14 +3401,10 @@ function renderConvites() {
   if (!ui.conv && !ui.convBusy && !ui.convErro) setTimeout(() => carregarPessoas('GET'), 0);
   const c = ui.conv;
   return `<section class="card">
-    <h2>👥 Pessoas usando o nutri</h2>
-    <p class="hint">Qualquer pessoa que instalar o app pode conectar o nutri à IA pelo seu servidor, em 👤 → Conexões. Cada uma tem a própria conexão, com os dados separados dos seus.</p>
+    <h2>🚪 Pessoas novas no nutri</h2>
     ${ui.convErro ? `<p class="error">${esc(ui.convErro)}</p><button class="small" data-act="conv-recarregar">Tentar de novo</button>` : !c ? '<p class="hint">Carregando…</p>' : `
       <label class="check"><input type="checkbox" data-act="conv-aberto" ${c.aberto ? 'checked' : ''}> Aceitar pessoas novas</label>
-      <h3 style="margin-top:1rem">Conectadas (${c.contas.length})</h3>
-      ${c.contas.length ? `<ul class="convidados">${c.contas.map((p) => `<li><span>${esc(p.nome)} <small class="muted">desde ${new Date(p.criada_em).toLocaleDateString('pt-BR')}${p.visto_em ? ` · usou em ${new Date(p.visto_em).toLocaleDateString('pt-BR')}` : ''}</small></span><button class="link danger" data-act="conv-tirar" data-id="${esc(p.id)}" data-nome="${esc(p.nome)}">Tirar</button></li>`).join('')}</ul>` : '<p class="hint">Ninguém ainda.</p>'}
-      <p class="hint">🔒 De cada pessoa, o servidor guarda só um resumo (perfil básico, peso, cardápio e os últimos 14 dias), sem fotos, medidas, ciclo nem remédios. Cada uma pode apagar os próprios dados, e contas sem uso por 90 dias somem sozinhas.</p>
-      <p class="hint">Para o plano grátis da Cloudflare não estourar: até ${c.limites?.contasPorIp ?? 3} conexões novas por internet por dia, ${c.limites?.contasPorDia ?? 100} por dia no total e ${c.limites?.contasMax ?? 1000} no máximo.</p>`}
+      <p class="hint">Desmarque se não quiser que mais ninguém conecte o nutri à IA. Quem já conectou continua usando. Só você vê esta opção.</p>`}
   </section>`;
 }
 
@@ -3419,7 +3415,7 @@ function renderMeusDados() {
   const saude = !!state.prefs?.compartilharSaude;
   return `<section class="card">
     <h2>🔒 Seus dados no servidor</h2>
-    <p class="hint">Só um resumo vai para o servidor do Nutri de Bolso: perfil básico, peso e % de gordura, notas do check-in (8 semanas), cardápio e o que comeu e treinou nos últimos 14 dias. Fotos, medidas, ciclo e remédios ficam só aqui no celular.</p>
+    <p class="hint">Só o necessário para a IA conversar com o app e mudar o seu plano: perfil básico, peso e % de gordura, pesos das últimas 4 semanas, cardápio e o que comeu e treinou nos últimos 7 dias. Fica trancado no servidor: só abre com a senha do seu app ou com o seu conector. Quem cuida do servidor vê apenas o seu nome. Fotos, medidas, exames, ciclo e remédios ficam só aqui no celular.</p>
     <label class="check"><input type="checkbox" data-act="compartilhar-saude" ${saude ? 'checked' : ''}> Mandar também ciclo menstrual, sintomas e caneta/remédio, para o nutri adaptar o plano</label>
     <button class="danger small" data-act="apagar-minha-conta">Apagar meus dados do servidor</button>
     <p class="hint">Apaga a sua conta e tudo o que está no servidor. O app continua funcionando no celular, sem o nutri na IA.</p>
@@ -4203,7 +4199,6 @@ document.addEventListener('click', (e) => {
       apagarMinhaConta(syncConfig()).then(() => { setSyncConfig(null); ui.syncStatus = ''; toast('Seus dados foram apagados do servidor.'); render(); }).catch((e) => toast(e.message));
       return;
     case 'conv-recarregar': ui.convErro = ''; return carregarPessoas('GET');
-    case 'conv-tirar': if (confirm(`Tirar ${el.dataset.nome}? A conexão dela para de funcionar e os dados dela no servidor são apagados (no celular dela continuam).`)) carregarPessoas('DELETE', `?conta=${encodeURIComponent(el.dataset.id)}`); return;
     case 'copiar-conector': copyText(syncConfig().mcp).then((ok) => toast(ok ? 'Endereço do conector copiado' : 'Não consegui copiar.')); return;
     case 'copiar-texto': copyText(el.dataset.t).then((ok) => toast(ok ? 'Copiado' : 'Não consegui copiar.')); return;
     case 'copiar-senha-hook': copyText(`Bearer ${syncConfig().token}`).then((ok) => toast(ok ? 'Copiado. Cole no valor do cabeçalho.' : 'Não consegui copiar.')); return;

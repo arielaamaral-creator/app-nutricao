@@ -1,9 +1,10 @@
-// Pessoas convidadas: só o mínimo que o nutri precisa vai para o servidor de quem convidou.
+// Pessoas que conectam o nutri à IA: só o mínimo que o nutri precisa vai para o servidor,
+// e lá fica trancado (servidor/src/cofre.js): só o nome é legível para quem cuida do servidor.
 // Usado no app (antes de enviar) e no servidor (ao gravar), para valer mesmo com app antigo.
 //
 // VAI: nome, sexo, nascimento, altura, objetivo e nível de atividade; o peso e o % de gordura
-// da última avaliação (sem dobras nem medidas); pesos dos check-ins das últimas 8 semanas;
-// os últimos 14 dias (refeições, água, treinos sem foto); plano, combinados, alimentos que
+// da última avaliação (sem dobras nem medidas); pesos dos check-ins das últimas 4 semanas;
+// os últimos 7 dias (refeições, água, treinos sem foto); plano, combinados, alimentos que
 // não come, alergias/restrições, suplementos, receitas próprias e anotações do nutri.
 // NÃO VAI: fotos (perfil, corpo, treino), dobras, circunferências, ciclo menstrual, sintomas,
 // caneta/remédios (só se a pessoa ligar "compartilharSaude"), livros de receitas, lembretes,
@@ -11,12 +12,12 @@
 
 import { evaluate } from './calc.js';
 
-export const DIAS_MANDADOS = 14;
-const SEMANAS_PESO = 8;
+export const DIAS_MANDADOS = 7;
+const SEMANAS_PESO = 4;
 
 const isoMenos = (hoje, dias) => { const d = new Date(hoje + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - dias); return d.toISOString().slice(0, 10); };
-const PERFIL = ['nome', 'sexo', 'nascimento', 'altura', 'atividade', 'objetivo', 'objetivos', 'atividadeAuto'];
-const TOPO = ['termos', 'excluded', 'customFoods', 'plan', 'prefs', 'nutriNotas', 'suplementos', 'receitas', 'atualizadoEm'];
+const PERFIL = ['nome', 'sexo', 'nascimento', 'altura', 'atividade', 'objetivo', 'objetivos', 'atividadeAuto', 'pais'];
+const TOPO = ['termos', 'excluded', 'customFoods', 'plan', 'prefs', 'nutriNotas', 'suplementos', 'receitas', 'paisAjuste', 'atualizadoEm'];
 // Check-in: peso e notas de 1 a 10 (sem o texto livre).
 const CHECKIN = ['id', 'data', 'peso', 'escala', 'adesao', 'agua', 'exercicio', 'sono', 'estresse', 'energia', 'fome', 'semana'];
 const DIA_FORA = ['sintomas', 'sintomasCaneta', 'fotos'];

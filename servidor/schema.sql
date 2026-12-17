@@ -39,6 +39,14 @@ CREATE TABLE IF NOT EXISTS ops_conta (
   criado_em TEXT NOT NULL,
   json TEXT NOT NULL
 );
+-- Chave do cofre de cada pessoa (servidor/src/cofre.js), embrulhada pela senha do app dela e
+-- pelo segredo do conector dela. O servidor não guarda nenhum dos dois, então não abre sozinho.
+-- contas.mcp guarda "h:" + hash do segredo do conector.
+CREATE TABLE IF NOT EXISTS contas_chaves (
+  conta TEXT PRIMARY KEY,
+  chave_token TEXT NOT NULL,
+  chave_mcp TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS ops_conta_conta ON ops_conta (conta, criado_em);
 
 -- Conta com e-mail e senha para guardar a cópia dos dados (servidor/src/nuvem.js).

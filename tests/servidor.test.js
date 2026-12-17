@@ -14,7 +14,7 @@ function fakeD1() {
     all: async () => ({ results: db.prepare(sql).all(...args) }),
     run: async () => { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes) } }; },
   });
-  return { prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.run(); return []; } };
+  return { db, prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.run(); return []; } };
 }
 
 const ORIGEM = 'https://nutri.exemplo.workers.dev';
@@ -64,12 +64,24 @@ test('qualquer pessoa conecta sem convite e cada uma vê só os próprios dados'
   const s = await call('/api/saude', { method: 'POST', senha: t, body: { steps: [{ start_time: '2026-12-16T09:00:00Z', count: 1200 }] } });
   assert.equal(s.json.recebidos, 1);
 
-  // Dona vê a lista, tira uma pessoa e fecha para novas.
+  // No banco, só o nome é legível: o resumo e a fila ficam trancados, e o conector fica só como hash.
+  const db = env.DB.db;
+  const conta = db.prepare("SELECT * FROM contas WHERE nome = 'Amiga'").get();
+  assert.ok(conta.mcp.startsWith('h:')); assert.ok(!conta.mcp.includes(segredo));
+  const gravado = db.prepare('SELECT json FROM estado_conta WHERE conta = ?').get(conta.id).json;
+  assert.ok(gravado.startsWith('c1:')); assert.ok(!gravado.includes('amiga'));
+  for (const o of db.prepare('SELECT json FROM ops_conta WHERE conta = ?').all(conta.id)) assert.ok(o.json.startsWith('c1:'));
+  // O conector abre o cofre dela e vê os dados.
+  const sit = await rpc(segredo, 'tools/call', { name: 'ver_situacao', arguments: {} });
+  assert.equal(sit.status, 200); assert.ok(!sit.json.error);
+
+  // A dona só abre/fecha para pessoas novas: não vê quem usa.
   const lista = (await call('/api/convites', { senha: 'senha-da-dona' })).json;
   assert.equal(lista.aberto, true);
-  assert.equal(lista.contas.length, 2); assert.equal(lista.contas[0].nome, 'Amiga');
-  await call(`/api/convites?conta=${lista.contas[0].id}`, { method: 'DELETE', senha: 'senha-da-dona' });
+  assert.equal(lista.contas, undefined);
+  assert.equal((await call('/api/minha-conta', { method: 'DELETE', senha: t })).status, 200);
   assert.equal((await call('/api/sync', { senha: t })).status, 401);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM contas_chaves WHERE conta = ?').get(conta.id).n, 0);
   assert.equal((await call('/api/sync', { senha: r2.json.token })).status, 200);
   const fechado = (await call('/api/convites', { method: 'POST', senha: 'senha-da-dona', body: { aberto: false } })).json;
   assert.equal(fechado.aberto, false);
@@ -108,4 +120,22 @@ test('convidada: servidor guarda só o mínimo, ela apaga a conta e contas parad
   assert.equal(await limparParadas(env, Date.now() + 89 * 864e5), 0);
   assert.ok(await limparParadas(env, Date.now() + 91 * 864e5) >= 1);
   assert.equal((await call('/api/sync', { senha: r2.token })).status, 401);
+});
+
+test('conta de antes do cofre: tranca tudo na primeira sincronização do app', async () => {
+  const db = env.DB.db;
+  db.prepare("INSERT INTO contas (id, nome, token_hash, mcp, criada_em, visto_em) VALUES ('velha', 'Velha', ?, 'seg-velho', '2026-12-16', '2026-12-16')")
+    .run((await import('node:crypto')).createHash('sha256').update('tok-velho').digest('hex'));
+  db.prepare("INSERT INTO estado_conta (conta, json, atualizado_em) VALUES ('velha', ?, '2026-12-16T10:00:00Z')").run(JSON.stringify({ profile: { nome: 'Velha' } }));
+  // Conector antigo funciona antes da migração (grava na fila sem tranca).
+  assert.equal((await rpc('seg-velho', 'tools/call', { name: 'registrar_agua', arguments: { valor: 200 } })).status, 200);
+  const r = (await call('/api/sync', { senha: 'tok-velho' })).json;
+  assert.equal(r.estado.profile.nome, 'Velha'); assert.equal(r.ops.length, 1);
+  assert.ok(db.prepare("SELECT json FROM estado_conta WHERE conta = 'velha'").get().json.startsWith('c1:'));
+  assert.ok(db.prepare("SELECT json FROM ops_conta WHERE conta = 'velha'").get().json.startsWith('c1:'));
+  assert.ok(db.prepare("SELECT mcp FROM contas WHERE id = 'velha'").get().mcp.startsWith('h:'));
+  // Depois: o mesmo conector continua funcionando, agora pelo cofre.
+  const w = await rpc('seg-velho', 'tools/call', { name: 'registrar_agua', arguments: { valor: 100 } });
+  assert.match(w.json.result.content[0].text, /100 ml/);
+  assert.equal((await call('/api/sync', { senha: 'tok-velho' })).json.ops.length, 2);
 });
