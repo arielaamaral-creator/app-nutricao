@@ -58,12 +58,12 @@ async function getJson(url, ms = 10000) {
   }
 }
 
-export async function searchOFF(q) {
+export async function searchOFF(q, pais = 'brazil') {
   const term = encodeURIComponent(q);
   const base = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${term}&search_simple=1&action=process&json=1&page_size=25&sort_by=unique_scans_n&fields=${OFF_FIELDS}`;
   try {
-    // Primeiro os produtos vendidos no Brasil; se vierem poucos, completa com os do mundo.
-    const br = await getJson(`${base}&tagtype_0=countries&tag_contains_0=contains&tag_0=brazil&lc=pt`);
+    // Primeiro os produtos vendidos no país onde a pessoa mora (Brasil por padrão); se vierem poucos, completa com os do mundo.
+    const br = await getJson(`${base}&tagtype_0=countries&tag_contains_0=contains&tag_0=${encodeURIComponent(pais || 'brazil')}&lc=pt`);
     let list = (br.products || []).map(offToFood).filter(Boolean);
     if (list.length < 8) {
       const world = await getJson(base).catch(() => ({ products: [] }));

@@ -1,6 +1,7 @@
 // Monta o cardápio do dia a partir das metas e da rotina.
 import { FOODS, FOOD_BY_ID } from './foods.js';
 import { refeicaoComFoco } from './exames.js';
+import { refeicaoDoPais } from './paises.js';
 
 // Estrutura das refeições. share = fração das calorias do dia.
 // tipo do slot: proteina, carb e gordura são ajustados para bater as metas;
@@ -579,8 +580,11 @@ export function portionLabel(food, g) {
 const chocDoce = (excluded) => ['chocolateLeite', 'chocolate70'].map((id) => FOOD_BY_ID[id]).find((f) => f && !excluded.includes(f.id)) || null;
 const CONFORTO_CARB = ['macarrao', 'mandioquinha', 'batata', 'polenta', 'batataDoce'];
 
-export function planDay(targets, day, excluded = [], prefs = {}) {
+export function planDay(targets, day, excludedUser = [], prefs = {}) {
   const dn = dayNumber(day.date);
+  // País onde mora (js/paises.js): o que é difícil de achar lá fica fora do que o app escolhe sozinho.
+  // A escolha dela (troca do dia, "sempre usar", receita escolhida) continua valendo.
+  const excluded = prefs.pais?.raros?.length ? [...new Set([...excludedUser, ...prefs.pais.raros])] : excludedUser;
   const meals = day.meals || {};
   // Refeições que ela escolheu não fazer ficam fora (com caneta também: a escolha dela vale).
   // Com caneta, as principais ficam um pouco menores (pouco volume de cada vez).
@@ -589,6 +593,7 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
   const SHARE_CANETA = { cafe: 0.2, lancheManha: 0.15, almoco: 0.25, lancheTarde: 0.17, jantar: 0.23 };
   const MEALS_ON = MEALS.filter((m) => !off.has(m.id)).map((m) => (m.id === 'jantar' && prefs.jantarLanche ? JANTAR_LANCHE : m))
     .map((m) => (prefs.caneta && SHARE_CANETA[m.id] ? { ...m, share: SHARE_CANETA[m.id] } : m))
+    .map((m) => (prefs.pais ? refeicaoDoPais(m, prefs.pais) : m))
     // Exame de sangue: mais alimentos que ajudam no que está baixo/alto (js/exames.js).
     .map((m) => (prefs.foco ? refeicaoComFoco(m, prefs.foco, dn) : m));
   const focoFav = new Set(prefs.foco?.favorecer || []);
@@ -614,7 +619,7 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     const cm = prefs.casa?.[meal.id];
     if (!cm || meal.lanche || day.receitas?.[meal.id] !== undefined) return null;
     const ids = [...Object.values(cm.slots || {}), ...(cm.receita ? [cm.receita] : [])];
-    return ids.every((id) => FOOD_BY_ID[id] && !excluded.includes(id)) ? cm : null;
+    return ids.every((id) => FOOD_BY_ID[id] && !excludedUser.includes(id)) ? cm : null;
   };
   // Receitas dos livros que o próprio app coloca no cardápio.
   const auto = {};
@@ -653,7 +658,7 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
       // Prato da casa: os mesmos alimentos de todo mundo; uma troca feita só por ela (tabela de substituição) vale por cima.
       for (const slot of meal.slots) {
         const o = day.overrides?.[`${meal.id}.${slot.key}`];
-        const id = o && FOOD_BY_ID[o] && !excluded.includes(o) ? o : cm.slots?.[slot.key];
+        const id = o && FOOD_BY_ID[o] && !excludedUser.includes(o) ? o : cm.slots?.[slot.key];
         foodsBySlot[slot.key] = id ? FOOD_BY_ID[id] : null;
       }
     } else meal.slots.forEach((slot, si) => {
@@ -663,7 +668,8 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
       else {
         // Semana do preparo: almoço e jantar ficam nas bases que serão cozidas de uma vez.
         const lote = prefs.lote && !meal.lanche && mealKind(meal) === 'principal' ? (prefs.lote[slot.key] || []).filter((id) => FOOD_BY_ID[id] && !excluded.includes(id)) : [];
-        foodsBySlot[slot.key] = pickFood(lote.length ? { ...slot, opcoes: lote } : slot, dn, mi, si, excluded, over);
+        foodsBySlot[slot.key] = over && FOOD_BY_ID[over] && !excludedUser.includes(over) ? FOOD_BY_ID[over]
+          : pickFood(lote.length ? { ...slot, opcoes: lote } : slot, dn, mi, si, excluded);
       }
       // Fase do ciclo pedindo conforto: jantar com carboidrato mais "abraço" (massa, purê, polenta).
       if (prefs.conforto && meal.id === 'jantar' && !meal.lanche && slot.key === 'carb' && !over) {
