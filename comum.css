@@ -179,6 +179,34 @@ label.check input { width: auto; margin-top: .2rem; }
 #aviso-atualizacao .aa-nao { margin: 0; }
 @keyframes aa-entra { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
 
+/* Exames de sangue */
+.ex-head { display: grid; grid-template-columns: 1.3fr 1fr 1.4fr; gap: .4rem; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.ex-row { display: grid; grid-template-columns: 1.3fr 1fr 1.4fr; gap: .4rem; align-items: center; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+.ex-row input { width: 100%; min-width: 0; margin: 0; padding: .45rem .5rem; }
+.ex-nome { display: flex; flex-direction: column; font-size: .9rem; margin: 0; }
+.ex-nome small { color: var(--muted); font-size: .72rem; }
+.ex-faixa { display: flex; align-items: center; gap: .25rem; }
+.ex-faixa span { color: var(--muted); font-size: .8rem; }
+.ex-mais summary { cursor: pointer; padding: .6rem 0; color: var(--brand); font-weight: 600; }
+.ex-lista { list-style: none; padding: 0; margin: .4rem 0 .8rem; display: grid; gap: .5rem; }
+.ex-lista li { padding: .6rem .7rem; border: 1px solid var(--line); border-radius: 12px; display: grid; gap: .15rem; }
+.ex-lista li.baixo, .ex-lista li.alto { border-color: #e0a24a; background: rgba(224, 162, 74, .08); }
+.ex-val { font-size: 1.1rem; font-weight: 700; }
+.ex-val small { font-weight: 400; color: var(--muted); font-size: .8rem; }
+.ex-chip { font-size: .75rem; padding: .15rem .55rem; border-radius: 999px; white-space: nowrap; font-weight: 600; }
+.ex-chip.ok { background: rgba(60, 160, 100, .15); color: #2f8a55; }
+.ex-chip.fora { background: rgba(224, 162, 74, .2); color: #a8650c; }
+.ex-chip.forte { background: rgba(200, 60, 60, .16); color: #b33232; }
+.ex-medico { border-left-color: #e0a24a; }
+.ex-foco { border-top: 1px solid var(--line); padding-top: .6rem; margin-top: .6rem; }
+.ex-foco h4 { margin: 0 0 .3rem; }
+.ex-foco h4 small { font-weight: 400; font-size: .78rem; }
+.ex-foco p { margin: .2rem 0; font-size: .92rem; }
+.ex-foco ul { margin: .3rem 0 0; padding-left: 1.1rem; font-size: .88rem; color: var(--muted); }
+.foco-tag { color: var(--brand); font-weight: 600; white-space: nowrap; }
+@media (prefers-color-scheme: dark) {
+  .ex-chip.ok { color: #7fd6a3; } .ex-chip.fora { color: #f0bd6e; } .ex-chip.forte { color: #f08a8a; }
+}
 /* Minha casa: cardápio dividido com quem mora junto */
 .casa-head .tips li { margin-bottom: .35rem; }
 .casa-pessoas { list-style: none; padding: 0; margin: .6rem 0; display: flex; flex-wrap: wrap; gap: .5rem; }

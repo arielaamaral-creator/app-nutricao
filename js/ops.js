@@ -4,6 +4,7 @@ import { applyProposal } from './chatcoach.js';
 import { emptyDay } from './snapshot.js';
 import { localDate } from './health.js';
 import { ACTIVITY_TYPES, estimateKcal } from './activity.js';
+import { FOCOS } from './exames.js';
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -64,6 +65,15 @@ export function applyOp(state, op) {
       if (op.de === 'steps' && d.passosRelogio?.[op.id] != null) { delete d.passosRelogio[op.id]; d.passos = Object.values(d.passosRelogio).reduce((a, b) => a + b, 0); }
     }
     return '';
+  }
+  // Nutri na IA leu um exame na conversa: chega só o foco (ex.: ferro), sem valores. Fica no aparelho.
+  if (op.tipo === 'foco') {
+    const focos = (op.focos || []).filter((id) => FOCOS[id]);
+    state.exames ||= { lista: [], ativo: true };
+    if (!focos.length) { delete state.exames.ia; return 'Foco do exame combinado com o nutri tirado'; }
+    state.exames.ia = { focos, data: op.data };
+    if (state.exames.ativo === false) state.exames.ativo = true;
+    return `Cardápio com mais alimentos para: ${focos.map((id) => FOCOS[id].nome).join(', ')}`;
   }
   if (op.tipo === 'proposta') {
     applyProposal(state, op.proposta);

@@ -83,6 +83,8 @@ async function sync(req, env) {
     if (!body?.estado || typeof body.estado !== 'object' || !body.atualizadoEm) return json({ erro: 'faltou estado' }, 400);
     // Convidada: grava só o mínimo, mesmo que um app antigo mande tudo.
     const estado = q.conta ? estadoMinimo(body.estado, { hoje: new Date().toISOString().slice(0, 10) }) : body.estado;
+    // Exame de sangue nunca fica no servidor (dado de saúde sensível), nem da dona.
+    delete estado.exames;
     if (!(await gravar(env, q.conta, estado, body.atualizadoEm, body.opsAplicadas))) return json({ erro: 'desatualizado' }, 409);
     return json({ ok: true });
   }

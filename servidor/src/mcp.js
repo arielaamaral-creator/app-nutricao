@@ -7,6 +7,7 @@ import { lerTudo, enfileirar } from './db.js';
 import { bookRecipes, searchBookRecipes, BOOK_CATEGORIES } from '../../js/recipes.js';
 import { generatePlan, planText, optionTotal } from '../../js/plan.js';
 import { FOOD_BY_ID } from '../../js/foods.js';
+import { FOCOS } from '../../js/exames.js';
 
 export const INSTRUCOES = `Nutri é o app de nutrição da pessoa. Nesta conversa você é a nutricionista de bolso dela.
 
@@ -22,7 +23,9 @@ Ferramentas:
 - Use anotar para guardar o que vale lembrar nas próximas conversas (rotina, preferências, alergias, o que funcionou), sem pedir licença.
 - Para montar o plano de refeições com opções, use montar_plano (2 a 4 opções por refeição, com_receitas para incluir receitas do acervo). Depois ajuste opções uma a uma com definir_opcao conforme o que ela gosta e a rotina dela. Explique o plano em linguagem simples e pergunte antes de montar ou trocar.
 - Para ideias de refeição, use buscar_receitas: são as receitas do acervo pessoal, com calorias e macros. Diga o nome e a página do livro (algumas fichas não têm preparo completo) e que ela pode escolher no app em Hoje → Usar uma receita.
-- Use só ids de alimentos e refeições que aparecem em ver_situacao. As mudanças aparecem no app quando ela abrir.`;
+- Use só ids de alimentos e refeições que aparecem em ver_situacao. As mudanças aparecem no app quando ela abrir.
+
+Exame de sangue: se ela anexar um exame (foto ou PDF) e pedir para melhorar a alimentação, leia os resultados e compare com a faixa de referência do próprio laudo. Explique em linguagem simples o que cada resultado fora da faixa costuma ter a ver com a alimentação, SEM dar diagnóstico, SEM indicar remédio, suplemento ou dose. Para todo resultado fora da faixa, diga para levar o exame ao médico ou nutricionista; se estiver bem fora, recomende marcar consulta logo. Depois diga quais nutrientes o cardápio vai priorizar e pergunte se pode; com o sim, use focar_nutrientes. Não guarde valores do exame com anotar e não repita os números depois: o exame é dado de saúde sensível e fica só no aparelho dela (focar_nutrientes manda só o nome do foco). Resultados sem relação com comida (tireoide, rins, fígado, sódio) ficam só com o aviso de procurar o médico.`;
 
 const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
@@ -36,6 +39,7 @@ const EXTRAS = [
   { name: 'definir_opcao', description: 'Cria ou troca uma opção de uma refeição do Meu plano. refeicao = id da refeição (entre colchetes no plano de ver_situacao); numero = número da opção a trocar (0 = nova opção); itens = alimentos (ids da lista ou r_l_... das receitas) e gramas (receita: 100 g = 1 porção). Pergunte antes.', inputSchema: { type: 'object', properties: { refeicao: { type: 'string' }, numero: { type: 'integer', minimum: 0 }, nome: { type: 'string' }, itens: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, gramas: { type: 'number' } }, required: ['id', 'gramas'], additionalProperties: false } } }, required: ['refeicao', 'numero', 'nome', 'itens'], additionalProperties: false } },
   num('registrar_agua', 'Soma água bebida hoje, em ml (valor).'),
   num('registrar_peso', 'Registra o peso de hoje em kg (valor).'),
+  { name: 'focar_nutrientes', description: `Depois de ler um exame de sangue que ela anexou (e ela concordar), faz o cardápio automático escolher mais vezes alimentos que ajudam nesses focos e menos os que atrapalham. Não manda valores do exame, só os focos. Lista vazia tira o foco. Focos: ${Object.entries(FOCOS).map(([k, v]) => `${k} (${v.nome})`).join(', ')}. Use glicemia para glicose/glicada/insulina altas, colesterol para total/LDL altos, hdl para HDL baixo, trigliceridios e acidoUrico para altos; os outros para baixos.`, inputSchema: { type: 'object', properties: { focos: { type: 'array', items: { type: 'string', enum: Object.keys(FOCOS) } } }, required: ['focos'], additionalProperties: false } },
   { name: 'link_de_conexao', description: 'Gera o link que conecta o app Nutri de Bolso de um celular ou computador a este servidor, sem digitar senha. Use quando ela pedir para conectar o app ou um aparelho novo. O link leva a senha: entregue só para ela.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
 ];
 
@@ -118,6 +122,14 @@ export async function executar(nome, args, env) {
     if (!(kg >= 25 && kg <= 350)) return 'Erro: informe o peso em kg.';
     await enfileirar(env, { tipo: 'peso', data: hoje, kg }, env.CONTA || null);
     return `Feito: peso de ${kg} kg registrado hoje.`;
+  }
+  if (nome === 'focar_nutrientes') {
+    const focos = [...new Set((args.focos || []).map(String))].filter((id) => FOCOS[id]);
+    if ((args.focos || []).length && !focos.length) return `Erro: foco desconhecido. Use: ${Object.keys(FOCOS).join(', ')}.`;
+    await enfileirar(env, { tipo: 'foco', data: hoje, focos }, env.CONTA || null);
+    if (!focos.length) return 'Feito: o foco do exame sai do cardápio quando ela abrir o app.';
+    const det = focos.map((id) => `${FOCOS[id].nome}: mais ${FOCOS[id].favorecer.slice(0, 6).map((f) => FOOD_BY_ID[f]?.nome || f).join(', ')}${FOCOS[id].reduzir.length ? `; menos ${FOCOS[id].reduzir.slice(0, 4).map((f) => FOOD_BY_ID[f]?.nome || f).join(', ')}` : ''}`).join('\n');
+    return `Feito. Quando ela abrir o app, o cardápio automático passa a priorizar (os alimentos aparecem com 🩸 e a explicação fica em Corpo → Exames; o servidor não guarda o foco depois que o app aplica):\n${det}\n\nDicas de cada foco que valem passar para ela:\n${focos.map((id) => FOCOS[id].dicas.map((d) => `- ${d}`).join('\n')).join('\n')}\n\nLembre: sem diagnóstico e sem suplemento; resultado fora da faixa → médico ou nutricionista. Se ela segue o Meu plano, sugira trocas com definir_opcao em vez de esperar mudança automática.`;
   }
   if (nome === 'anotar') {
     const texto = String(args.texto || '').trim().slice(0, 300);

@@ -1,5 +1,6 @@
 // Monta o cardápio do dia a partir das metas e da rotina.
 import { FOODS, FOOD_BY_ID } from './foods.js';
+import { refeicaoComFoco } from './exames.js';
 
 // Estrutura das refeições. share = fração das calorias do dia.
 // tipo do slot: proteina, carb e gordura são ajustados para bater as metas;
@@ -587,7 +588,10 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
   const fixos = prefs.fixos || {};
   const SHARE_CANETA = { cafe: 0.2, lancheManha: 0.15, almoco: 0.25, lancheTarde: 0.17, jantar: 0.23 };
   const MEALS_ON = MEALS.filter((m) => !off.has(m.id)).map((m) => (m.id === 'jantar' && prefs.jantarLanche ? JANTAR_LANCHE : m))
-    .map((m) => (prefs.caneta && SHARE_CANETA[m.id] ? { ...m, share: SHARE_CANETA[m.id] } : m));
+    .map((m) => (prefs.caneta && SHARE_CANETA[m.id] ? { ...m, share: SHARE_CANETA[m.id] } : m))
+    // Exame de sangue: mais alimentos que ajudam no que está baixo/alto (js/exames.js).
+    .map((m) => (prefs.foco ? refeicaoComFoco(m, prefs.foco, dn) : m));
+  const focoFav = new Set(prefs.foco?.favorecer || []);
   let consumed = { kcal: 0, p: 0, c: 0, f: 0 };
   let pendingShare = 0;
   for (const m of MEALS_ON) {
@@ -699,6 +703,7 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     }
     if (fixouG) built.total = sumMacros(built.items);
     if (doce && !recipe) built.conforto = true;
+    if (focoFav.size) for (const it of built.items) if (focoFav.has(it.food.id)) it.foco = true;
     // Almoço que passou da meta (porções mínimas + um docinho combinado) desconta do jantar; o que faltou vai junto.
     if (main) carry = { p: target.p - built.total.p, c: target.c - built.total.c, f: target.f - built.total.f };
     else carry = { p: carry.p + base.p - built.total.p, c: carry.c + base.c - built.total.c, f: carry.f + base.f - built.total.f };

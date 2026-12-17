@@ -35,6 +35,7 @@ import { applyOp } from './ops.js';
 import { NIVEIS, COMPRAS, DOBRAS_O_QUE, CIRC_O_QUE, DICAS_MEDIR } from './avalguia.js';
 import { REMEDIOS, SINTOMAS_CANETA, adaptacaoCaneta, metasCaneta, diasDaDose, sintomasDoRemedio } from './caneta.js';
 import { SUPLEMENTOS, suplementosPorRefeicao, sugerirSuplementos } from './suplementos.js';
+import { MARCADORES, MARCADOR_BY_ID, FOCOS, analisarExame, ultimoExame, focoDoCardapio, lerLaudo, faixaDe, focoTexto } from './exames.js';
 import { VONTADES, vontadeMacros, dicasDanos, vontadesSemana, tomVontade, TROCAS } from './vontades.js';
 import { PROTOCOLOS, protocolo, FASES as FASES_JEJUM, estadoJejum, relogio as relogioJejum, duracao as duracaoJejum, encerrar as encerrarJejum, resumoJejum, cuidadosJejum, icsDoJejum, agendarAviso as agendarAvisoJejum, avisarSeBateu as avisarJejum } from './jejum.js';
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
@@ -492,6 +493,7 @@ function renderToday() {
       ${targets.ajuste ? `<p class="hint">⚖️ ${esc(targets.ajuste)}</p>` : ''}
       ${targets.ciclo ? `<p class="hint">${FASES[cicloInfo(day.date)?.fase]?.emoji || '🌙'} Inclui +${fmt(targets.ciclo)} kcal de folga pela fase do ciclo e sintomas de hoje.</p>` : ''}
     </section>
+    ${exameAviso(day, own)}
     <h3 class="sec-title">Refeições ${isToday ? 'de hoje' : 'do dia'}</h3>
     <p class="hint sec-hint">${own ? 'Toque na refeição para ver as opções. O círculo marca como feita.' : 'Toque na refeição para ver os alimentos. O círculo marca como feita; o app redistribui o que falta.'}</p>` : `
     <section class="card empty">
@@ -898,7 +900,7 @@ function renderItem(meal, it, r) {
   const day = getDay(viewDate);
   const orig = own ? (it.trocadoDe ? FOOD_BY_ID[it.trocadoDe] : null) : FOOD_BY_ID[day.trocadoDe?.[`${meal.id}.${it.slot}`]] || null;
   const swapped = own ? !!it.trocadoDe : !!day.overrides?.[`${meal.id}.${it.slot}`];
-  const info = `<span><b>${it.suplemento ? '💊 ' : it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))} · ${fmt(it.kcal)} kcal${it.adicao ? ' · combinado com o nutri' : ''}</small>${it.food.receita ? `<small class="it-mac">P ${fmt(it.p)} g · C ${fmt(it.c)} g · G ${fmt(it.f)} g</small>` : ''}${swapped ? `<small class="troca-de">⇆ ${orig ? `no lugar de ${esc(orig.nome)}` : 'trocado hoje'}</small>` : ''}</span>`;
+  const info = `<span><b>${it.suplemento ? '💊 ' : it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))} · ${fmt(it.kcal)} kcal${it.adicao ? ' · combinado com o nutri' : ''}${it.foco ? ' · <span class="foco-tag">🩸 pelo exame</span>' : ''}</small>${it.food.receita ? `<small class="it-mac">P ${fmt(it.p)} g · C ${fmt(it.c)} g · G ${fmt(it.f)} g</small>` : ''}${swapped ? `<small class="troca-de">⇆ ${orig ? `no lugar de ${esc(orig.nome)}` : 'trocado hoje'}</small>` : ''}</span>`;
   if (fixo) return `<li><div class="ms-item">${info}${it.adicao ? `<button class="link" data-act="adicao-del" data-meal="${meal.id}" data-food="${it.food.id}">Tirar</button>` : ''}</div></li>`;
   return `<li class="${open ? 'troca-on' : ''}">
     <button class="ms-item ms-tap" data-act="troca-open" data-key="${esc(key)}" aria-expanded="${open}">${info}<span class="troca-pill">${open ? 'Fechar' : '⇆ Trocar'}</span></button>
@@ -1778,6 +1780,142 @@ function indicadoresSaude(cur, ref) {
     ${rows.map(([l, v, d, faixaNome, cls, down, dec]) => `<div class="ind-row"><div><span>${l}</span>${faixaNome ? `<small class="fx ${cls}">${faixaNome}</small>` : ''}</div><div class="ind-v"><b>${v}</b> ${ARROW(d, down, false, dec || 1)}</div></div>`).join('')}
     <p class="hint">Referências gerais (OMS e diretrizes brasileiras). Servem de orientação, não de diagnóstico.</p>
   </section>`;
+}
+
+// ---------- Exames de sangue (js/exames.js) ----------
+// Fica só neste aparelho. O app não diagnostica nem indica suplemento: só ajusta os alimentos.
+const EX_COMUNS = ['hemoglobina', 'ferritina', 'b12', 'vitD', 'glicose', 'hba1c', 'colTotal', 'ldl', 'hdl', 'trig'];
+const nomeCurto = (id) => (FOOD_BY_ID[id]?.nome || id).replace(/\s*\(.*?\)/, '').replace(/ (cozid[oa]|grelhad[oa]|natural|desnatad[oa]|em flocos|integral cozido)$/i, '').toLowerCase();
+const numBR = (v) => (v == null || v === '' ? '' : String(v).replace('.', ','));
+function exState() { state.exames ||= { lista: [], ativo: true }; state.exames.lista ||= []; return state.exames; }
+
+function exameAviso(day, own) {
+  const foco = focoDoCardapio(state, day.date);
+  if (!foco) return '';
+  return `<a class="card hint-card exame-aviso" href="#exames"><span>🩸</span><span>${own
+    ? `Pelo seu exame, priorize alimentos com ${esc(focoTexto(foco))}. Você segue o Meu plano, então as opções não mudam sozinhas.`
+    : `Cardápio ajustado pelo seu exame: ${esc(focoTexto(foco))}. Os alimentos marcados com 🩸 entram por isso.`}</span><span class="chev">›</span></a>`;
+}
+
+function exameForm(D) {
+  const sexo = state.profile.sexo;
+  const abertos = new Set(D.resultados.map((r) => r.marcador));
+  if (!abertos.size) EX_COMUNS.forEach((id) => abertos.add(id));
+  const val = (id) => D.resultados.find((r) => r.marcador === id) || {};
+  const row = (m) => {
+    const r = val(m.id), pad = m.ref[sexo === 'M' ? 'M' : 'F'];
+    const ph = (x) => (x == null || x === 0 || x >= 999 ? '' : numBR(x));
+    return `<div class="ex-row">
+      <label class="ex-nome">${esc(m.nome)}<small>${esc(r.unidade || m.un)}</small></label>
+      <input name="v_${m.id}" inputmode="decimal" value="${esc(numBR(r.valor))}" placeholder="resultado" aria-label="${esc(m.nome)}: resultado">
+      <span class="ex-faixa"><input name="min_${m.id}" inputmode="decimal" value="${esc(numBR(r.min))}" placeholder="${ph(pad[0]) || 'mín.'}" aria-label="Mínimo da referência"><span>a</span><input name="max_${m.id}" inputmode="decimal" value="${esc(numBR(r.max))}" placeholder="${ph(pad[1]) || 'máx.'}" aria-label="Máximo da referência"></span>
+      <input type="hidden" name="u_${m.id}" value="${esc(r.unidade || m.un)}">
+    </div>`;
+  };
+  const prim = MARCADORES.filter((m) => abertos.has(m.id)), resto = MARCADORES.filter((m) => !abertos.has(m.id));
+  return `<section class="card">
+    <h3>${D.origem === 'pdf' ? '📄 Confira o que o app leu' : '✏️ Digite os resultados'}</h3>
+    <p class="hint">${D.origem === 'pdf'
+      ? `Achei ${D.resultados.length} resultado${D.resultados.length === 1 ? '' : 's'} no PDF. Confira com o laudo: cada laboratório escreve de um jeito. Corrija o que estiver errado e apague o que não for.`
+      : 'Preencha só os que você tem. Não precisa de todos.'} A faixa é o "valor de referência" do laudo; se deixar em branco, o app usa a faixa comum para adultos (em cinza).</p>
+    <form data-form="exame" class="stack">
+      <label>Data da coleta <input name="data" type="text" inputmode="numeric" data-mask="data" maxlength="10" placeholder="dd/mm/aaaa" value="${esc(D.data ? isoParaBR(D.data) : '')}" required></label>
+      <div class="ex-head"><span>Exame</span><span>Resultado</span><span>Referência</span></div>
+      ${prim.map(row).join('')}
+      ${resto.length ? `<details class="ex-mais"><summary>Mais exames (${resto.length})</summary>${resto.map(row).join('')}</details>` : ''}
+      <div class="row"><button class="primary">Salvar exame</button><button type="button" data-act="exame-cancelar">Cancelar</button></div>
+    </form>
+  </section>`;
+}
+
+function exameAnalise(ex) {
+  const A = analisarExame(ex, state.profile.sexo);
+  const E = exState();
+  const own = usingOwnPlan();
+  const chip = (i) => i.status === 'ok' ? '<span class="ex-chip ok">✓ na faixa</span>' : `<span class="ex-chip ${i.bemFora ? 'forte' : 'fora'}">${i.status === 'baixo' ? '↓ abaixo' : '↑ acima'}</span>`;
+  const faixaTxt = (i) => i.min != null && i.min > 0 && i.max != null && i.max < 999 ? `${numBR(i.min)} a ${numBR(i.max)}` : i.max != null && i.max < 999 ? `até ${numBR(i.max)}` : i.min != null ? `acima de ${numBR(i.min)}` : '';
+  return `
+    ${A.fora.length ? `<section class="card callout ex-medico">
+      <strong>⚕️ ${A.fora.length === 1 ? '1 resultado fora' : `${A.fora.length} resultados fora`} da faixa de referência</strong>
+      <p>${A.bemFora ? '<b>Algum resultado está bem fora da faixa: vale marcar consulta logo.</b> ' : ''}Converse com seu médico ou nutricionista sobre ${A.fora.length === 1 ? 'ele' : 'eles'}: só um profissional pode dizer o que significa para você e se precisa de algum tratamento ou suplemento. Enquanto isso, o app ajusta os alimentos do seu cardápio.</p>
+    </section>` : A.itens.length ? `<section class="card callout"><strong>✓ Tudo na faixa de referência</strong><p class="hint">Seu cardápio segue normal. Continue levando seus exames ao médico ou nutricionista.</p></section>` : ''}
+    <section class="card">
+      <div class="row-between"><h3>Exame de ${dateBR(ex.data)}</h3><small>${ex.origem === 'pdf' ? '📄 PDF' : '✏️ digitado'}</small></div>
+      <ul class="ex-lista">${A.itens.map((i) => `<li class="${i.status}">
+        <div class="row-between"><b>${esc(i.m.nome)}</b>${chip(i)}</div>
+        <div class="row-between"><span class="ex-val">${esc(numBR(i.valor))} <small>${esc(i.unidade || i.m.un)}</small></span><small class="muted">ref. ${esc(faixaTxt(i))}${i.doLab ? '' : ' (comum)'}</small></div>
+        <small class="muted">${esc(i.m.oque)}</small>
+      </li>`).join('')}</ul>
+      <div class="row"><button data-act="exame-editar" data-id="${ex.id}">Corrigir</button><button class="danger" data-act="exame-del" data-id="${ex.id}">Apagar</button></div>
+    </section>
+    ${A.focos.length ? `<section class="card ex-focos">
+      <h3>🍽️ Como seu cardápio muda</h3>
+      <label class="check"><input type="checkbox" data-act="exame-ativo" ${E.ativo !== false ? 'checked' : ''}> Ajustar meu cardápio pelo exame</label>
+      ${own ? '<p class="hint">Você segue o Meu plano, então o app não troca suas opções sozinho. Use a lista abaixo para escolher as opções e trocas que mais ajudam.</p>' : '<p class="hint">Nada de dieta nova: as mesmas refeições, escolhendo mais vezes os alimentos que ajudam. No Plano, eles aparecem com 🩸.</p>'}
+      ${A.focos.map((f) => `<div class="ex-foco">
+        <h4>${f.emoji} ${esc(f.nome)} <small class="muted">por: ${esc([...new Set(f.por)].join(', '))}</small></h4>
+        <p><b>Mais vezes:</b> ${esc(f.favorecer.slice(0, 9).map(nomeCurto).join(', '))}.</p>
+        ${f.reduzir.length ? `<p><b>Menos vezes:</b> ${esc(f.reduzir.map(nomeCurto).join(', '))}.</p>` : ''}
+        <ul>${f.dicas.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>
+      </div>`).join('')}
+    </section>` : ''}`;
+}
+
+function renderExames() {
+  const E = exState();
+  const D = ui.exDraft;
+  const lista = [...E.lista].sort((a, b) => b.data.localeCompare(a.data));
+  const ver = lista.find((x) => x.id === ui.exVer) || lista[0];
+  const intro = `<section class="card">
+    <h2>🩸 Exames de sangue</h2>
+    <p>Mande o PDF do laudo ou digite os resultados. O app compara com a faixa de referência e ajusta os <b>alimentos</b> do seu cardápio para ajudar no que está baixo ou alto.</p>
+    <p class="hint">🔒 O exame fica <b>só neste aparelho</b>: não vai para o servidor nem para a sincronização. O app não dá diagnóstico e não indica remédio nem suplemento. Resultado fora da faixa: converse com seu médico ou nutricionista.</p>
+    ${D ? '' : `<div class="row">
+      <label class="button primary file-btn">${ui.exLendo ? 'Lendo o PDF…' : '📄 Enviar PDF do exame'}<input type="file" accept="application/pdf,.pdf" data-act="exame-pdf" hidden ${ui.exLendo ? 'disabled' : ''}></label>
+      <button data-act="exame-digitar">✏️ Digitar resultados</button>
+    </div>
+    <p class="hint">Só tem foto do exame? Digite os números aqui, ou mande a foto para o nutri na IA (veja abaixo).</p>`}
+  </section>`;
+  const ia = E.ia?.focos?.length ? `<p>Combinado com o nutri em ${dateBR(E.ia.data)}: <b>${esc(E.ia.focos.map((id) => FOCOS[id]?.nome).filter(Boolean).join(', '))}</b>. <button class="link danger" data-act="exame-ia-del">Tirar</button></p>` : '';
+  const viaIa = `<section class="card">
+    <h3>🤖 Pelo nutri na IA</h3>
+    <p class="hint">Na conversa com o nutri (Claude, ChatGPT ou outra IA conectada em 👤 → Conexões), anexe a foto ou o PDF do exame e peça para ajustar a alimentação. A IA lê o exame na conversa e manda para o app só o foco (por exemplo, "ferro" ou "vitamina D"), nunca os valores. O exame fica na conversa da IA, sob as regras de privacidade dela.</p>
+    ${ia}
+  </section>`;
+  const hist = lista.length > 1 ? `<section class="card"><h3>Exames anteriores</h3><ul class="plain">${lista.map((x) => { const n = analisarExame(x, state.profile.sexo).fora.length; return `<li class="row-between"><button class="link" data-act="exame-ver" data-id="${x.id}">${x === ver ? '▸ ' : ''}${dateBR(x.data)}</button><small class="muted">${x.resultados.length} resultados · ${n ? `${n} fora da faixa` : 'tudo na faixa'}</small></li>`; }).join('')}</ul></section>` : '';
+  return intro + (D ? exameForm(D) : ver ? exameAnalise(ver) : '') + viaIa + hist;
+}
+
+async function lerExamePdf(file) {
+  if (!file) return;
+  ui.exLendo = true; render();
+  try {
+    const texto = await pdfToText(file);
+    const r = lerLaudo(texto, state.profile.sexo);
+    if (!r.resultados.length) toast('Não achei resultados nesse PDF (pode ser uma imagem escaneada). Digite os números.');
+    ui.exDraft = { origem: r.resultados.length ? 'pdf' : 'manual', data: r.data && r.data <= todayStr() ? r.data : '', resultados: r.resultados };
+  } catch {
+    toast('Não consegui abrir esse PDF. Digite os resultados.');
+    ui.exDraft = { origem: 'manual', data: '', resultados: [] };
+  } finally { ui.exLendo = false; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+}
+
+function salvarExame(form) {
+  const fd = new FormData(form);
+  const data = brParaISO(fd.get('data'));
+  if (!data) { const i = form.querySelector('[name=data]'); i.setCustomValidity('Digite a data no formato dd/mm/aaaa.'); i.reportValidity(); return; }
+  const n = (v) => { const t = String(v ?? '').trim().replace(/\s/g, ''); if (!t) return null; const x = parseFloat(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); return Number.isFinite(x) ? x : null; };
+  const resultados = MARCADORES.map((m) => ({ marcador: m.id, valor: n(fd.get('v_' + m.id)), unidade: String(fd.get('u_' + m.id) || m.un), min: n(fd.get('min_' + m.id)), max: n(fd.get('max_' + m.id)) }))
+    .filter((r) => r.valor != null && r.valor >= 0);
+  if (!resultados.length) return toast('Preencha pelo menos um resultado.');
+  const E = exState();
+  const D = ui.exDraft;
+  const ex = { id: D.id || Date.now().toString(36), data, origem: D.origem, resultados };
+  E.lista = [...E.lista.filter((x) => x.id !== ex.id), ex];
+  ui.exDraft = null; ui.exVer = ex.id;
+  const A = analisarExame(ex, state.profile.sexo);
+  toast(A.focos.length ? 'Exame salvo. Seu cardápio foi ajustado.' : 'Exame salvo.');
+  persist(); window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function renderCorpo() {
@@ -3538,11 +3676,11 @@ async function sendChatMessage(text) {
 function scrollChat() { if (route() === 'conversar') window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
 
 // ---------- Render e eventos ----------
-const ROUTES = { casa: renderCasa, inicio: renderInicio, vontade: renderVontade, jejum: renderJejum, hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, preparo: renderPreparo, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
-const NAV_OF = { casa: 'hoje', hoje: 'hoje', vontade: 'hoje', guia: 'hoje', compras: 'hoje', preparo: 'hoje', plano: 'hoje', receitas: 'hoje', alimentos: 'hoje', importar: 'hoje', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
+const ROUTES = { exames: renderExames, casa: renderCasa, inicio: renderInicio, vontade: renderVontade, jejum: renderJejum, hoje: renderToday, avaliacao: renderAssessment, alimentos: renderFoods, evolucao: renderProgress, perfil: renderProfile, guia: renderGuide, compras: renderShopping, preparo: renderPreparo, plano: renderPlanEditor, adicionar: renderAdd, receitas: renderRecipes, conversar: renderChat, importar: renderImport, corpo: renderCorpo, treino: renderTreino };
+const NAV_OF = { exames: 'corpo', casa: 'hoje', hoje: 'hoje', vontade: 'hoje', guia: 'hoje', compras: 'hoje', preparo: 'hoje', plano: 'hoje', receitas: 'hoje', alimentos: 'hoje', importar: 'hoje', adicionar: 'hoje', avaliacao: 'corpo', evolucao: 'corpo', corpo: 'corpo', treino: 'treino', conversar: 'conversar' };
 const SUBNAV = {
   hoje: [['hoje', 'Do dia'], ['plano', 'Meu plano'], ['receitas', 'Receitas'], ['alimentos', 'Alimentos'], ['compras', 'Compras'], ['preparo', 'Preparo'], ['casa', 'Casa'], ['guia', 'Guias']],
-  corpo: [['corpo', 'Resumo'], ['avaliacao', 'Nova avaliação'], ['evolucao', 'Check-in']],
+  corpo: [['corpo', 'Resumo'], ['avaliacao', 'Nova avaliação'], ['evolucao', 'Check-in'], ['exames', 'Exames']],
 };
 function subnav(r) {
   const g = SUBNAV[NAV_OF[r]];
@@ -3559,7 +3697,7 @@ function render() {
   if (sub) html = sub + html.replace(/<a class="back" href="#(hoje|plano)">‹ Voltar<\/a>/, '');
   $('#view').innerHTML = html;
   const tabs = $('.subnav');
-  if (tabs && (r==='guia' || r==='compras' || r==='preparo' || r==='casa')) tabs.scrollLeft=tabs.scrollWidth;
+  if (tabs && (r==='guia' || r==='compras' || r==='preparo' || r==='casa' || r==='exames')) tabs.scrollLeft=tabs.scrollWidth;
   const sp = $('#splash');
   if (sp && !sp.dataset.out) { sp.dataset.out = '1'; setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); }, 700); }
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (NAV_OF[r] || r)));
@@ -3858,6 +3996,8 @@ function prefsDoDia(day) {
   let pr = ad?.conforto ? { ...state.prefs, sabor: 'doce', conforto: true } : state.prefs;
   if (state.caneta?.usa) pr = { ...pr, caneta: true };
   if ((state.suplementos || []).length) pr = { ...pr, suplementos: suplementosPorRefeicao(state.suplementos) };
+  const foco = focoDoCardapio(state, day.date || todayStr());
+  if (foco) pr = { ...pr, foco };
   if (state.preparo?.simplificar) pr = { ...pr, lote: loteDoDia(day.date, state.excluded) };
   // Minha casa: os pratos são os da casa (a porção continua sendo a da meta dela).
   if (casaAtiva()) { const c = casaDoDia(casaDados, day.date); if (c) pr = { ...pr, casa: c }; }
@@ -3905,6 +4045,14 @@ document.addEventListener('click', (e) => {
   if (el.dataset.close) ui.sheet = null;
   switch (act) {
     case 'sheet-close': ui.sheet = null; return syncSheet();
+    case 'exame-digitar': ui.exDraft = { origem: 'manual', data: '', resultados: [] }; return render();
+    case 'exame-cancelar': ui.exDraft = null; return render();
+    case 'exame-ver': ui.exVer = el.dataset.id; ui.exDraft = null; return render();
+    case 'exame-editar': { const x = exState().lista.find((y) => y.id === el.dataset.id); if (x) ui.exDraft = structuredClone(x); render(); return window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    case 'exame-del':
+      if (confirm('Apagar este exame do aparelho?')) { const E = exState(); E.lista = E.lista.filter((x) => x.id !== el.dataset.id); ui.exVer = null; persist(); }
+      return;
+    case 'exame-ia-del': delete exState().ia; toast('Foco combinado com o nutri tirado.'); return persist();
     case 'abrir-claude': e.preventDefault(); return abrirClaude();
     case 'imp-save': return saveImportedPlan();
     case 'imp-reset': ui.imp = null; return render();
@@ -4312,6 +4460,8 @@ document.addEventListener('change', (e) => {
   if (el.dataset.act === 'jejum-prot') { jejumState().protocolo = el.value; return persist(); }
   if (el.dataset.act === 'conv-aberto') { carregarPessoas('POST', '', { aberto: el.checked }); return; }
   if (el.dataset.act === 'compartilhar-saude') { state.prefs ||= {}; state.prefs.compartilharSaude = el.checked; toast(el.checked ? 'Ciclo, sintomas e caneta vão para o nutri.' : 'Ciclo, sintomas e caneta ficam só no celular.'); persist(); return; }
+  if (el.dataset.act === 'exame-pdf') { const f = el.files?.[0]; el.value = ''; lerExamePdf(f); return; }
+  if (el.dataset.act === 'exame-ativo') { exState().ativo = el.checked; toast(el.checked ? 'Cardápio ajustado pelo exame.' : 'Cardápio sem o ajuste do exame.'); persist(); return; }
   if (el.dataset.act === 'importar-treino') { const f = el.files?.[0]; el.value = ''; importarTreino(f); return; }
   if (el.dataset.act === 'pk-med') {
     const P = pkState(el.dataset.pk);
@@ -4565,6 +4715,7 @@ document.addEventListener('submit', (e) => {
     toast('Chave salva neste aparelho');
     return render();
   }
+  if (kind === 'exame') return salvarExame(form);
   if (kind === 'claude-proj') {
     const v = String(new FormData(form).get('link') || '').trim();
     const m = v.match(/^https:\/\/claude\.ai\/(code\/)?project\/[A-Za-z0-9_-]+/);
