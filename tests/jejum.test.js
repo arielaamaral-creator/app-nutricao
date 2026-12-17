@@ -71,3 +71,18 @@ test('aviso com o app aberto sai uma vez só por jejum', async () => {
   assert.equal(await avisarSeBateu(j, store, t0 + 13 * H), true);
   assert.equal(await avisarSeBateu(j, store, t0 + 14 * H), false);
 });
+
+test('jejum já feito: registra com início e fim, sem ligar o contador', async () => {
+  const { jejumFeito } = await import('../js/jejum.js');
+  const agora = t0 + 30 * H;
+  const r = jejumFeito(t0, t0 + 16.5 * H, 16, [], agora);
+  assert.equal(r.reg.horas, 16.5);
+  assert.equal(r.reg.batida, true);
+  assert.equal(r.reg.manual, true);
+  assert.equal(jejumFeito(t0, t0 + 12 * H, 16, [], agora).reg.batida, false);
+  assert.match(jejumFeito(t0 + 2 * H, t0, 16, [], agora).erro, /depois do começo/);
+  assert.match(jejumFeito(t0, agora + 2 * H, 16, [], agora).erro, /ainda não chegou/);
+  assert.match(jejumFeito(t0, t0 + 80 * H, 16, [], t0 + 90 * H).erro, /72 horas/);
+  assert.match(jejumFeito(t0 + 10 * H, t0 + 20 * H, 16, [r.reg], agora).erro, /nesse horário/);
+  assert.ok(jejumFeito(t0 + 17 * H, t0 + 29 * H, 12, [r.reg], agora).reg);
+});

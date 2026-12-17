@@ -38,7 +38,7 @@ import { REMEDIOS, SINTOMAS_CANETA, adaptacaoCaneta, metasCaneta, diasDaDose, si
 import { SUPLEMENTOS, suplementosPorRefeicao, sugerirSuplementos } from './suplementos.js';
 import { MARCADORES, MARCADOR_BY_ID, FOCOS, analisarExame, ultimoExame, focoDoCardapio, lerLaudo, faixaDe, focoTexto } from './exames.js';
 import { VONTADES, vontadeMacros, dicasDanos, vontadesSemana, tomVontade, TROCAS } from './vontades.js';
-import { PROTOCOLOS, protocolo, FASES as FASES_JEJUM, estadoJejum, relogio as relogioJejum, duracao as duracaoJejum, encerrar as encerrarJejum, resumoJejum, cuidadosJejum, icsDoJejum, agendarAviso as agendarAvisoJejum, avisarSeBateu as avisarJejum } from './jejum.js';
+import { PROTOCOLOS, protocolo, FASES as FASES_JEJUM, estadoJejum, relogio as relogioJejum, duracao as duracaoJejum, encerrar as encerrarJejum, jejumFeito, resumoJejum, cuidadosJejum, icsDoJejum, agendarAviso as agendarAvisoJejum, avisarSeBateu as avisarJejum } from './jejum.js';
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 import { equivalentes, buscarEquivalente, tabelaConsulta } from './substituicao.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
@@ -277,6 +277,22 @@ function jejumHoraForm(acao, rotulo) {
     </div>
   </form>`;
 }
+function jejumFeitoForm() {
+  const J = jejumState();
+  const hoje = todayStr();
+  const campo = (nome, rotulo, data) => `<fieldset class="jj-ponta"><legend>${rotulo}</legend><div class="row">
+      <input name="${nome}Data" type="text" inputmode="numeric" data-mask="data" maxlength="10" placeholder="dd/mm/aaaa" value="${isoParaBR(data)}" required aria-label="Data em que ${nome === 'ini' ? 'começou' : 'terminou'}" class="jj-dd">
+      <span>às</span>
+      <input name="${nome}Hora" type="text" inputmode="numeric" data-mask="hora" maxlength="5" placeholder="hh:mm" required aria-label="Hora em que ${nome === 'ini' ? 'começou' : 'terminou'}" class="jj-hh">
+    </div></fieldset>`;
+  return `<form class="inline jj-hora jj-feito" data-form="jejum-feito">
+    <p class="hint">Para um jejum que você já fez e já terminou. Ele vai direto para o histórico, sem ligar o contador.</p>
+    ${campo('ini', 'Começou (última refeição)', shiftDate(hoje, -1))}
+    ${campo('fim', 'Terminou (primeira refeição)', hoje)}
+    <label>Meta desse jejum <select name="meta">${PROTOCOLOS.map((x) => `<option value="${x.horas}" ${J.protocolo === x.id ? 'selected' : ''}>${x.nome} (${x.horas} h)</option>`).join('')}</select></label>
+    <div class="row actions"><button class="primary">Salvar jejum</button><button type="button" data-act="jejum-feito">Cancelar</button></div>
+  </form>`;
+}
 function renderJejum() {
   const J = jejumState();
   const e = estadoJejum(J);
@@ -304,14 +320,18 @@ function renderJejum() {
       <fieldset class="chips-field jj-prots"><legend>Protocolo (horas de jejum : horas para comer)</legend>${PROTOCOLOS.map((x) => `<label class="chip"><input type="radio" name="jj-prot" data-act="jejum-prot" value="${x.id}" ${J.protocolo === x.id ? 'checked' : ''}> ${x.nome}</label>`).join('')}</fieldset>
       ${prot ? `<p class="hint">${esc(prot.desc)}</p>` : ''}
       <div class="row actions"><button class="primary" data-act="jejum-iniciar">▶️ Começar agora</button><button data-act="jejum-antes">${ui.jjAntes ? 'Fechar' : 'Comecei antes'}</button></div>
-      ${ui.jjAntes ? jejumHoraForm('iniciar', 'Que horas foi sua última refeição?') : ''}
+      ${ui.jjAntes ? jejumHoraForm('iniciar', 'Que horas foi sua última refeição? O contador segue daí. Se o jejum já terminou, use <b>➕ Registrar jejum já feito</b> logo abaixo.') : ''}
     </section>`;
   }
   const aviso = nativo
     ? '<p class="hint">🔔 No app, o aviso chega na hora mesmo com o app fechado. Se não chegar, confira se as notificações do Nutri de Bolso estão ligadas nos ajustes do celular.</p>'
     : `<p class="hint">🔔 ${ios ? 'No iPhone' : 'No navegador'}, o aviso só aparece se o app estiver aberto (ou quando você voltar para ele). Para tocar um alarme com o app fechado, use <b>📅 Pôr alarme no calendário</b>: o celular guarda um lembrete com alarme na hora do fim.${ios ? '' : ' No Android, o app instalado (APK) avisa sozinho.'}</p>`;
   const hist = [...J.historico].sort((a, b) => b.fim.localeCompare(a.fim)).slice(0, 10);
+  const feito = `<section class="card jj-feito-card">
+      ${ui.jjFeito ? `<h3>Registrar jejum já feito</h3>${jejumFeitoForm()}` : `<button class="wide" data-act="jejum-feito">➕ Registrar jejum já feito</button><p class="hint">Fez um jejum e esqueceu de marcar? Coloque a hora em que começou e a hora em que terminou.</p>`}
+    </section>`;
   return `${topo}
+    ${feito}
     <section class="card">${aviso}</section>
     ${hist.length ? `<section class="card">
       <h3>Seus jejuns</h3>
@@ -4293,6 +4313,7 @@ document.addEventListener('click', (e) => {
       return;
     case 'jejum-iniciar': return jejumIniciar(Date.now());
     case 'jejum-antes': ui.jjAntes = !ui.jjAntes; return render();
+    case 'jejum-feito': ui.jjFeito = !ui.jjFeito; ui.jjAntes = false; return render();
     case 'jejum-ajustar': ui.jjAjustar = !ui.jjAjustar; return render();
     case 'jejum-fim': return jejumEncerrar();
     case 'jejum-ics': return jejumIcs();
@@ -4731,6 +4752,25 @@ document.addEventListener('submit', (e) => {
     const c = lerLinkDaCasa(new FormData(form).get('link'));
     if (!c) return toast('Esse não parece um link de casa do Nutri de Bolso.');
     ui.casaConvite = c; return render();
+  }
+  if (kind === 'jejum-feito') {
+    const fd = new FormData(form);
+    const quando = (pre) => {
+      const iso = brParaISO(fd.get(pre + 'Data'));
+      const m = String(fd.get(pre + 'Hora') || '').match(/^(\d{1,2}):?(\d{2})$/);
+      if (!iso || !m || Number(m[1]) > 23 || Number(m[2]) > 59) return NaN;
+      return new Date(`${iso}T${m[1].padStart(2, '0')}:${m[2]}:00`).getTime();
+    };
+    const ini = quando('ini'), fim = quando('fim');
+    if (Number.isNaN(ini)) return toast('Confira o começo: data dd/mm/aaaa e hora 20:30');
+    if (Number.isNaN(fim)) return toast('Confira o fim: data dd/mm/aaaa e hora 12:30');
+    const J = jejumState();
+    const r = jejumFeito(ini, fim, Number(fd.get('meta')), J.historico || []);
+    if (r.erro) return toast(r.erro, 3200);
+    J.historico = [...(J.historico || []), r.reg].slice(-120);
+    ui.jjFeito = false;
+    persist();
+    return toast(`Jejum de ${duracaoJejum(r.reg.horas * 3600e3)} registrado ${r.reg.batida ? '🎉' : '💛'}`, 2600);
   }
   if (kind === 'jejum-hora') {
     const fd = new FormData(form);
