@@ -14,6 +14,7 @@ import { buildDemo } from './demo.js';
 import { loadFoods } from './snapshot.js';
 import { ACERVO, bookRecipes, importedRecipes, numeroFicha, allRecipes, recipeTotals, normalizeRecipe, recipeFoods, parseBookFile, searchBookRecipes, BOOK_CATEGORIES } from './recipes.js';
 import { coachMessages } from './coach.js';
+import { PAISES, PAIS_BY_ID, cardapioDoPais, rarosPadrao, nomeNoPais, prefsComPais } from './paises.js';
 import { searchOFF, productOFF, findByBarcode, startScanner, loadQR } from './lookup.js';
 import { loadBase, baseReady, baseFoods, rankSearch } from './basebr.js';
 import { medidasDe, medidaPadrao, rotuloMedida, ehLiquido, ehCaseira, alimentoDoRotulo, rotuloEstranho } from './medidas.js';
@@ -37,7 +38,7 @@ import { REMEDIOS, SINTOMAS_CANETA, adaptacaoCaneta, metasCaneta, diasDaDose, si
 import { SUPLEMENTOS, suplementosPorRefeicao, sugerirSuplementos } from './suplementos.js';
 import { MARCADORES, MARCADOR_BY_ID, FOCOS, analisarExame, ultimoExame, focoDoCardapio, lerLaudo, faixaDe, focoTexto } from './exames.js';
 import { VONTADES, vontadeMacros, dicasDanos, vontadesSemana, tomVontade, TROCAS } from './vontades.js';
-import { PROTOCOLOS, protocolo, FASES as FASES_JEJUM, estadoJejum, relogio as relogioJejum, duracao as duracaoJejum, encerrar as encerrarJejum, resumoJejum, cuidadosJejum, icsDoJejum, agendarAviso as agendarAvisoJejum, avisarSeBateu as avisarJejum } from './jejum.js';
+import { PROTOCOLOS, protocolo, FASES as FASES_JEJUM, estadoJejum, relogio as relogioJejum, duracao as duracaoJejum, encerrar as encerrarJejum, jejumFeito, resumoJejum, cuidadosJejum, icsDoJejum, agendarAviso as agendarAvisoJejum, avisarSeBateu as avisarJejum } from './jejum.js';
 import { faseDoCiclo, adaptacaoCiclo, FASES, SINTOMAS } from './ciclo.js';
 import { equivalentes, buscarEquivalente, tabelaConsulta } from './substituicao.js';
 import { APRENDER, CATALOGO, TEMAS, MATERIAIS, ITENS, procurar } from './aprender.js';
@@ -276,6 +277,22 @@ function jejumHoraForm(acao, rotulo) {
     </div>
   </form>`;
 }
+function jejumFeitoForm() {
+  const J = jejumState();
+  const hoje = todayStr();
+  const campo = (nome, rotulo, data) => `<fieldset class="jj-ponta"><legend>${rotulo}</legend><div class="row">
+      <input name="${nome}Data" type="text" inputmode="numeric" data-mask="data" maxlength="10" placeholder="dd/mm/aaaa" value="${isoParaBR(data)}" required aria-label="Data em que ${nome === 'ini' ? 'começou' : 'terminou'}" class="jj-dd">
+      <span>às</span>
+      <input name="${nome}Hora" type="text" inputmode="numeric" data-mask="hora" maxlength="5" placeholder="hh:mm" required aria-label="Hora em que ${nome === 'ini' ? 'começou' : 'terminou'}" class="jj-hh">
+    </div></fieldset>`;
+  return `<form class="inline jj-hora jj-feito" data-form="jejum-feito">
+    <p class="hint">Para um jejum que você já fez e já terminou. Ele vai direto para o histórico, sem ligar o contador.</p>
+    ${campo('ini', 'Começou (última refeição)', shiftDate(hoje, -1))}
+    ${campo('fim', 'Terminou (primeira refeição)', hoje)}
+    <label>Meta desse jejum <select name="meta">${PROTOCOLOS.map((x) => `<option value="${x.horas}" ${J.protocolo === x.id ? 'selected' : ''}>${x.nome} (${x.horas} h)</option>`).join('')}</select></label>
+    <div class="row actions"><button class="primary">Salvar jejum</button><button type="button" data-act="jejum-feito">Cancelar</button></div>
+  </form>`;
+}
 function renderJejum() {
   const J = jejumState();
   const e = estadoJejum(J);
@@ -303,14 +320,18 @@ function renderJejum() {
       <fieldset class="chips-field jj-prots"><legend>Protocolo (horas de jejum : horas para comer)</legend>${PROTOCOLOS.map((x) => `<label class="chip"><input type="radio" name="jj-prot" data-act="jejum-prot" value="${x.id}" ${J.protocolo === x.id ? 'checked' : ''}> ${x.nome}</label>`).join('')}</fieldset>
       ${prot ? `<p class="hint">${esc(prot.desc)}</p>` : ''}
       <div class="row actions"><button class="primary" data-act="jejum-iniciar">▶️ Começar agora</button><button data-act="jejum-antes">${ui.jjAntes ? 'Fechar' : 'Comecei antes'}</button></div>
-      ${ui.jjAntes ? jejumHoraForm('iniciar', 'Que horas foi sua última refeição?') : ''}
+      ${ui.jjAntes ? jejumHoraForm('iniciar', 'Que horas foi sua última refeição? O contador segue daí. Se o jejum já terminou, use <b>➕ Registrar jejum já feito</b> logo abaixo.') : ''}
     </section>`;
   }
   const aviso = nativo
     ? '<p class="hint">🔔 No app, o aviso chega na hora mesmo com o app fechado. Se não chegar, confira se as notificações do Nutri de Bolso estão ligadas nos ajustes do celular.</p>'
     : `<p class="hint">🔔 ${ios ? 'No iPhone' : 'No navegador'}, o aviso só aparece se o app estiver aberto (ou quando você voltar para ele). Para tocar um alarme com o app fechado, use <b>📅 Pôr alarme no calendário</b>: o celular guarda um lembrete com alarme na hora do fim.${ios ? '' : ' No Android, o app instalado (APK) avisa sozinho.'}</p>`;
   const hist = [...J.historico].sort((a, b) => b.fim.localeCompare(a.fim)).slice(0, 10);
+  const feito = `<section class="card jj-feito-card">
+      ${ui.jjFeito ? `<h3>Registrar jejum já feito</h3>${jejumFeitoForm()}` : `<button class="wide" data-act="jejum-feito">➕ Registrar jejum já feito</button><p class="hint">Fez um jejum e esqueceu de marcar? Coloque a hora em que começou e a hora em que terminou.</p>`}
+    </section>`;
   return `${topo}
+    ${feito}
     <section class="card">${aviso}</section>
     ${hist.length ? `<section class="card">
       <h3>Seus jejuns</h3>
@@ -824,7 +845,7 @@ function diaryMealBody(mealId, r) {
 
 // Receitas dos livros que cabem nesta refeição, com as porções já calculadas.
 function recipeSugs(meal, total, mode, current) {
-  const sugs = recipeSuggestions(meal, total, dayNumber(viewDate), state.excluded, 3, current ? [current] : [], { conforto: !!cicloDe(viewDate)?.conforto });
+  const sugs = recipeSuggestions(meal, total, dayNumber(viewDate), exclSugestao(), 3, current ? [current] : [], { conforto: !!cicloDe(viewDate)?.conforto });
   if (!sugs.length) return '';
   const porc = (n) => `${String(n).replace('.', ',')} ${n > 1 ? 'porções' : 'porção'}`;
   return `<div class="recipe-sugs"><small>📚 Receitas para montar esta refeição</small><div class="sug-list">${sugs.map((x) => `<button data-act="${mode === 'plan' ? 'plan-recipe' : 'recipe-pick'}" data-meal="${meal.id}" data-food="${x.food.id}" data-g="${x.g}"><b>${esc(x.food.nome)}</b><small>${porc(x.porcoes)}${x.resumo ? ' ' + esc(x.resumo) : ''}</small><small>${fmt(x.kcal)} kcal · P ${fmt(x.p)} g no prato todo</small></button>`).join('')}</div></div>`;
@@ -900,7 +921,7 @@ function renderItem(meal, it, r) {
   const day = getDay(viewDate);
   const orig = own ? (it.trocadoDe ? FOOD_BY_ID[it.trocadoDe] : null) : FOOD_BY_ID[day.trocadoDe?.[`${meal.id}.${it.slot}`]] || null;
   const swapped = own ? !!it.trocadoDe : !!day.overrides?.[`${meal.id}.${it.slot}`];
-  const info = `<span><b>${it.suplemento ? '💊 ' : it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))} · ${fmt(it.kcal)} kcal${it.adicao ? ' · combinado com o nutri' : ''}${it.foco ? ' · <span class="foco-tag">🩸 pelo exame</span>' : ''}</small>${it.food.receita ? `<small class="it-mac">P ${fmt(it.p)} g · C ${fmt(it.c)} g · G ${fmt(it.f)} g</small>` : ''}${swapped ? `<small class="troca-de">⇆ ${orig ? `no lugar de ${esc(orig.nome)}` : 'trocado hoje'}</small>` : ''}</span>`;
+  const info = `<span><b>${it.suplemento ? '💊 ' : it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))} · ${fmt(it.kcal)} kcal${it.adicao ? ' · combinado com o nutri' : ''}${it.foco ? ' · <span class="foco-tag">🩸 pelo exame</span>' : ''}${(() => { const n = nomeNoPais(paisAtual(), it.food.id); return n ? `<span class="nome-local">🛒 no mercado: ${esc(n)}</span>` : ''; })()}</small>${it.food.receita ? `<small class="it-mac">P ${fmt(it.p)} g · C ${fmt(it.c)} g · G ${fmt(it.f)} g</small>` : ''}${swapped ? `<small class="troca-de">⇆ ${orig ? `no lugar de ${esc(orig.nome)}` : 'trocado hoje'}</small>` : ''}</span>`;
   if (fixo) return `<li><div class="ms-item">${info}${it.adicao ? `<button class="link" data-act="adicao-del" data-meal="${meal.id}" data-food="${it.food.id}">Tirar</button>` : ''}</div></li>`;
   return `<li class="${open ? 'troca-on' : ''}">
     <button class="ms-item ms-tap" data-act="troca-open" data-key="${esc(key)}" aria-expanded="${open}">${info}<span class="troca-pill">${open ? 'Fechar' : '⇆ Trocar'}</span></button>
@@ -1204,7 +1225,7 @@ function pkOnline(ctx) {
   const q = (P?.q || '').trim();
   if (!P || q.length < 2 || P.sel) return;
   P.loading = true; P.onlineErr = false; pkRefresh(ctx);
-  searchOFF(q).then((list) => { if (P.q.trim() === q) P.online = list; })
+  searchOFF(q, paisAtual()?.off).then((list) => { if (P.q.trim() === q) P.online = list; })
     .catch(() => { if (P.q.trim() === q) P.onlineErr = true; })
     .finally(() => { P.loading = false; if (pkState(ctx) === P && !P.sel) pkRefresh(ctx); });
 }
@@ -2264,7 +2285,7 @@ function preparoEscolhas(refs, incluir, escolhas) {
       const pm = state.plan.refeicoes.find((r) => r.id === m.id);
       if (pm?.opcoes.length > 1) opts += `<optgroup label="Opção do plano a semana toda">${pm.opcoes.map((o, i) => `<option value="opt:${esc(o.id)}" ${atual === 'opt:' + o.id ? 'selected' : ''}>${esc(o.nome || 'Opção ' + (i + 1))}</option>`).join('')}</optgroup>`;
     }
-    const sugs = m.target ? recipeSuggestions(m.meal, m.target, dayNumber(todayStr()), state.excluded, 6, [], {}) : [];
+    const sugs = m.target ? recipeSuggestions(m.meal, m.target, dayNumber(todayStr()), exclSugestao(), 6, [], {}) : [];
     const cur = atual.startsWith('rec:') ? FOOD_BY_ID[atual.slice(4)] : null;
     const lista = cur && !sugs.some((x) => x.food.id === cur.id) ? [{ food: cur, resumo: '' }, ...sugs] : sugs;
     if (lista.length) opts += `<optgroup label="Receita para a semana toda">${lista.map((x) => `<option value="rec:${esc(x.food.id)}" ${atual === 'rec:' + x.food.id ? 'selected' : ''}>${esc(x.food.nome)}${x.resumo ? ' ' + esc(x.resumo) : ''}</option>`).join('')}</optgroup>`;
@@ -3154,6 +3175,9 @@ function renderProfile() {
           <label>Data de nascimento <input name="nascimento" type="text" inputmode="numeric" data-mask="data" maxlength="10" placeholder="dd/mm/aaaa" autocomplete="bday" value="${esc(isoParaBR(p.nascimento))}" required></label>
           <label>Altura (cm) <input name="altura" type="number" step="0.5" min="100" max="230" inputmode="decimal" value="${esc(p.altura)}" required></label>
         </div>
+        <label>País onde mora <select name="pais">
+          ${PAISES.map((x) => `<option value="${x.id}" ${(p.pais || 'BR') === x.id ? 'selected' : ''}>${x.bandeira} ${esc(x.nome)}</option>`).join('')}
+        </select><small class="hint">O cardápio passa a usar alimentos fáceis de achar no mercado de lá.</small></label>
         <label>Nível de atividade <select name="atividade">
           ${Object.entries(ACTIVITY).map(([k, v]) => `<option value="${k}" ${p.atividade === k ? 'selected' : ''}>${v.nome}</option>`).join('')}
         </select></label>
@@ -3167,6 +3191,7 @@ function renderProfile() {
         <button class="primary">Salvar</button>
       </form>
     </section>
+    ${paisConfig()}
     ${suplConfig()}
     ${canetaConfig()}
 `,
@@ -3344,7 +3369,7 @@ function renderNovaConexao() {
     <p><b>Conecte o seu nutri à IA:</b> é grátis e leva um toque. Depois você conversa com ele no Claude, no ChatGPT ou no Le Chat, e ele ajusta o cardápio aqui sozinho.</p>
     <details class="convite-dados"><summary><b>O que vai para o servidor</b></summary>
       <p class="hint">Só vai o necessário para a IA conversar com o app e mudar o seu plano. Fica guardado <b>trancado</b>: só abre com a senha do seu app ou com o endereço do seu conector, que só você tem. Quem cuida do servidor vê apenas o seu nome.</p>
-      <p><b>Vai:</b> nome, sexo, nascimento, altura, objetivo, peso e % de gordura (sem as medidas), pesos das últimas 4 semanas, cardápio e o que você comeu e treinou nos últimos 7 dias, alimentos que não come e alergias.</p>
+      <p><b>Vai:</b> nome, sexo, nascimento, altura, país, objetivo, peso e % de gordura (sem as medidas), pesos das últimas 4 semanas, cardápio e o que você comeu e treinou nos últimos 7 dias, alimentos que não come e alergias.</p>
       <p><b>Não vai:</b> fotos, dobras e medidas do corpo, ciclo menstrual, sintomas, remédios e canetas, receitas dos livros. Isso fica só no seu celular.</p>
       <p class="hint">Você pode apagar tudo do servidor quando quiser, aqui em Conexões. Contas sem uso por 90 dias são apagadas sozinhas.</p>
     </details>
@@ -3925,6 +3950,22 @@ function sugestoesSupl() {
   });
 }
 
+function paisConfig() {
+  const id = state.profile.pais;
+  const pais = paisAtual();
+  if (!pais) return '';
+  const acho = new Set(state.paisAjuste?.acho || []);
+  const lista = rarosPadrao(id).filter((x) => FOOD_BY_ID[x]);
+  const comuns = pais.comuns.filter((x) => FOOD_BY_ID[x]).slice(0, 14);
+  return `<section class="card pais-card">
+    <h2>${pais.bandeira} Cardápio para ${esc(pais.nome)}</h2>
+    <p class="hint">Estes alimentos costumam ser difíceis ou caros por aí, então o app evita colocar no cardápio. Marque o que você encontra fácil onde mora e ele volta.</p>
+    <div class="chips-field">${lista.map((x) => `<label class="chip"><input type="checkbox" data-act="pais-acho" data-id="${x}" ${acho.has(x) ? 'checked' : ''}> ${esc(FOOD_BY_ID[x].nome)}</label>`).join('')}</div>
+    ${comuns.length ? `<p class="hint">Aparecem mais vezes, porque são fáceis de achar aí: ${esc(comuns.map((x) => FOOD_BY_ID[x].nome).join(', '))}.</p>` : ''}
+    <p class="hint">A busca de alimentos na internet também mostra primeiro os produtos vendidos em ${esc(pais.nome)}. Se você escolher um alimento numa troca ou em "sempre usar", vale a sua escolha.</p>
+  </section>`;
+}
+
 function suplConfig() {
   const L = state.suplementos || [];
   const refs = MEALS.map((m) => [m.id, m.nome]);
@@ -3991,6 +4032,8 @@ function prefsDoDia(day) {
   const ad = cicloDe(day.date);
   let pr = ad?.conforto ? { ...state.prefs, sabor: 'doce', conforto: true } : state.prefs;
   if (state.caneta?.usa) pr = { ...pr, caneta: true };
+  const pais = paisAtual();
+  if (pais) pr = { ...pr, pais };
   if ((state.suplementos || []).length) pr = { ...pr, suplementos: suplementosPorRefeicao(state.suplementos) };
   const foco = focoDoCardapio(state, day.date || todayStr());
   if (foco) pr = { ...pr, foco };
@@ -3999,6 +4042,10 @@ function prefsDoDia(day) {
   if (casaAtiva()) { const c = casaDoDia(casaDados, day.date); if (c) pr = { ...pr, casa: c }; }
   return pr;
 }
+// País onde mora (👤 → Meus dados): o cardápio usa o que é fácil de achar lá (js/paises.js).
+function paisAtual() { return cardapioDoPais(state.profile?.pais, state.paisAjuste || {}); }
+// Sugestões de receita também evitam o que é difícil de achar no país dela.
+function exclSugestao() { const p = paisAtual(); return p ? [...new Set([...state.excluded, ...p.raros])] : state.excluded; }
 function loteDoDia(date, excluded) {
   return state.preparo?.simplificar ? loteDaSemana(semanaDoPreparo(dayNumber(date), Number(state.preparo.dias[0]) || 0), excluded, FOOD_BY_ID) : null;
 }
@@ -4055,7 +4102,7 @@ document.addEventListener('click', (e) => {
     case 'imp-online': {
       const it = impItem(el.dataset.k);
       ui.impOn = { k: el.dataset.k, loading: true, list: null }; render();
-      searchOFF(it.nome).then((list) => { ui.impOn.list = list.slice(0, 8); }).catch(() => { toast('Não deu para buscar na internet agora.'); })
+      searchOFF(it.nome, paisAtual()?.off).then((list) => { ui.impOn.list = list.slice(0, 8); }).catch(() => { toast('Não deu para buscar na internet agora.'); })
         .finally(() => { if (ui.impOn) ui.impOn.loading = false; render(); });
       return;
     }
@@ -4261,6 +4308,7 @@ document.addEventListener('click', (e) => {
       return;
     case 'jejum-iniciar': return jejumIniciar(Date.now());
     case 'jejum-antes': ui.jjAntes = !ui.jjAntes; return render();
+    case 'jejum-feito': ui.jjFeito = !ui.jjFeito; ui.jjAntes = false; return render();
     case 'jejum-ajustar': ui.jjAjustar = !ui.jjAjustar; return render();
     case 'jejum-fim': return jejumEncerrar();
     case 'jejum-ics': return jejumIcs();
@@ -4311,7 +4359,7 @@ document.addEventListener('click', (e) => {
       const ev = currentEvaluation();
       if (!ev) { toast('Preencha o perfil e uma avaliação ou um peso para o app calcular suas metas.'); return; }
       if (state.plan.refeicoes.some((r) => r.opcoes.some((o) => o.itens.length)) && !confirm('Trocar o seu plano atual por um novo com 3 opções por refeição?')) return;
-      state.plan = generatePlan(targetsFor(ev, 'normal'), { excluded: state.excluded, prefs: state.prefs, date: todayStr(), opcoes: 3 });
+      state.plan = generatePlan(targetsFor(ev, 'normal'), { excluded: state.excluded, prefs: prefsComPais(state), date: todayStr(), opcoes: 3 });
       toast('Plano montado. Você pode trocar qualquer opção.');
       return persist();
     }
@@ -4456,6 +4504,13 @@ document.addEventListener('change', (e) => {
   if (el.dataset.act === 'conv-aberto') { carregarPessoas('POST', '', { aberto: el.checked }); return; }
   if (el.dataset.act === 'compartilhar-saude') { state.prefs ||= {}; state.prefs.compartilharSaude = el.checked; toast(el.checked ? 'Ciclo, sintomas e caneta vão para o nutri.' : 'Ciclo, sintomas e caneta ficam só no celular.'); persist(); return; }
   if (el.dataset.act === 'exame-pdf') { const f = el.files?.[0]; el.value = ''; lerExamePdf(f); return; }
+  if (el.dataset.act === 'pais-acho') {
+    state.paisAjuste ||= { acho: [] };
+    const set = new Set(state.paisAjuste.acho || []);
+    if (el.checked) set.add(el.dataset.id); else set.delete(el.dataset.id);
+    state.paisAjuste.acho = [...set];
+    toast(el.checked ? 'Volta para o cardápio.' : 'Sai do cardápio automático.'); persist(); return;
+  }
   if (el.dataset.act === 'exame-ativo') { exState().ativo = el.checked; toast(el.checked ? 'Cardápio ajustado pelo exame.' : 'Cardápio sem o ajuste do exame.'); persist(); return; }
   if (el.dataset.act === 'importar-treino') { const f = el.files?.[0]; el.value = ''; importarTreino(f); return; }
   if (el.dataset.act === 'pk-med') {
@@ -4693,6 +4748,25 @@ document.addEventListener('submit', (e) => {
     if (!c) return toast('Esse não parece um link de casa do Nutri de Bolso.');
     ui.casaConvite = c; return render();
   }
+  if (kind === 'jejum-feito') {
+    const fd = new FormData(form);
+    const quando = (pre) => {
+      const iso = brParaISO(fd.get(pre + 'Data'));
+      const m = String(fd.get(pre + 'Hora') || '').match(/^(\d{1,2}):?(\d{2})$/);
+      if (!iso || !m || Number(m[1]) > 23 || Number(m[2]) > 59) return NaN;
+      return new Date(`${iso}T${m[1].padStart(2, '0')}:${m[2]}:00`).getTime();
+    };
+    const ini = quando('ini'), fim = quando('fim');
+    if (Number.isNaN(ini)) return toast('Confira o começo: data dd/mm/aaaa e hora 20:30');
+    if (Number.isNaN(fim)) return toast('Confira o fim: data dd/mm/aaaa e hora 12:30');
+    const J = jejumState();
+    const r = jejumFeito(ini, fim, Number(fd.get('meta')), J.historico || []);
+    if (r.erro) return toast(r.erro, 3200);
+    J.historico = [...(J.historico || []), r.reg].slice(-120);
+    ui.jjFeito = false;
+    persist();
+    return toast(`Jejum de ${duracaoJejum(r.reg.horas * 3600e3)} registrado ${r.reg.batida ? '🎉' : '💛'}`, 2600);
+  }
   if (kind === 'jejum-hora') {
     const fd = new FormData(form);
     const m = String(fd.get('hora') || '').match(/^(\d{1,2}):?(\d{2})$/);
@@ -4791,7 +4865,7 @@ document.addEventListener('submit', (e) => {
     const fd = new FormData(form);
     const nasc = brParaISO(fd.get('nascimento'));
     if (!nasc) { const i = form.nascimento; i.setCustomValidity('Digite a data assim: 25/03/1990'); i.reportValidity(); return; }
-    state.profile = { ...(state.profile.foto ? { foto: state.profile.foto, fotoOriginal: state.profile.fotoOriginal, fotoAjuste: state.profile.fotoAjuste } : {}), nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: nasc, altura: num(fd.get('altura')), atividade: fd.get('atividade'), atividadeAuto: fd.get('atividadeAuto') === 'on', objetivos: fd.getAll('objetivos'), objetivo: objetivoDe(fd.getAll('objetivos')), pesoMeta: num(fd.get('pesoMeta')) || '' };
+    state.profile = { ...(state.profile.foto ? { foto: state.profile.foto, fotoOriginal: state.profile.fotoOriginal, fotoAjuste: state.profile.fotoAjuste } : {}), nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: nasc, altura: num(fd.get('altura')), atividade: fd.get('atividade'), atividadeAuto: fd.get('atividadeAuto') === 'on', objetivos: fd.getAll('objetivos'), objetivo: objetivoDe(fd.getAll('objetivos')), pesoMeta: num(fd.get('pesoMeta')) || '', pais: PAIS_BY_ID[fd.get('pais')] ? fd.get('pais') : 'BR' };
     persist();
     toast('Perfil salvo');
   } else if (kind === 'assessment') {

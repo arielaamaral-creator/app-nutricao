@@ -72,6 +72,22 @@ export function encerrar(j, agora = Date.now()) {
   return { inicio: new Date(e.inicio).toISOString(), fim: new Date(agora).toISOString(), metaH: e.metaH, horas: Math.round(e.horas * 10) / 10, batida: e.batida };
 }
 
+/**
+ * Jejum que já terminou, lançado depois (início e fim digitados).
+ * Devolve { erro } ou { reg } no mesmo formato de encerrar().
+ */
+export function jejumFeito(inicioMs, fimMs, metaH, historico = [], agora = Date.now()) {
+  if (!Number.isFinite(inicioMs) || !Number.isFinite(fimMs)) return { erro: 'Confira as datas e horas.' };
+  if (fimMs <= inicioMs) return { erro: 'O fim precisa ser depois do começo.' };
+  if (fimMs > agora + 60e3) return { erro: 'O fim ainda não chegou. Se o jejum está rolando, use "Comecei antes".' };
+  const horas = (fimMs - inicioMs) / H;
+  if (horas > 72) return { erro: 'Mais de 72 horas? Confira as datas.' };
+  const bate = historico.find((x) => new Date(x.inicio).getTime() < fimMs && new Date(x.fim).getTime() > inicioMs);
+  if (bate) return { erro: 'Já tem um jejum registrado nesse horário.' };
+  const meta = Number(metaH) || 16;
+  return { reg: { inicio: new Date(inicioMs).toISOString(), fim: new Date(fimMs).toISOString(), metaH: meta, horas: Math.round(horas * 10) / 10, batida: horas >= meta, manual: true } };
+}
+
 /** Resumo dos últimos 7 dias (pela data em que o jejum terminou). */
 export function resumoJejum(historico = [], agora = Date.now()) {
   const desde = agora - 7 * 24 * H;

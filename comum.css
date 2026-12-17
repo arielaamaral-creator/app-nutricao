@@ -204,6 +204,7 @@ label.check input { width: auto; margin-top: .2rem; }
 .ex-foco p { margin: .2rem 0; font-size: .92rem; }
 .ex-foco ul { margin: .3rem 0 0; padding-left: 1.1rem; font-size: .88rem; color: var(--muted); }
 .foco-tag { color: var(--brand); font-weight: 600; white-space: nowrap; }
+.nome-local { display: block; font-size: .85em; color: var(--muted, #777); }
 @media (prefers-color-scheme: dark) {
   .ex-chip.ok { color: #7fd6a3; } .ex-chip.fora { color: #f0bd6e; } .ex-chip.forte { color: #f08a8a; }
 }
@@ -252,6 +253,11 @@ nav a { font-size: clamp(10px, 2.8vw, 12px); white-space: nowrap; }
 .jj-hora { text-align: left; margin-top: .6rem; }
 .jj-hora .row { align-items: center; flex-wrap: wrap; gap: .4rem; }
 .jj-hh { width: 5.5rem; text-align: center; }
+.jj-dd { width: 8.5rem; text-align: center; }
+.jj-ponta { border: 0; padding: 0; margin: 0 0 .6rem; }
+.jj-ponta legend { font-weight: 600; font-size: .9rem; margin-bottom: .3rem; }
+.jj-feito label { display: block; margin: .2rem 0 .6rem; }
+.jj-feito-card .wide { width: 100%; }
 .jj-resumo { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin-bottom: .6rem; text-align: center; }
 .jj-resumo span { display: flex; flex-direction: column; }
 .jj-resumo b { font-size: 1.2rem; }
