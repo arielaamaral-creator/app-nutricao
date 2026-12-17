@@ -8,6 +8,7 @@ import { bookRecipes, searchBookRecipes, BOOK_CATEGORIES } from '../../js/recipe
 import { generatePlan, planText, optionTotal } from '../../js/plan.js';
 import { FOOD_BY_ID } from '../../js/foods.js';
 import { FOCOS } from '../../js/exames.js';
+import { prefsComPais, paisTexto } from '../../js/paises.js';
 
 export const INSTRUCOES = `Nutri é o app de nutrição da pessoa. Nesta conversa você é a nutricionista de bolso dela.
 
@@ -77,7 +78,8 @@ export async function executar(nome, args, env) {
     const recent = Object.keys(state.days).filter((d) => d <= hoje).sort().slice(-7).map((d) => summarizeDay(state.days[d]));
     const ctx = buildContext({ state, ev, targets: targetsFor(state, ev, day), recentDays: recent, today: hoje, semana: weekOf(state, hoje) });
     const planoTodo = state.plan?.refeicoes?.some((r) => r.opcoes.length) ? `\n\nMeu plano (${state.plan.ativo ? 'em uso' : 'desligado'}), com as opções numeradas:\n${planText(state.plan)}` : '';
-    return `${ctx}${planoTodo}\n\nCardápio de hoje:\n${menuText(state, hoje)}${pendentes.length ? `\n\nMudanças feitas pelo Claude que o app ainda não abriu: ${pendentes.join('; ')}` : ''}`;
+    const pais = paisTexto(state);
+    return `${ctx}${pais ? `\n\n${pais}` : ''}${planoTodo}\n\nCardápio de hoje:\n${menuText(state, hoje)}${pendentes.length ? `\n\nMudanças feitas pelo Claude que o app ainda não abriu: ${pendentes.join('; ')}` : ''}`;
   }
   if (nome === 'ver_cardapio') {
     const data = /^\d{4}-\d{2}-\d{2}$/.test(args.data || '') ? args.data : hoje;
@@ -95,7 +97,7 @@ export async function executar(nome, args, env) {
     const ev = currentEvaluation(state);
     const t = targetsFor({ ...state, plan: { ativo: false } }, ev, emptyDay(hoje));
     if (!t) return 'Ainda não dá para montar: falta o perfil e uma avaliação ou um peso no app.';
-    const plano = generatePlan(t, { excluded: state.excluded || [], prefs: state.prefs || {}, date: hoje, opcoes: Number(args.opcoes_por_refeicao) || 3, receitas: !!args.com_receitas });
+    const plano = generatePlan(t, { excluded: state.excluded || [], prefs: prefsComPais(state), date: hoje, opcoes: Number(args.opcoes_por_refeicao) || 3, receitas: !!args.com_receitas });
     await enfileirar(env, { tipo: 'plano', plano }, env.CONTA || null);
     return `Feito. Plano montado para ${Math.round(t.kcal)} kcal e ${Math.round(t.p)} g de proteína por dia (aparece no app quando ela abrir):\n${planText(plano)}`;
   }

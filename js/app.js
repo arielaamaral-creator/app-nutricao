@@ -14,6 +14,7 @@ import { buildDemo } from './demo.js';
 import { loadFoods } from './snapshot.js';
 import { ACERVO, bookRecipes, importedRecipes, numeroFicha, allRecipes, recipeTotals, normalizeRecipe, recipeFoods, parseBookFile, searchBookRecipes, BOOK_CATEGORIES } from './recipes.js';
 import { coachMessages } from './coach.js';
+import { PAISES, PAIS_BY_ID, cardapioDoPais, rarosPadrao, nomeNoPais, prefsComPais } from './paises.js';
 import { searchOFF, productOFF, findByBarcode, startScanner, loadQR } from './lookup.js';
 import { loadBase, baseReady, baseFoods, rankSearch } from './basebr.js';
 import { medidasDe, medidaPadrao, rotuloMedida, ehLiquido, ehCaseira, alimentoDoRotulo, rotuloEstranho } from './medidas.js';
@@ -844,7 +845,7 @@ function diaryMealBody(mealId, r) {
 
 // Receitas dos livros que cabem nesta refeição, com as porções já calculadas.
 function recipeSugs(meal, total, mode, current) {
-  const sugs = recipeSuggestions(meal, total, dayNumber(viewDate), state.excluded, 3, current ? [current] : [], { conforto: !!cicloDe(viewDate)?.conforto });
+  const sugs = recipeSuggestions(meal, total, dayNumber(viewDate), exclSugestao(), 3, current ? [current] : [], { conforto: !!cicloDe(viewDate)?.conforto });
   if (!sugs.length) return '';
   const porc = (n) => `${String(n).replace('.', ',')} ${n > 1 ? 'porções' : 'porção'}`;
   return `<div class="recipe-sugs"><small>📚 Receitas para montar esta refeição</small><div class="sug-list">${sugs.map((x) => `<button data-act="${mode === 'plan' ? 'plan-recipe' : 'recipe-pick'}" data-meal="${meal.id}" data-food="${x.food.id}" data-g="${x.g}"><b>${esc(x.food.nome)}</b><small>${porc(x.porcoes)}${x.resumo ? ' ' + esc(x.resumo) : ''}</small><small>${fmt(x.kcal)} kcal · P ${fmt(x.p)} g no prato todo</small></button>`).join('')}</div></div>`;
@@ -920,7 +921,7 @@ function renderItem(meal, it, r) {
   const day = getDay(viewDate);
   const orig = own ? (it.trocadoDe ? FOOD_BY_ID[it.trocadoDe] : null) : FOOD_BY_ID[day.trocadoDe?.[`${meal.id}.${it.slot}`]] || null;
   const swapped = own ? !!it.trocadoDe : !!day.overrides?.[`${meal.id}.${it.slot}`];
-  const info = `<span><b>${it.suplemento ? '💊 ' : it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))} · ${fmt(it.kcal)} kcal${it.adicao ? ' · combinado com o nutri' : ''}${it.foco ? ' · <span class="foco-tag">🩸 pelo exame</span>' : ''}</small>${it.food.receita ? `<small class="it-mac">P ${fmt(it.p)} g · C ${fmt(it.c)} g · G ${fmt(it.f)} g</small>` : ''}${swapped ? `<small class="troca-de">⇆ ${orig ? `no lugar de ${esc(orig.nome)}` : 'trocado hoje'}</small>` : ''}</span>`;
+  const info = `<span><b>${it.suplemento ? '💊 ' : it.adicao ? '✨ ' : ''}${esc(it.food.nome)}</b><small>${esc(portionLabel(it.food, it.g))} · ${fmt(it.kcal)} kcal${it.adicao ? ' · combinado com o nutri' : ''}${it.foco ? ' · <span class="foco-tag">🩸 pelo exame</span>' : ''}${(() => { const n = nomeNoPais(paisAtual(), it.food.id); return n ? `<span class="nome-local">🛒 no mercado: ${esc(n)}</span>` : ''; })()}</small>${it.food.receita ? `<small class="it-mac">P ${fmt(it.p)} g · C ${fmt(it.c)} g · G ${fmt(it.f)} g</small>` : ''}${swapped ? `<small class="troca-de">⇆ ${orig ? `no lugar de ${esc(orig.nome)}` : 'trocado hoje'}</small>` : ''}</span>`;
   if (fixo) return `<li><div class="ms-item">${info}${it.adicao ? `<button class="link" data-act="adicao-del" data-meal="${meal.id}" data-food="${it.food.id}">Tirar</button>` : ''}</div></li>`;
   return `<li class="${open ? 'troca-on' : ''}">
     <button class="ms-item ms-tap" data-act="troca-open" data-key="${esc(key)}" aria-expanded="${open}">${info}<span class="troca-pill">${open ? 'Fechar' : '⇆ Trocar'}</span></button>
@@ -1224,7 +1225,7 @@ function pkOnline(ctx) {
   const q = (P?.q || '').trim();
   if (!P || q.length < 2 || P.sel) return;
   P.loading = true; P.onlineErr = false; pkRefresh(ctx);
-  searchOFF(q).then((list) => { if (P.q.trim() === q) P.online = list; })
+  searchOFF(q, paisAtual()?.off).then((list) => { if (P.q.trim() === q) P.online = list; })
     .catch(() => { if (P.q.trim() === q) P.onlineErr = true; })
     .finally(() => { P.loading = false; if (pkState(ctx) === P && !P.sel) pkRefresh(ctx); });
 }
@@ -2284,7 +2285,7 @@ function preparoEscolhas(refs, incluir, escolhas) {
       const pm = state.plan.refeicoes.find((r) => r.id === m.id);
       if (pm?.opcoes.length > 1) opts += `<optgroup label="Opção do plano a semana toda">${pm.opcoes.map((o, i) => `<option value="opt:${esc(o.id)}" ${atual === 'opt:' + o.id ? 'selected' : ''}>${esc(o.nome || 'Opção ' + (i + 1))}</option>`).join('')}</optgroup>`;
     }
-    const sugs = m.target ? recipeSuggestions(m.meal, m.target, dayNumber(todayStr()), state.excluded, 6, [], {}) : [];
+    const sugs = m.target ? recipeSuggestions(m.meal, m.target, dayNumber(todayStr()), exclSugestao(), 6, [], {}) : [];
     const cur = atual.startsWith('rec:') ? FOOD_BY_ID[atual.slice(4)] : null;
     const lista = cur && !sugs.some((x) => x.food.id === cur.id) ? [{ food: cur, resumo: '' }, ...sugs] : sugs;
     if (lista.length) opts += `<optgroup label="Receita para a semana toda">${lista.map((x) => `<option value="rec:${esc(x.food.id)}" ${atual === 'rec:' + x.food.id ? 'selected' : ''}>${esc(x.food.nome)}${x.resumo ? ' ' + esc(x.resumo) : ''}</option>`).join('')}</optgroup>`;
@@ -3174,6 +3175,9 @@ function renderProfile() {
           <label>Data de nascimento <input name="nascimento" type="text" inputmode="numeric" data-mask="data" maxlength="10" placeholder="dd/mm/aaaa" autocomplete="bday" value="${esc(isoParaBR(p.nascimento))}" required></label>
           <label>Altura (cm) <input name="altura" type="number" step="0.5" min="100" max="230" inputmode="decimal" value="${esc(p.altura)}" required></label>
         </div>
+        <label>País onde mora <select name="pais">
+          ${PAISES.map((x) => `<option value="${x.id}" ${(p.pais || 'BR') === x.id ? 'selected' : ''}>${x.bandeira} ${esc(x.nome)}</option>`).join('')}
+        </select><small class="hint">O cardápio passa a usar alimentos fáceis de achar no mercado de lá.</small></label>
         <label>Nível de atividade <select name="atividade">
           ${Object.entries(ACTIVITY).map(([k, v]) => `<option value="${k}" ${p.atividade === k ? 'selected' : ''}>${v.nome}</option>`).join('')}
         </select></label>
@@ -3187,6 +3191,7 @@ function renderProfile() {
         <button class="primary">Salvar</button>
       </form>
     </section>
+    ${paisConfig()}
     ${suplConfig()}
     ${canetaConfig()}
 `,
@@ -3949,6 +3954,22 @@ function sugestoesSupl() {
   });
 }
 
+function paisConfig() {
+  const id = state.profile.pais;
+  const pais = paisAtual();
+  if (!pais) return '';
+  const acho = new Set(state.paisAjuste?.acho || []);
+  const lista = rarosPadrao(id).filter((x) => FOOD_BY_ID[x]);
+  const comuns = pais.comuns.filter((x) => FOOD_BY_ID[x]).slice(0, 14);
+  return `<section class="card pais-card">
+    <h2>${pais.bandeira} Cardápio para ${esc(pais.nome)}</h2>
+    <p class="hint">Estes alimentos costumam ser difíceis ou caros por aí, então o app evita colocar no cardápio. Marque o que você encontra fácil onde mora e ele volta.</p>
+    <div class="chips-field">${lista.map((x) => `<label class="chip"><input type="checkbox" data-act="pais-acho" data-id="${x}" ${acho.has(x) ? 'checked' : ''}> ${esc(FOOD_BY_ID[x].nome)}</label>`).join('')}</div>
+    ${comuns.length ? `<p class="hint">Aparecem mais vezes, porque são fáceis de achar aí: ${esc(comuns.map((x) => FOOD_BY_ID[x].nome).join(', '))}.</p>` : ''}
+    <p class="hint">A busca de alimentos na internet também mostra primeiro os produtos vendidos em ${esc(pais.nome)}. Se você escolher um alimento numa troca ou em "sempre usar", vale a sua escolha.</p>
+  </section>`;
+}
+
 function suplConfig() {
   const L = state.suplementos || [];
   const refs = MEALS.map((m) => [m.id, m.nome]);
@@ -4015,6 +4036,8 @@ function prefsDoDia(day) {
   const ad = cicloDe(day.date);
   let pr = ad?.conforto ? { ...state.prefs, sabor: 'doce', conforto: true } : state.prefs;
   if (state.caneta?.usa) pr = { ...pr, caneta: true };
+  const pais = paisAtual();
+  if (pais) pr = { ...pr, pais };
   if ((state.suplementos || []).length) pr = { ...pr, suplementos: suplementosPorRefeicao(state.suplementos) };
   const foco = focoDoCardapio(state, day.date || todayStr());
   if (foco) pr = { ...pr, foco };
@@ -4023,6 +4046,10 @@ function prefsDoDia(day) {
   if (casaAtiva()) { const c = casaDoDia(casaDados, day.date); if (c) pr = { ...pr, casa: c }; }
   return pr;
 }
+// País onde mora (👤 → Meus dados): o cardápio usa o que é fácil de achar lá (js/paises.js).
+function paisAtual() { return cardapioDoPais(state.profile?.pais, state.paisAjuste || {}); }
+// Sugestões de receita também evitam o que é difícil de achar no país dela.
+function exclSugestao() { const p = paisAtual(); return p ? [...new Set([...state.excluded, ...p.raros])] : state.excluded; }
 function loteDoDia(date, excluded) {
   return state.preparo?.simplificar ? loteDaSemana(semanaDoPreparo(dayNumber(date), Number(state.preparo.dias[0]) || 0), excluded, FOOD_BY_ID) : null;
 }
@@ -4079,7 +4106,7 @@ document.addEventListener('click', (e) => {
     case 'imp-online': {
       const it = impItem(el.dataset.k);
       ui.impOn = { k: el.dataset.k, loading: true, list: null }; render();
-      searchOFF(it.nome).then((list) => { ui.impOn.list = list.slice(0, 8); }).catch(() => { toast('Não deu para buscar na internet agora.'); })
+      searchOFF(it.nome, paisAtual()?.off).then((list) => { ui.impOn.list = list.slice(0, 8); }).catch(() => { toast('Não deu para buscar na internet agora.'); })
         .finally(() => { if (ui.impOn) ui.impOn.loading = false; render(); });
       return;
     }
@@ -4337,7 +4364,7 @@ document.addEventListener('click', (e) => {
       const ev = currentEvaluation();
       if (!ev) { toast('Preencha o perfil e uma avaliação ou um peso para o app calcular suas metas.'); return; }
       if (state.plan.refeicoes.some((r) => r.opcoes.some((o) => o.itens.length)) && !confirm('Trocar o seu plano atual por um novo com 3 opções por refeição?')) return;
-      state.plan = generatePlan(targetsFor(ev, 'normal'), { excluded: state.excluded, prefs: state.prefs, date: todayStr(), opcoes: 3 });
+      state.plan = generatePlan(targetsFor(ev, 'normal'), { excluded: state.excluded, prefs: prefsComPais(state), date: todayStr(), opcoes: 3 });
       toast('Plano montado. Você pode trocar qualquer opção.');
       return persist();
     }
@@ -4482,6 +4509,13 @@ document.addEventListener('change', (e) => {
   if (el.dataset.act === 'conv-aberto') { carregarPessoas('POST', '', { aberto: el.checked }); return; }
   if (el.dataset.act === 'compartilhar-saude') { state.prefs ||= {}; state.prefs.compartilharSaude = el.checked; toast(el.checked ? 'Ciclo, sintomas e caneta vão para o nutri.' : 'Ciclo, sintomas e caneta ficam só no celular.'); persist(); return; }
   if (el.dataset.act === 'exame-pdf') { const f = el.files?.[0]; el.value = ''; lerExamePdf(f); return; }
+  if (el.dataset.act === 'pais-acho') {
+    state.paisAjuste ||= { acho: [] };
+    const set = new Set(state.paisAjuste.acho || []);
+    if (el.checked) set.add(el.dataset.id); else set.delete(el.dataset.id);
+    state.paisAjuste.acho = [...set];
+    toast(el.checked ? 'Volta para o cardápio.' : 'Sai do cardápio automático.'); persist(); return;
+  }
   if (el.dataset.act === 'exame-ativo') { exState().ativo = el.checked; toast(el.checked ? 'Cardápio ajustado pelo exame.' : 'Cardápio sem o ajuste do exame.'); persist(); return; }
   if (el.dataset.act === 'importar-treino') { const f = el.files?.[0]; el.value = ''; importarTreino(f); return; }
   if (el.dataset.act === 'pk-med') {
@@ -4836,7 +4870,7 @@ document.addEventListener('submit', (e) => {
     const fd = new FormData(form);
     const nasc = brParaISO(fd.get('nascimento'));
     if (!nasc) { const i = form.nascimento; i.setCustomValidity('Digite a data assim: 25/03/1990'); i.reportValidity(); return; }
-    state.profile = { ...(state.profile.foto ? { foto: state.profile.foto, fotoOriginal: state.profile.fotoOriginal, fotoAjuste: state.profile.fotoAjuste } : {}), nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: nasc, altura: num(fd.get('altura')), atividade: fd.get('atividade'), atividadeAuto: fd.get('atividadeAuto') === 'on', objetivos: fd.getAll('objetivos'), objetivo: objetivoDe(fd.getAll('objetivos')), pesoMeta: num(fd.get('pesoMeta')) || '' };
+    state.profile = { ...(state.profile.foto ? { foto: state.profile.foto, fotoOriginal: state.profile.fotoOriginal, fotoAjuste: state.profile.fotoAjuste } : {}), nome: fd.get('nome').trim(), sexo: fd.get('sexo'), nascimento: nasc, altura: num(fd.get('altura')), atividade: fd.get('atividade'), atividadeAuto: fd.get('atividadeAuto') === 'on', objetivos: fd.getAll('objetivos'), objetivo: objetivoDe(fd.getAll('objetivos')), pesoMeta: num(fd.get('pesoMeta')) || '', pais: PAIS_BY_ID[fd.get('pais')] ? fd.get('pais') : 'BR' };
     persist();
     toast('Perfil salvo');
   } else if (kind === 'assessment') {

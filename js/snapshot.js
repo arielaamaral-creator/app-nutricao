@@ -10,6 +10,7 @@ import { recipeFoods } from './recipes.js';
 import { activityBonus } from './activity.js';
 import { waterGoal } from './extras.js';
 import { weekSummary } from './progress.js';
+import { prefsComPais } from './paises.js';
 
 export function loadFoods(state) {
   // Não substitui uma refeição de quem ainda não usava livros no cardápio.
@@ -59,7 +60,7 @@ export function menuText(state, date) {
   }
   const t = targetsFor(state, ev, day);
   if (!t) return 'Ainda não há cardápio: falta preencher o perfil e uma avaliação ou um peso no app.';
-  const plan = planDay(t, day, state.excluded || [], state.prefs);
+  const plan = planDay(t, day, state.excluded || [], prefsComPais(state));
   const lines = plan.meals.map((r) => {
     const head = `${r.meal.nome} (${r.meal.hora})`;
     if (r.status !== 'pendente') return `${head}: ${r.status}${r.eaten ? `, ${Math.round(r.eaten.kcal)} kcal` : ''}`;
