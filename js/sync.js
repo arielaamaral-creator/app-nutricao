@@ -16,7 +16,7 @@ export function setSyncConfig(cfg) {
 // Exames de sangue são dado de saúde sensível (LGPD): ficam SÓ no aparelho, para todo mundo.
 export const LOCAL_ONLY = ['strava', 'chat', 'exames'];
 function outgoing(state, cfg) {
-  // Pessoa convidada: só o mínimo vai para o servidor de quem convidou (js/privacidade.js).
+  // Pessoa convidada: só o mínimo vai para o servidor, e fica trancado lá (js/privacidade.js).
   if (cfg?.papel === 'convidada') return estadoMinimo(state);
   const o = { ...state };
   for (const k of LOCAL_ONLY) delete o[k];
@@ -63,7 +63,7 @@ export async function pushState(cfg, state) {
   return call(cfg, 'PUT', { estado: outgoing(state, cfg), atualizadoEm: state.atualizadoEm, opsAplicadas: [] });
 }
 
-/** Pessoa convidada apaga a conta e os dados dela no servidor de quem convidou. */
+/** Pessoa convidada apaga a conta e os dados dela no servidor. */
 export async function apagarMinhaConta(cfg) {
   const res = await fetch(cfg.url.replace(/\/+$/, '') + '/api/minha-conta', { method: 'DELETE', headers: { authorization: `Bearer ${cfg.token}` } });
   if (res.status === 401) return true; // já não existia

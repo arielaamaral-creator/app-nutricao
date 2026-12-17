@@ -53,7 +53,7 @@ export const ferramentas = () => [...EXTRAS, ...TOOLS.map((t) => ({ name: t.name
 
 /** Estado como vai ficar: o que o app mandou + mudanças ainda na fila. */
 async function estadoEfetivo(env) {
-  const tudo = await lerTudo(env, env.CONTA || null);
+  const tudo = await lerTudo(env, env.CONTA || null, env.CHAVE || null);
   const state = structuredClone(tudo.estado || { profile: {}, assessments: [], checkins: [], days: {}, excluded: [], prefs: {} });
   state.excluded ||= []; state.days ||= {}; state.profile ||= {};
   loadFoods(state);
@@ -96,7 +96,7 @@ export async function executar(nome, args, env) {
     const t = targetsFor({ ...state, plan: { ativo: false } }, ev, emptyDay(hoje));
     if (!t) return 'Ainda não dá para montar: falta o perfil e uma avaliação ou um peso no app.';
     const plano = generatePlan(t, { excluded: state.excluded || [], prefs: state.prefs || {}, date: hoje, opcoes: Number(args.opcoes_por_refeicao) || 3, receitas: !!args.com_receitas });
-    await enfileirar(env, { tipo: 'plano', plano }, env.CONTA || null);
+    await enfileirar(env, { tipo: 'plano', plano }, env.CONTA || null, env.CHAVE || null);
     return `Feito. Plano montado para ${Math.round(t.kcal)} kcal e ${Math.round(t.p)} g de proteína por dia (aparece no app quando ela abrir):\n${planText(plano)}`;
   }
   if (nome === 'definir_opcao') {
@@ -106,27 +106,27 @@ export async function executar(nome, args, env) {
     const ruins = itens.filter((i) => !FOOD_BY_ID[i.foodId] || !(i.g > 0 && i.g <= 2000)).map((i) => i.foodId);
     if (!itens.length || ruins.length) return `Erro: alimento ou quantidade inválida${ruins.length ? `: ${ruins.join(', ')}` : ''}.`;
     const nomeOp = String(args.nome || '').trim().slice(0, 80) || 'Opção';
-    await enfileirar(env, { tipo: 'opcao', refeicao: m.id, numero: Number(args.numero) || 0, nome: nomeOp, itens }, env.CONTA || null);
+    await enfileirar(env, { tipo: 'opcao', refeicao: m.id, numero: Number(args.numero) || 0, nome: nomeOp, itens }, env.CONTA || null, env.CHAVE || null);
     const t = optionTotal({ itens });
     return `Feito: ${m.nome}, ${nomeOp} (~${Math.round(t.kcal)} kcal, P ${Math.round(t.p)} g). Aparece no app quando ela abrir.`;
   }
   if (nome === 'registrar_agua') {
     const ml = Math.round(Number(args.valor));
     if (!(ml > 0 && ml <= 5000)) return 'Erro: informe a água em ml (1 a 5000).';
-    await enfileirar(env, { tipo: 'agua', data: hoje, ml }, env.CONTA || null);
+    await enfileirar(env, { tipo: 'agua', data: hoje, ml }, env.CONTA || null, env.CHAVE || null);
     const total = (state.days[hoje]?.agua || 0) + ml;
     return `Feito: +${ml} ml de água hoje (total ${total} ml).`;
   }
   if (nome === 'registrar_peso') {
     const kg = Math.round(Number(args.valor) * 10) / 10;
     if (!(kg >= 25 && kg <= 350)) return 'Erro: informe o peso em kg.';
-    await enfileirar(env, { tipo: 'peso', data: hoje, kg }, env.CONTA || null);
+    await enfileirar(env, { tipo: 'peso', data: hoje, kg }, env.CONTA || null, env.CHAVE || null);
     return `Feito: peso de ${kg} kg registrado hoje.`;
   }
   if (nome === 'focar_nutrientes') {
     const focos = [...new Set((args.focos || []).map(String))].filter((id) => FOCOS[id]);
     if ((args.focos || []).length && !focos.length) return `Erro: foco desconhecido. Use: ${Object.keys(FOCOS).join(', ')}.`;
-    await enfileirar(env, { tipo: 'foco', data: hoje, focos }, env.CONTA || null);
+    await enfileirar(env, { tipo: 'foco', data: hoje, focos }, env.CONTA || null, env.CHAVE || null);
     if (!focos.length) return 'Feito: o foco do exame sai do cardápio quando ela abrir o app.';
     const det = focos.map((id) => `${FOCOS[id].nome}: mais ${FOCOS[id].favorecer.slice(0, 6).map((f) => FOOD_BY_ID[f]?.nome || f).join(', ')}${FOCOS[id].reduzir.length ? `; menos ${FOCOS[id].reduzir.slice(0, 4).map((f) => FOOD_BY_ID[f]?.nome || f).join(', ')}` : ''}`).join('\n');
     return `Feito. Quando ela abrir o app, o cardápio automático passa a priorizar (os alimentos aparecem com 🩸 e a explicação fica em Corpo → Exames; o servidor não guarda o foco depois que o app aplica):\n${det}\n\nDicas de cada foco que valem passar para ela:\n${focos.map((id) => FOCOS[id].dicas.map((d) => `- ${d}`).join('\n')).join('\n')}\n\nLembre: sem diagnóstico e sem suplemento; resultado fora da faixa → médico ou nutricionista. Se ela segue o Meu plano, sugira trocas com definir_opcao em vez de esperar mudança automática.`;
@@ -134,13 +134,13 @@ export async function executar(nome, args, env) {
   if (nome === 'anotar') {
     const texto = String(args.texto || '').trim().slice(0, 300);
     if (!texto) return 'Erro: texto vazio.';
-    await enfileirar(env, { tipo: 'nota', data: hoje, texto }, env.CONTA || null);
+    await enfileirar(env, { tipo: 'nota', data: hoje, texto }, env.CONTA || null, env.CHAVE || null);
     return 'Anotado.';
   }
   if (TOOLS.some((t) => t.name === nome)) {
     const p = toProposal(nome, args, state);
     if (p.erro) return `Erro: ${p.erro}`;
-    await enfileirar(env, { tipo: 'proposta', proposta: p }, env.CONTA || null);
+    await enfileirar(env, { tipo: 'proposta', proposta: p }, env.CONTA || null, env.CHAVE || null);
     return `Feito: ${p.texto}. Aparece no app quando ela abrir.`;
   }
   throw new Error(`Ferramenta desconhecida: ${nome}`);
@@ -177,12 +177,12 @@ async function tratar(m, env) {
   }
 }
 
-export async function mcp(req, env, conta = null) {
+export async function mcp(req, env, conta = null, chave = null) {
   if (req.method !== 'POST') return new Response('Use POST.', { status: 405, headers: { allow: 'POST' } });
   let corpo;
   try { corpo = await req.json(); } catch { return Response.json(falha(null, -32700, 'JSON inválido'), { status: 400 }); }
   const lote = Array.isArray(corpo) ? corpo : [corpo];
-  const env2 = { ...env, ORIGEM: new URL(req.url).origin, CONTA: conta };
+  const env2 = { ...env, ORIGEM: new URL(req.url).origin, CONTA: conta, CHAVE: chave };
   const saidas = (await Promise.all(lote.map((m) => tratar(m, env2)))).filter(Boolean);
   if (!saidas.length) return new Response(null, { status: 202 });
   return Response.json(Array.isArray(corpo) ? saidas : saidas[0]);

@@ -95,3 +95,15 @@ Para o "Esqueci a senha" mandar o e-mail (grátis, até 300 por dia):
 4. Rode o schema de novo e publique: `npx wrangler d1 execute nutri --remote --file=schema.sql` e `npx wrangler deploy`.
 
 Sem o Brevo, o login funciona; só o "Esqueci a senha" avisa que o envio de e-mail não está ligado.
+
+## Dados de quem conecta o nutri à IA (cofre)
+
+De cada pessoa que conecta o nutri pelo app, o servidor guarda só o necessário para a IA conversar
+com o app e mudar o plano (`js/privacidade.js`), e grava isso **trancado** (`src/cofre.js`): a chave
+de cada pessoa só abre com a senha do app dela ou com o endereço do conector dela, e o servidor
+guarda só o hash dos dois. No banco, só o nome fica legível. A dona só liga/desliga "Aceitar
+pessoas novas"; a lista de quem usa não sai do servidor.
+
+Ao atualizar: rode o schema de novo (cria a tabela `contas_chaves`) e publique:
+`npx wrangler d1 execute nutri --remote --file=schema.sql` e `npx wrangler deploy`.
+Contas criadas antes do cofre são trancadas sozinhas na primeira vez que o app da pessoa sincroniza.

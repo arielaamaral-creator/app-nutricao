@@ -3343,8 +3343,8 @@ function renderNovaConexao() {
   return `<div class="nova-conexao">
     <p><b>Conecte o seu nutri à IA:</b> é grátis e leva um toque. Depois você conversa com ele no Claude, no ChatGPT ou no Le Chat, e ele ajusta o cardápio aqui sozinho.</p>
     <details class="convite-dados"><summary><b>O que vai para o servidor</b></summary>
-      <p class="hint">Para o nutri te ajudar, um resumo fica guardado no servidor do Nutri de Bolso, separado por pessoa. Quem cuida do servidor consegue, tecnicamente, ver esse resumo.</p>
-      <p><b>Vai:</b> nome, sexo, nascimento, altura, objetivo, peso e % de gordura (sem as medidas), notas do check-in das últimas 8 semanas, cardápio e o que você comeu e treinou nos últimos 14 dias, alimentos que não come e alergias.</p>
+      <p class="hint">Só vai o necessário para a IA conversar com o app e mudar o seu plano. Fica guardado <b>trancado</b>: só abre com a senha do seu app ou com o endereço do seu conector, que só você tem. Quem cuida do servidor vê apenas o seu nome.</p>
+      <p><b>Vai:</b> nome, sexo, nascimento, altura, objetivo, peso e % de gordura (sem as medidas), pesos das últimas 4 semanas, cardápio e o que você comeu e treinou nos últimos 7 dias, alimentos que não come e alergias.</p>
       <p><b>Não vai:</b> fotos, dobras e medidas do corpo, ciclo menstrual, sintomas, remédios e canetas, receitas dos livros. Isso fica só no seu celular.</p>
       <p class="hint">Você pode apagar tudo do servidor quando quiser, aqui em Conexões. Contas sem uso por 90 dias são apagadas sozinhas.</p>
     </details>
@@ -3390,7 +3390,7 @@ function renderMeusDados() {
   const saude = !!state.prefs?.compartilharSaude;
   return `<section class="card">
     <h2>🔒 Seus dados no servidor</h2>
-    <p class="hint">Só um resumo vai para o servidor do Nutri de Bolso: perfil básico, peso e % de gordura, notas do check-in (8 semanas), cardápio e o que comeu e treinou nos últimos 14 dias. Fotos, medidas, ciclo e remédios ficam só aqui no celular.</p>
+    <p class="hint">Só o necessário para a IA conversar com o app e mudar o seu plano: perfil básico, peso e % de gordura, pesos das últimas 4 semanas, cardápio e o que comeu e treinou nos últimos 7 dias. Fica trancado no servidor: só abre com a senha do seu app ou com o seu conector. Quem cuida do servidor vê apenas o seu nome. Fotos, medidas, exames, ciclo e remédios ficam só aqui no celular.</p>
     <label class="check"><input type="checkbox" data-act="compartilhar-saude" ${saude ? 'checked' : ''}> Mandar também ciclo menstrual, sintomas e caneta/remédio, para o nutri adaptar o plano</label>
     <button class="danger small" data-act="apagar-minha-conta">Apagar meus dados do servidor</button>
     <p class="hint">Apaga a sua conta e tudo o que está no servidor. O app continua funcionando no celular, sem o nutri na IA.</p>
