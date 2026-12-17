@@ -608,6 +608,14 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     f: Math.max(0, targets.f - consumed.f),
   };
 
+  // Minha casa: pratos que a casa toda come (prefs.casa[refeição] = { slots, receita }). Cada pessoa come a porção
+  // da própria meta. Escolher outra receita só para si (day.receitas) tira a refeição da casa para ela.
+  const casaDe = (meal) => {
+    const cm = prefs.casa?.[meal.id];
+    if (!cm || meal.lanche || day.receitas?.[meal.id] !== undefined) return null;
+    const ids = [...Object.values(cm.slots || {}), ...(cm.receita ? [cm.receita] : [])];
+    return ids.every((id) => FOOD_BY_ID[id] && !excluded.includes(id)) ? cm : null;
+  };
   // Receitas dos livros que o próprio app coloca no cardápio.
   const auto = {};
   const order = autoRecipeOrder(MEALS_ON, dn);
@@ -617,6 +625,7 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     const st = meals[meal.id];
     if (st && st.status !== 'pendente') { want--; continue; }
     if (day.receitas?.[meal.id] !== undefined) { want--; continue; }
+    if (casaDe(meal)) continue;
     const k = pendingShare > 0 ? meal.share / pendingShare : 0;
     const r = autoRecipe(meal, { p: remaining.p * k, c: remaining.c * k, f: remaining.f * k }, dn, excluded);
     if (r) { auto[meal.id] = r; want--; }
@@ -638,8 +647,16 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     const mi = MEALS.findIndex((m) => m.id === meal.id);
     const st = meals[meal.id] || { status: 'pendente' };
     const foodsBySlot = {};
-    const combo = pickCombo(meal, dn, mi, suplWhey ? [...excluded, 'whey'] : excluded, used, meal.id === 'cafe' || meal.id.startsWith('lanche') ? prefs.sabor : '');
-    meal.slots.forEach((slot, si) => {
+    const cm = casaDe(meal);
+    const combo = cm ? null : pickCombo(meal, dn, mi, suplWhey ? [...excluded, 'whey'] : excluded, used, meal.id === 'cafe' || meal.id.startsWith('lanche') ? prefs.sabor : '');
+    if (cm) {
+      // Prato da casa: os mesmos alimentos de todo mundo; uma troca feita só por ela (tabela de substituição) vale por cima.
+      for (const slot of meal.slots) {
+        const o = day.overrides?.[`${meal.id}.${slot.key}`];
+        const id = o && FOOD_BY_ID[o] && !excluded.includes(o) ? o : cm.slots?.[slot.key];
+        foodsBySlot[slot.key] = id ? FOOD_BY_ID[id] : null;
+      }
+    } else meal.slots.forEach((slot, si) => {
       const key = `${meal.id}.${slot.key}`;
       const over = day.overrides?.[key] || fixos[key];
       if (combo && !over) foodsBySlot[slot.key] = combo[slot.key] && !excluded.includes(combo[slot.key]) ? FOOD_BY_ID[combo[slot.key]] : null;
@@ -664,7 +681,7 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     const base = { p: remaining.p * k, c: remaining.c * k, f: remaining.f * k };
     const target = main ? { p: Math.max(0, base.p + carry.p), c: Math.max(0, base.c + carry.c), f: Math.max(0, base.f + carry.f) } : base;
     const chosen = day.receitas?.[meal.id];
-    const recipe = chosen === undefined ? auto[meal.id] : FOOD_BY_ID[chosen];
+    const recipe = cm ? (cm.receita ? FOOD_BY_ID[cm.receita] : null) : chosen === undefined ? auto[meal.id] : FOOD_BY_ID[chosen];
     // Fase do ciclo pedindo doce: um docinho de verdade no lanche da tarde, já descontado da meta.
     const doce = !recipe && prefs.conforto && meal.id === lancheDoce && chocDoce(excluded)
       ? { slot: 'doce', tipo: 'fixo', food: chocDoce(excluded), g: 20, ...macrosOf(chocDoce(excluded), 20) } : null;
@@ -672,7 +689,7 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
       ...(adic[meal.id] || []).filter((x) => FOOD_BY_ID[x.foodId] && x.g > 0).map((x) => ({ slot: 'add_' + x.foodId, tipo: 'fixo', adicao: true, food: FOOD_BY_ID[x.foodId], g: x.g, ...macrosOf(FOOD_BY_ID[x.foodId], x.g) }))];
     const ext = sumMacros(extras);
     const tgt = extras.length ? { p: Math.max(0, target.p - ext.p), c: Math.max(0, target.c - ext.c), f: Math.max(0, target.f - ext.f) } : target;
-    const overridden = new Set(meal.slots.map((s) => s.key).filter((k) => day.overrides?.[`${meal.id}.${k}`] || fixos[`${meal.id}.${k}`]));
+    const overridden = new Set(meal.slots.map((s) => s.key).filter((k) => day.overrides?.[`${meal.id}.${k}`] || (cm ? cm.slots?.[k] : fixos[`${meal.id}.${k}`])));
     const built = recipe
       ? buildRecipeCombo(meal, recipe, extras.some((x) => x.suplemento || x.adicao) ? tgt : target, { foodsBySlot, overridden, excluded, dn })
       : buildMeal(meal, tgt, foodsBySlot);
@@ -690,8 +707,9 @@ export function planDay(targets, day, excluded = [], prefs = {}) {
     // Almoço que passou da meta (porções mínimas + um docinho combinado) desconta do jantar; o que faltou vai junto.
     if (main) carry = { p: target.p - built.total.p, c: target.c - built.total.c, f: target.f - built.total.f };
     else carry = { p: carry.p + base.p - built.total.p, c: carry.c + base.c - built.total.c, f: carry.f + base.f - built.total.f };
-    if (recipe && chosen === undefined) built.auto = true;
-    return { meal, status: 'pendente', target, plan: built };
+    if (recipe && chosen === undefined && !cm) built.auto = true;
+    if (cm) built.casa = true;
+    return { meal, status: 'pendente', target, plan: built, fbs: foodsBySlot, ...(cm ? { casa: true } : {}) };
   });
 
   const plannedPending = sumMacros(result.filter((r) => r.status === 'pendente').map((r) => r.plan.total));

@@ -268,17 +268,21 @@ export function planoPreparo(dias, opts = {}) {
         if (!t) continue;
         if (!principal && !escolhida && f.id !== 'ovo') continue; // sem escolha: de café e lanches só ovo cozido entra no lote
         if (t.fresco) { frescos.set(t.fresco, [...(frescos.get(t.fresco) || []), f.nome]); continue; }
-        const a = (acc[f.id] ||= { food: f, g: 0, porcoes: 0 });
+        const a = (acc[f.id] ||= { food: f, g: 0, porcoes: 0, pessoas: {} });
         a.g += it.g; a.porcoes++;
+        // Minha casa: quanto de cada coisa é de cada pessoa (quem cozinha separa as porções).
+        const quem = m.pessoa || 'Você';
+        a.pessoas[quem] = (a.pessoas[quem] || 0) + it.g;
         if (principal) entra = true;
       }
-      if (!principal && entra && escolhida) linhas.push({ id: m.id, nome: m.nome, items: its, freezer: false, pote: false, montar });
+      const nome = m.pessoa ? `${m.nome} · ${m.pessoa}` : m.nome;
+      if (!principal && entra && escolhida) linhas.push({ id: m.id, nome, items: its, freezer: false, pote: false, montar });
       // Prato de montar na hora não vira marmita: os potinhos ficam prontos e a montagem leva poucos minutos.
-      if (principal && entra && montar) linhas.push({ id: m.id, nome: m.nome, items: its, freezer: false, montar });
+      if (principal && entra && montar) linhas.push({ id: m.id, nome, items: its, freezer: false, montar });
       else if (principal && entra) {
         marmitas++;
         if (i < geladeiraDias) geladeira++; else freezer++;
-        linhas.push({ id: m.id, nome: m.nome, items: its, freezer: i >= geladeiraDias });
+        linhas.push({ id: m.id, nome, items: its, freezer: i >= geladeiraDias });
       }
     }
     porDia.push({ date: d.date, refeicoes: linhas });
@@ -297,6 +301,7 @@ export function planoPreparo(dias, opts = {}) {
       id: a.food.id, nome: a.food.nome.replace(/\s*\(.*?\)/, '').replace(/ (cozid[oa]s?|grelhad[oa]s?|assad[oa]s?|refogad[oa]s?)$/i, '').replace(/^Ovo$/, 'Ovos'),
       acao: t.acao, onde: t.onde, min: t.min, ativo: t.ativo, ordem: t.ordem, dica: t.dica || '', passos: passosDe(a.food.id),
       quanto, porcoes: a.porcoes, porcao: a.food.porUnidade ? null : porcao,
+      divisao: Object.keys(a.pessoas).length > 1 ? Object.entries(a.pessoas).map(([nome, g]) => ({ nome, quanto: a.food.porUnidade ? `${Math.ceil(g / a.food.unidade.g)} ${a.food.unidade.nome}${Math.ceil(g / a.food.unidade.g) > 1 ? 's' : ''}` : `${qtd(g)} pronto` })) : null,
     };
   }).sort((x, y) => x.ordem - y.ordem || y.min - x.min);
 

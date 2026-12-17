@@ -207,3 +207,58 @@ label.check input { width: auto; margin-top: .2rem; }
 @media (prefers-color-scheme: dark) {
   .ex-chip.ok { color: #7fd6a3; } .ex-chip.fora { color: #f0bd6e; } .ex-chip.forte { color: #f08a8a; }
 }
+/* Minha casa: cardápio dividido com quem mora junto */
+.casa-head .tips li { margin-bottom: .35rem; }
+.casa-pessoas { list-style: none; padding: 0; margin: .6rem 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+.casa-pessoas li { display: flex; align-items: center; gap: .45rem; padding: .35rem .7rem .35rem .35rem; border-radius: 999px; background: var(--brand-soft); font-size: .92rem; }
+.casa-av { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%; background: var(--brand); color: #fff; font-weight: 700; font-size: .85rem; }
+.casa-link { width: 100%; margin: .5rem 0; font-size: .78rem; color: var(--muted); }
+.casa-dia { border-top: 1px solid var(--line); padding: .45rem 0; }
+.casa-dia summary { cursor: pointer; font-weight: 600; }
+.casa-dia ul { margin: .4rem 0 .2rem; }
+.casa-dia li { margin: .25rem 0; font-size: .92rem; }
+.casa-dia small, .casa-ref small { color: var(--muted); }
+.casa-priv summary { cursor: pointer; color: var(--brand); font-weight: 600; font-size: .9rem; margin-top: .6rem; }
+.casa-linha { margin: .6rem 0 0; padding: .55rem .75rem; border-radius: 12px; background: var(--brand-soft); font-size: .88rem; }
+.casa-linha .link { display: inline; padding: 0; margin: 0 0 0 .2rem; min-height: 0; line-height: inherit; vertical-align: baseline; }
+.casa-ref { margin: .8rem 0 .4rem; padding: .7rem .85rem; border-radius: 14px; background: var(--brand-soft); }
+.casa-ref p { margin: 0 0 .3rem; }
+.casa-ref.pessoal { background: transparent; border: 1px dashed var(--brand); }
+.casa-ref .row.more { flex-wrap: wrap; gap: .3rem 1rem; }
+.pp-casa { display: block; color: var(--brand); font-size: .8rem; margin-top: .15rem; }
+
+/* Jejum intermitente */
+nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+nav a { font-size: clamp(10px, 2.8vw, 12px); white-space: nowrap; }
+.jj-mini { display: flex; align-items: center; gap: .8rem; text-decoration: none; color: var(--text); }
+.jj-mini-ring { position: relative; display: inline-grid; place-items: center; }
+.jj-mini-ring b { position: absolute; font-size: 1.1rem; }
+.jj-mini [data-jj="decorrido"] { font-variant-numeric: tabular-nums; }
+.jj-mini.ok small { color: var(--brand); font-weight: 700; }
+.jj-card { text-align: center; }
+.jj-card h2 { margin-top: 0; }
+.jj-ring { position: relative; display: grid; place-items: center; margin: .4rem auto 1rem; width: 220px; height: 220px; }
+.jj-centro { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; }
+.jj-centro b { font-size: 2.3rem; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1.1; }
+.jj-centro small { font-size: .8rem; opacity: .8; font-variant-numeric: tabular-nums; }
+.jj-card.ok .jj-centro small[data-jj] { color: var(--brand); font-weight: 700; opacity: 1; }
+.jj-horas { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: 0 0 .8rem; }
+.jj-horas span { display: flex; flex-direction: column; padding: .55rem; border: 1px solid var(--line); border-radius: var(--radius); }
+.jj-horas small { font-size: .72rem; opacity: .75; }
+.jj-fase { display: flex; gap: .6rem; align-items: flex-start; text-align: left; margin: 0 0 .8rem; }
+.jj-fase > span:first-child { font-size: 1.6rem; }
+.jj-card .actions { justify-content: center; }
+.jj-card .chips-field { text-align: left; }
+.jj-hora { text-align: left; margin-top: .6rem; }
+.jj-hora .row { align-items: center; flex-wrap: wrap; gap: .4rem; }
+.jj-hh { width: 5.5rem; text-align: center; }
+.jj-resumo { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin-bottom: .6rem; text-align: center; }
+.jj-resumo span { display: flex; flex-direction: column; }
+.jj-resumo b { font-size: 1.2rem; }
+.jj-resumo small { font-size: .72rem; opacity: .75; }
+.jj-fases { list-style: none; padding: 0; margin: 0 0 .4rem; }
+.jj-fases li { display: flex; gap: .6rem; padding: .45rem .5rem; border-radius: var(--radius); opacity: .75; }
+.jj-fases li.on { opacity: 1; background: color-mix(in srgb, var(--brand) 14%, transparent); }
+.jj-fases li > span:first-child { font-size: 1.3rem; }
+/* Aba Jejum nos temas com ícones desenhados (o tema escolhe o ícone pela posição). */
+nav a[href="#jejum"] span { --glyph: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%205a8%208%200%201%200%200%2016a8%208%200%201%200%200-16M12%209v4l2.5%202.5M10%202h4M12%202v3M19%206l1.5-1.5%22/%3E%3C/svg%3E"); }

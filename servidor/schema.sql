@@ -89,3 +89,25 @@ CREATE TABLE IF NOT EXISTS config (
   chave TEXT PRIMARY KEY,
   valor TEXT NOT NULL
 );
+
+-- "Minha casa": pessoas que moram juntas dividem os pratos do cardápio (servidor/src/casa.js).
+-- Guarda só nome, o que cada um não come, os pratos dos próximos dias e as porções das refeições da casa.
+CREATE TABLE IF NOT EXISTS casas (
+  id TEXT PRIMARY KEY,
+  nome TEXT NOT NULL,
+  chave_hash TEXT NOT NULL,
+  cardapio TEXT NOT NULL DEFAULT '{}',
+  criada_em TEXT NOT NULL,
+  visto_em TEXT
+);
+CREATE TABLE IF NOT EXISTS casa_membros (
+  id TEXT PRIMARY KEY,
+  casa TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  nao_come TEXT NOT NULL DEFAULT '[]',
+  porcoes TEXT NOT NULL DEFAULT '{}',
+  criado_em TEXT NOT NULL,
+  atualizado_em TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS casa_membros_casa ON casa_membros (casa);
