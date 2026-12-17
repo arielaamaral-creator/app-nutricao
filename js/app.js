@@ -3376,14 +3376,10 @@ function renderConvites() {
   if (!ui.conv && !ui.convBusy && !ui.convErro) setTimeout(() => carregarPessoas('GET'), 0);
   const c = ui.conv;
   return `<section class="card">
-    <h2>👥 Pessoas usando o nutri</h2>
-    <p class="hint">Qualquer pessoa que instalar o app pode conectar o nutri à IA pelo seu servidor, em 👤 → Conexões. Cada uma tem a própria conexão, com os dados separados dos seus.</p>
+    <h2>🚪 Pessoas novas no nutri</h2>
     ${ui.convErro ? `<p class="error">${esc(ui.convErro)}</p><button class="small" data-act="conv-recarregar">Tentar de novo</button>` : !c ? '<p class="hint">Carregando…</p>' : `
       <label class="check"><input type="checkbox" data-act="conv-aberto" ${c.aberto ? 'checked' : ''}> Aceitar pessoas novas</label>
-      <h3 style="margin-top:1rem">Conectadas (${c.contas.length})</h3>
-      ${c.contas.length ? `<ul class="convidados">${c.contas.map((p) => `<li><span>${esc(p.nome)} <small class="muted">desde ${new Date(p.criada_em).toLocaleDateString('pt-BR')}${p.visto_em ? ` · usou em ${new Date(p.visto_em).toLocaleDateString('pt-BR')}` : ''}</small></span><button class="link danger" data-act="conv-tirar" data-id="${esc(p.id)}" data-nome="${esc(p.nome)}">Tirar</button></li>`).join('')}</ul>` : '<p class="hint">Ninguém ainda.</p>'}
-      <p class="hint">🔒 De cada pessoa, o servidor guarda só um resumo (perfil básico, peso, cardápio e os últimos 14 dias), sem fotos, medidas, ciclo nem remédios. Cada uma pode apagar os próprios dados, e contas sem uso por 90 dias somem sozinhas.</p>
-      <p class="hint">Para o plano grátis da Cloudflare não estourar: até ${c.limites?.contasPorIp ?? 3} conexões novas por internet por dia, ${c.limites?.contasPorDia ?? 100} por dia no total e ${c.limites?.contasMax ?? 1000} no máximo.</p>`}
+      <p class="hint">Desmarque se não quiser que mais ninguém conecte o nutri à IA. Quem já conectou continua usando. Só você vê esta opção.</p>`}
   </section>`;
 }
 
@@ -4156,7 +4152,6 @@ document.addEventListener('click', (e) => {
       apagarMinhaConta(syncConfig()).then(() => { setSyncConfig(null); ui.syncStatus = ''; toast('Seus dados foram apagados do servidor.'); render(); }).catch((e) => toast(e.message));
       return;
     case 'conv-recarregar': ui.convErro = ''; return carregarPessoas('GET');
-    case 'conv-tirar': if (confirm(`Tirar ${el.dataset.nome}? A conexão dela para de funcionar e os dados dela no servidor são apagados (no celular dela continuam).`)) carregarPessoas('DELETE', `?conta=${encodeURIComponent(el.dataset.id)}`); return;
     case 'copiar-conector': copyText(syncConfig().mcp).then((ok) => toast(ok ? 'Endereço do conector copiado' : 'Não consegui copiar.')); return;
     case 'copiar-texto': copyText(el.dataset.t).then((ok) => toast(ok ? 'Copiado' : 'Não consegui copiar.')); return;
     case 'copiar-senha-hook': copyText(`Bearer ${syncConfig().token}`).then((ok) => toast(ok ? 'Copiado. Cole no valor do cabeçalho.' : 'Não consegui copiar.')); return;
